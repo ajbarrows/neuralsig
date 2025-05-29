@@ -1,0 +1,65 @@
+### RAW ###
+
+# misc
+abcd_dict: ../data/raw/abcd_5-1_dictionary.csv
+abcd6: "../data/raw/6.0.parquet"
+
+# nback
+nback_r1_dof: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr101.csv
+nback_r2_dof: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr201.csv
+
+nback_r1_destrieux: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_tfncr1bwdp101.csv
+nback_r2_destrieux: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_tfnbr2bwdp101.csv
+
+nback_r1_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr101.csv
+nback_r2_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr201.csv
+
+
+# sst
+sst_r1_dof: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr1bw01.csv
+sst_r2_dof: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr2bw01.csv
+
+sst_r1_destrieux: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_tfsstr1bwdp101.csv
+sst_r2_destrieux: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_tfsstr2bwdp101.csv
+
+sst_r1_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr1bw01.csv
+sst_r2_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr2bw01.csv
+
+# mid
+mid_r1_dof: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_midr1bwp102.csv
+mid_r2_dof: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_midr1bwp102.csv
+
+vertex_vol_info: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/vol_info.parquet
+vertex_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
+avg_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
+
+### PROCESSED ###
+
+covariates: ../data/processed/covariates.parquet
+
+# nback
+nback_0b: "../data/processed/nback_0b.parquet"
+nback_2b: "../data/processed/nback_2b.parquet"
+
+# sst
+sst_cs: "../data/processed/sst_cs.parquet"
+sst_is: "../data/processed/sst_is.parquet"
+sst_ig: "../data/processed/sst_ig.parquet"
+sst_cg: "../data/processed/sst_cg.parquet"
+
+mid_lla: "../data/processed/mid_lla.parquet"
+mid_llnf: "../data/processed/mid_llnf.parquet"
+mid_llpf: "../data/processed/mid_lpf.parquet"
+mid_lra: "../data/processed/mid_lra.parquet"
+mid_na: "../data/processed/mid_na.parquet"
+mid_nnf: "../data/processed/mid_nnf.parquet"
+mid_npf: "../data/processed/mid_npf.parquet"
+mid_sla: "../data/processed/mid_sla.parquet"
+mid_slnf: "../data/processed/mid_slnf.parquet"
+mid_slpf: "../data/processed/mid_slpf.parquet"
+mid_sra: "../data/processed/mid_sra.parquet"
+mid_srnf: "../data/processed/mid_srnf.parquet"
+mid_srpf: "../data/processed/mid_srpf.parquet"
+
+### MODELS ###
+nsig_model_path: ../models/neuralsig/

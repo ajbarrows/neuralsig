@@ -2,6 +2,7 @@
 
 # exclude scratch work
 notebooks/0.*
+models/
 
 
 # Data

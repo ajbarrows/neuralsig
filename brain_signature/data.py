@@ -1,0 +1,453 @@
+from abcd_tools.image.preprocess import compute_average_roi_betas
+from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.io import apply_nda_names, pd_query_parquet
+import numpy as np
+import pandas as pd
+
+
+def load_dof(df_run1, df_run2):
+    """Load degrees of freedom
+
+    Args:
+        df_run1 (pd.DataFrame): `mrisstr1bw01.csv` file, for example
+        df_run2 (pd.DataFrame): `mrisstr2bw01.csv` file, for example
+
+    Returns:
+        pd.DataFrame: degrees of freedom for each run
+    """
+    idx = ["src_subject_id", "eventname"]
+    df_run1 = df_run1.set_index(idx).filter(like="dof")
+    df_run2 = df_run2.set_index(idx).filter(like="dof")
+    dof = pd.concat([df_run1, df_run2], axis=1)
+    dof.columns = ["run1_dof", "run2_dof"]
+
+    return dof
+
+
+def drop_cols(df: pd.DataFrame, drop_strings: list) -> pd.DataFrame:
+    """Helper function to drop columns containing a given string.
+
+    Args:
+        df (pd.DataFrame): Dataframe to filter.
+        drop_strings (list): List of strings to drop.
+
+    Returns:
+        pd.DataFrame: Filtered dataframe.
+    """
+    cols = [c for c in df.columns if not any([s in c for s in drop_strings])]
+    return df[cols]
+
+
+def strip_names(
+    df: pd.DataFrame,
+    names: list,
+    idx: list = ["src_subject_id", "eventname", "condition"],
+    set_index=True,
+    reset_index=True,
+) -> pd.DataFrame:
+    """Remove strings from column names.
+
+    Args:
+        df (pd.DataFrame): Dataframe whose columns will be modified.
+        names (list): List of strings to remove from column names.
+        idx (list): Index columns. Defaults to ['src_subject_id', 'eventname', 'condition'].
+
+    Returns:
+        pd.DataFrame: Dataframe with  modified column names.
+    """
+    if set_index:
+        df = df.set_index(idx)
+    columns = [c.replace(n, "") for n in names for c in df.columns if n in c]
+
+    if len(columns) == 0:
+        pass
+    else:
+        df.columns = columns
+
+    if reset_index:
+        df = df.reset_index()
+    return df
+
+
+def recover_conditions(df1, df2, names1, names2):
+    df1 = strip_names(df1, names1, reset_index=False, set_index=False)
+    df2 = strip_names(df2, names2, reset_index=False, set_index=False)
+
+    df1, df2 = df1.align(df2, join="inner", axis=1)
+    df = df1 + df2
+
+    return df
+
+
+def load_single_run(
+    df: pd.DataFrame,
+    filter_str: str = None,
+    abcd_dict_path: str = "../data/raw/abcd_5-1_dictionary.csv",
+) -> dict:
+    """Load single run of a single subject into a dictionary of dataframes.
+
+    Args:
+        df: input dataframe
+
+    Returns:
+        Dictionary of dataframes, with keys as conditions.
+    """
+
+    # load single run, all conditions
+    df = (
+        df.pipe(apply_nda_names, abcd_dict_path)
+        .set_index(["src_subject_id", "eventname"])
+        .filter(like="tfmri")
+    )
+
+    # additional filtering
+    if filter_str:
+        df = df.filter(like=filter_str)
+
+    # split conditions into dictionary of dataframes
+    dfs = {}
+    conditions = df.columns.str.split("_").str[3].unique()
+    for condition in conditions:
+        if condition in ["0.back", "2.back"]:
+            df = drop_cols(df, [".vs."])
+
+        dfs[condition] = df.filter(like=condition)
+
+    return dfs
+
+
+def join_conditions(
+    df1: pd.DataFrame,
+    df2: pd.DataFrame,
+    cols_to_drop: list = None,
+    filter_str1=None,
+    filter_str2="subcort",
+) -> dict:
+    """Join two sets of conditions into a single dictionary of dataframes.
+
+    Args:
+        df1: input dataframe 1
+        df2: input dataframe 2
+        filter_str1: filter string for df1
+        filter_str2: filter string for df2
+
+    Returns:
+        Dictionary of dataframes, with keys as conditions.
+    """
+
+    dfs1 = load_single_run(df1, filter_str1)
+    dfs2 = load_single_run(df2, filter_str2)
+    dfs = {}
+    for key in dfs1.keys():
+        dfs[key] = pd.concat([dfs1[key], dfs2[key]], axis=1)
+        if cols_to_drop:
+            dfs[key] = drop_cols(dfs[key], cols_to_drop)
+    return dfs
+
+
+def load_betas(dfs_run1: dict, dfs_run2: dict, tabular_recovery: dict, dof: pd.DataFrame):
+    """
+    Load betas from two runs, recover conditions, clip outliers, normalize within subject/run, compute weighted averages
+
+    Args:
+
+    dfs_run1: dict
+        Dictionary containing dataframes for each condition in run 1
+
+    dfs_run2: dict
+        Dictionary containing dataframes for each condition in run 2
+
+    dof: pd.DataFrame
+        Dataframe containing degrees of freedom for each beta
+
+    tabular_recovery: dict.values()
+        Dictionary values containing SST conditions and their corresponding names in the dataframe
+
+    """
+
+    dfs_run1 = {k: v.filter(like="run1") for k, v in dfs_run1.items()}
+    dfs_run2 = {k: v.filter(like="run2") for k, v in dfs_run2.items()}
+
+    # load conditions, recover through addition if necessary
+    for key, names in tabular_recovery.items():
+        rm_names = [[name + "_"] for name in names]
+
+        if key in ["sst_cg", "nback_0b", "nback_2b"]:
+            dfs_run1[key] = strip_names(
+                dfs_run1[names[0]], rm_names[0], reset_index=False, set_index=False
+            )
+            dfs_run2[key] = strip_names(
+                dfs_run2[names[0]], rm_names[0], reset_index=False, set_index=False
+            )
+            continue
+
+        dfs_run1[key] = recover_conditions(
+            dfs_run1[names[0]], dfs_run1[names[1]], rm_names[0], rm_names[1]
+        )
+
+        dfs_run2[key] = recover_conditions(
+            dfs_run2[names[0]], dfs_run2[names[1]], rm_names[0], rm_names[1]
+        )
+
+    # clip outliers, normalize within subject/run, compute weighted averages
+    dfs = {}
+    for key in tabular_recovery.keys():
+        dfs[key] = compute_average_roi_betas(dfs_run1[key], dfs_run2[key], dof)
+
+    return dfs
+
+
+def save_betas(dfs: dict, filepaths: dict):
+    for key, df in dfs.items():
+        df.to_parquet(filepaths[key])
+
+
+def process_betas(task: str, filepaths: dict, mappings: dict) -> None:
+    save_betas(
+        load_betas(
+            join_conditions(
+                pd.read_csv(filepaths[f"{task}_r1_destrieux"]),
+                pd.read_csv(filepaths[f"{task}_r1_aseg"]),
+                cols_to_drop=mappings["aseg_drop_list"],
+            ),
+            join_conditions(
+                pd.read_csv(filepaths[f"{task}_r2_destrieux"]),
+                pd.read_csv(filepaths[f"{task}_r2_aseg"]),
+                cols_to_drop=mappings["aseg_drop_list"],
+            ),
+            dof=load_dof(
+                pd.read_csv(filepaths[f"{task}_r1_dof"]), pd.read_csv(filepaths[f"{task}_r2_dof"])
+            ),
+            tabular_recovery=mappings[f"{task}_tabular_recovery"],
+        ),
+        filepaths=filepaths,
+    )
+
+
+## specific procedures for MID (need vertexwise and voxelwise data)
+def _parse_vol_info(vol_info: pd.DataFrame) -> pd.DataFrame:
+    TPT_MAP = {
+        "baseline": "baseline_year_1_arm_1",
+        "2year": "2_year_follow_up_y_arm_1",
+        "4year": "4_year_follow_up_y_arm_1",
+        "6year": "6_year_follow_up_y_arm_1",
+    }
+
+    tmp = vol_info.iloc[:, 0].str.split("_", expand=True).iloc[:, 1:3]
+    tmp.columns = ["src_subject_id", "eventname"]
+    tmp["src_subject_id"] = "NDAR_" + tmp["src_subject_id"]
+    tmp["eventname"] = tmp["eventname"].map(TPT_MAP)
+
+    return tmp
+
+
+def harmonize_names(df, prefix, atlas="aseg"):
+    lr_mapping = {"left.": ".lh", "right.": ".rh"}
+
+    df.columns = [prefix + "." + atlas + "_" + col.lower() for col in df.columns]
+    df.columns = df.columns.str.replace("-", ".")
+
+    colname_mapping = {}
+    for col in df.columns:
+        for k, v in lr_mapping.items():
+            if k in col:
+                new_col = col.replace(k, "")
+                new_col = new_col + v
+                colname_mapping[col] = new_col
+                break
+
+    return df.rename(columns=colname_mapping)
+
+
+def tidy(df, run, cort_subcort, atlas="aseg"):
+    df = df.loc[:, ~df.columns.duplicated()]  # overlap between parcellations
+    df = df.dropna(axis=1, how="all")  # some ROIs are empty
+    df = df.dropna(axis=0, how="all")  # some subjects are missing
+    df = df.set_index(["src_subject_id", "eventname"])
+
+    prefix = f"tfmri_mid_{run}_{cort_subcort}"
+    df = harmonize_names(df, prefix, atlas)
+    return df
+
+
+def load_vertexwise(fpath, cond, vol_info, parc, task="mid"):
+    def _load_hemi(fpath, mapping, labels, suffix):
+        df = pd.read_parquet(fpath)
+
+        df.columns = df.columns.str.replace("tableData_", "")
+        df = map_hemisphere(df, mapping, labels, prefix="", suffix=suffix)
+        return df
+
+    def load_run(fpath_lh, fpath_rh, parc, vol_info):
+        lh = _load_hemi(fpath_lh, parc["map_left"], parc["labels"], ".lh")
+        rh = _load_hemi(fpath_rh, parc["map_right"], parc["labels"], ".rh")
+        df = pd.concat([vol_info, lh, rh], axis=1)
+        return df
+
+    run1 = load_run(
+        fpath + f"{cond}_beta_r01_lh.parquet",
+        fpath + f"{cond}_beta_r01_rh.parquet",
+        parc,
+        vol_info,
+    )
+    run2 = load_run(
+        fpath + f"{cond}_beta_r02_lh.parquet",
+        fpath + f"{cond}_beta_r02_rh.parquet",
+        parc,
+        vol_info,
+    )
+
+    run1 = tidy(run1, "run1", "beta_cort", "destrieux")
+    run2 = tidy(run2, "run2", "beta_cort", "destrieux")
+
+    return run1, run2
+
+
+def load_averaged_voxelwise(fpath):
+    df = pd.read_parquet(fpath)
+    tmp = _parse_vol_info(df)
+
+    df = df.drop(columns=["Row"])
+    df = pd.concat([tmp, df], axis=1)
+
+    return df
+
+
+def load_all_subcortical(fpath, cond, dof):
+    run1 = load_averaged_voxelwise(fpath + "aseg_" + cond + "_beta_r01.parquet")
+    run2 = load_averaged_voxelwise(fpath + "aseg_" + cond + "_beta_r02.parquet")
+
+    run1 = tidy(run1, "run1", "beta_subcort", atlas="aseg")
+    run2 = tidy(run2, "run2", "beta_subcort", atlas="aseg")
+    return run1, run2
+
+
+def combine_runs(cort_run1, cort_run2, subcort_run1, subcort_run2):
+    run1 = pd.concat([cort_run1, subcort_run1], axis=1)
+    run2 = pd.concat([cort_run2, subcort_run2], axis=1)
+
+    return run1, run2
+
+
+def load_mid_condition(cort_fpath, subcort_fpath, condition, vertex_vol_info, dest, dof):
+    """
+    Load the mid condition data for the given condition.
+    """
+    run1, run2 = load_vertexwise(cort_fpath, condition, vertex_vol_info, dest)
+    subcort_run1, subcort_run2 = load_all_subcortical(subcort_fpath, condition, dof)
+
+    run1, run2 = combine_runs(run1, run2, subcort_run1, subcort_run2)
+
+    avg = compute_average_roi_betas(
+        run1, run2, dof, rem_outliers=True, outlier_std_threshold=3, normalize=True
+    )
+    return avg
+
+
+def map_hemisphere(
+    vertices: pd.DataFrame,
+    mapping: np.array,
+    labels: list,
+    prefix: str = None,
+    suffix: str = None,
+    decode_ascii: bool = True,
+) -> pd.DataFrame:
+    """Map tabular vertexwise fMRI values to ROIs using nonzero average aggregation.
+
+    Args:
+        vertices (pd.DataFrame): Tabular vertexwise data (columns are vertices).
+        mapping (np.array): Array of ROI indices. Must be the same length as `vertices`.
+        labels (list): ROI labels for resulting averaged values.
+        prefix (str, optional): Prefix added to all column names. Defaults to None.
+        suffix (str, optional): Suffix added to all column names. Defaults to None.
+
+    Returns:
+        pd.DataFrame: Nonzero-averaged ROIs.
+    """
+
+    if decode_ascii:
+        labels = [label.decode() for label in labels]
+
+    map_dict = {}
+
+    for idx in mapping:
+        vertex = vertices.values[:, idx]
+
+        if idx in map_dict:
+            joined = np.array([map_dict[idx], vertex])
+            masked = np.ma.masked_equal(joined, 0)  # only compute mean of nonzeros
+            map_dict[idx] = np.nanmean(masked, axis=0)
+        else:
+            map_dict[idx] = vertex
+
+    rois = pd.DataFrame(map_dict)
+    rois = rois.reindex(sorted(rois.columns), axis=1)
+
+    if len(labels) > rois.shape[1]:
+        labels = labels[1:]
+
+    labels = [prefix + str(label).lower() + suffix for label in labels]
+    rois.columns = labels
+    return rois
+
+
+def load_mid_betas(
+    vertex_vol_info,
+    dest,
+    dof,
+    conditions,
+    cols_to_drop=False,
+    vertex_fpath="../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/",
+    avg_fpath="../data/raw/abcd-sync/6.0/imaging_concat/voxelwise/tfmri/parc/",
+):
+    """
+    Load the mid betas for all conditions.
+    """
+    dfs = {}
+    for cond in conditions:
+        df = load_mid_condition(vertex_fpath, avg_fpath, cond, vertex_vol_info, dest, dof)
+        dfs[cond] = df
+        if cols_to_drop:
+            dfs[cond] = drop_cols(dfs[cond], cols_to_drop)
+
+    return dfs
+
+
+def load_covariates(fpaths: str, mappings: dict) -> None:
+    (
+        pd_query_parquet(fpaths["abcd6"], columns=mappings["covariates"])
+        .query("eventname in @mappings['session_map']")
+        .replace(mappings["session_map"])
+        .assign(src_subject_id=lambda x: x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
+        .set_index(["src_subject_id", "eventname"])
+        .to_parquet(fpaths["covariates"])
+    )
+
+
+if __name__ == "__main__":
+    filepaths = load_yaml("../conf/filepaths.yaml")
+    mappings = load_yaml("../conf/mappings.yaml")
+
+    # # for nback and sst
+    # for task in ['nback', 'sst']:
+    #     process_betas(task, filepaths, mappings)
+
+    # # for MID
+    # save_betas(
+    #     load_mid_betas(
+    #         vertex_vol_info=(
+    #             pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
+    #         ),
+    #         dest=fetch_atlas_surf_destrieux(),
+    #         dof=load_dof(
+    #             pd.read_csv(filepaths['mid_r1_dof']),
+    #             pd.read_csv(filepaths['mid_r2_dof'])
+    #         ),
+    #         conditions=mappings['mid_conditions'],
+    #         cols_to_drop=mappings['mid_aseg_drop_list']
+    #     ),
+    #     filepaths=filepaths
+    # )
+
+    # covariates
+    load_covariates(filepaths, mappings)

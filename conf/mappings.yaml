@@ -1,0 +1,89 @@
+session_map: {
+    'ses-00A': "baseline_year_1_arm_1",
+    'ses-02A': '2_year_follow_up_y_arm_1',
+    'ses-04A': '4_year_follow_up_y_arm_1',
+    'ses-06A': '6_year_follow_up_y_arm_1'
+}
+
+
+aseg_drop_list: [
+    '.aseg_3rd.ventricle',
+    '.aseg_4th.ventricle',
+    '.aseg_cerebellum.white.matter.lh',
+    '.aseg_cerebellum.white.matter.rh',
+    '.aseg_cerebral.white.matter.lh',
+    '.aseg_cerebral.white.matter.rh',
+    '.aseg_csf',
+    '.aseg_inf.lat.vent.lh',
+    '.aseg_inf.lat.vent.rh',
+    '.aseg_lateral.ventricle.lh',
+    '.aseg_lateral.ventricle.rh',
+    '.aseg_brain.stem',
+]
+
+mid_aseg_drop_list: [
+    '.aseg_3rd.ventricle',
+    '.aseg_4th.ventricle',
+    '.aseg_cerebellum.white.matter.lh',
+    '.aseg_cerebellum.white.matter.rh',
+    '.aseg_cerebral.cortex.lh',
+    '.aseg_cerebral.cortex.rh',
+    '.aseg_cerebral.white.matter.lh',
+    '.aseg_cerebral.white.matter.rh',
+    '.aseg_csf',
+    '.aseg_inf.lat.vent.lh',
+    '.aseg_inf.lat.vent.rh',
+    '.aseg_lateral.ventricle.lh',
+    '.aseg_lateral.ventricle.rh',
+    '.aseg_brain.stem',
+    ".aseg_cc_anterior",
+    ".aseg_cc_central",
+    ".aseg_cc_posterior",
+    ".aseg_cc_mid_anterior",
+    ".aseg_cc_mid_posterior",
+    ".aseg_choroid.plexus.lh",
+    ".aseg_choroid.plexus.rh"
+]
+
+sst_tabular_recovery:
+  'sst_cs': ['correct.stop.vs.correct.go', 'correct.go.vs.fixation']
+  'sst_is': ['incorrect.stop.vs.correct.go', 'correct.go.vs.fixation']
+  'sst_ig': ['incorrect.go.vs.correct.go', 'correct.go.vs.fixation']
+  'sst_cg': ['correct.go.vs.fixation', 'correct.go.vs.fixation']
+
+nback_tabular_recovery: # pass
+  nback_0b: ['0.back', '0.back']
+  nback_2b: ['2.back', '2.back']
+
+mid_conditions:
+    - mid_lla
+    - mid_llnf
+    - mid_llpf
+    - mid_lra
+    - mid_na
+    - mid_nnf
+    - mid_npf
+    - mid_sla
+    - mid_slnf
+    - mid_slpf
+    - mid_sra
+    - mid_srnf
+    - mid_srpf
+
+  
+covariates:
+  mr_y_qc__mot__tfmri__nback__mot_mean: 'nback_motion'
+  mr_y_qc__mot__tfmri__sst__mot_mean: 'sst_motion'
+  mr_y_qc__mot__tfmri__mot_mean: 'mid_motion'
+  mr_y_qc__incl__tfmri__mid_indicator: 'include_mid'
+  mr_y_qc__incl__tfmri__nback_indicator: 'include_nback'
+  mr_y_qc__incl__tfmri__sst_indicator: 'include_sst'
+  mr_y_adm__info__dev_serial: 'scanner'
+  # ab_g_stc__cohort_sex: 'sex'
+  ab_g_stc__cohort_saab: 'sex'
+  ab_g_dyn__visit_age: 'age'
+  ab_g_dyn__design_site: 'site'
+  # mr_y_tfmri__sst__beh__ssrt_intgr: 'issrt'
+
+
+

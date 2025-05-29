@@ -6,7 +6,13 @@ models/
 
 
 # Data
-/data/
+data/**
+!data/**/
+
+# also keep all .gitkeep files
+!.gitkeep
+
+
 
 # Mac OS-specific storage files
 .DS_Store

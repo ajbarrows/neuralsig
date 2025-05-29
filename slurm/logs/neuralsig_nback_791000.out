@@ -1,0 +1,60 @@
+Performing test split on: 34260 subjects.
+random_state: 42
+Test split size: 0.2
+
+Performed train/test split
+Train size: 27408
+Test size:  6852
+Performing test split on: 34260 subjects.
+random_state: 42
+Test split size: 0.2
+
+Performed train/test split
+Train size: 27408
+Test size:  6852
+Performing test split on: 34260 subjects.
+random_state: 42
+Test split size: 0.2
+
+Performed train/test split
+Train size: 27408
+Test size:  6852
+Performing test split on: 34260 subjects.
+random_state: 42
+Test split size: 0.2
+
+Performed train/test split
+Train size: 27408
+Test size:  6852
+Running Compare: Options(scope=both)
+Running Compare: Options(scope=both)
+Running Compare: Options(scope=both)
+Running Compare: Options(scope=both)
+Predicting target = condition
+Using problem_type = binary
+Using scope = both (defining a total of 166 features).
+Evaluating 18329 total data points.
+Predicting target = condition
+
+Using problem_type = binary
+Using scope = both (defining a total of 166 features).
+Evaluating 18329 total data points.
+
+Predicting target = condition
+Using problem_type = binary
+Using scope = both (defining a total of 166 features).
+Evaluating 18329 total data points.
+
+Training Set: (14663, 166)
+Validation Set: (3666, 166)
+Training Set: (14663, 166)
+Validation Set: (3666, 166)
+Training Set: (14663, 166)
+Validation Set: (3666, 166)
+Predicting target = condition
+Using problem_type = binary
+Using scope = both (defining a total of 166 features).
+Evaluating 18329 total data points.
+
+Training Set: (14663, 166)
+Validation Set: (3666, 166)

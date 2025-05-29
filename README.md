@@ -6,9 +6,6 @@
 
 Neural "signature" classification project.
 
-## Environments
+## Setup
 
-`environment_og.yml`: basic (versionless) packages including the tedious ones with
-specific version dependencies.
-
-`environment.yml`: actual environment.
+Use `make requirements` to configure Conda environment.

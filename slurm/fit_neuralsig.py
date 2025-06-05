@@ -10,7 +10,7 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
     
     if n_cores < 0:
         try:
-            n_jobs = os.environ("$SLURM_CPUS_PER_TASK")
+            n_jobs = os.environ("SLURM_CPUS_PER_TASK")
         except:
             n_jobs = os.cpu_count()
     else:
@@ -25,6 +25,7 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
     )
 
     task.fit_all_models(filepaths, n_jobs)
+    task.compute_neural_signature()
     task.save(filepaths)
 
 
@@ -53,7 +54,8 @@ def main():
         args.task_name,
         timepoints=args.timepoints,
         contrasts=contrasts,
-        filepaths=args.filepaths
+        filepaths=args.filepaths,
+        n_cores=args.n_cores
     )
 
 

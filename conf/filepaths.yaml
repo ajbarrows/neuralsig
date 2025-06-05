@@ -36,6 +36,8 @@ avg_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
 ### PROCESSED ###
 
 covariates: ../data/processed/covariates.parquet
+behavioral: ../data/processed/behavioral.parquet
+task_specific_behavioral: ../data/processed/task_specific_behavioral.parquet
 
 # nback
 nback_0b: "../data/processed/nback_0b.parquet"
@@ -63,3 +65,4 @@ mid_srpf: "../data/processed/mid_srpf.parquet"
 
 ### MODELS ###
 nsig_model_path: ../models/neuralsig/
+behavioral_model_path: ../models/behavioral/

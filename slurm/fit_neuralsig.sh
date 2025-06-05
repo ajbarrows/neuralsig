@@ -13,10 +13,14 @@ submit_job() {
            --cpus-per-task="$cpus" \
            --output="logs/neuralsig_${task}_%j.out" \
            --error="logs/neuralsig_${task}_%j.err" \
-           --wrap="python fit_neuralsig.py $task"
+           --mail-type="ALL" \
+           --wrap="python fit_neuralsig.py --n_cores=$cpus $task "
 }
 
+source ${HOME}/.bashrc
+conda activate brain_signature
+
 # Submit each job
-submit_job "mid" "12:00:00" "256G" "16"
-submit_job "sst" "20:00:00" "300G" "16"
-submit_job "nback" "05:00:00" "200G" "8"
+submit_job "mid" "4:00:00" "32G" "16"
+submit_job "sst" "6:00:00" "32G" "16"
+submit_job "nback" "2:00:00" "16G" "8"

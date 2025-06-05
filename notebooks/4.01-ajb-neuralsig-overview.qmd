@@ -1,0 +1,73 @@
+---
+title: ABCD Neural Signature Overview
+jupyter: python3
+format:
+    html:
+        code-fold: true
+        page-layout: full
+---
+
+
+```{python}
+import pandas as pd
+import numpy as np
+
+import matplotlib.pyplot as plt
+from abcd_tools.utils.ConfigLoader import load_yaml
+
+from IPython.display import display, Markdown
+
+from brain_signature.model import BaseTask
+from brain_signature.plot import *
+
+filepaths = load_yaml("../conf/filepaths.yaml")
+parameters = load_yaml("../conf/parameters.yaml")
+
+# load task objects
+mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
+nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
+# sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
+
+tasks = {
+    'N-Back': nback,
+    'MID': mid,
+    # 'SST': sst
+}
+
+def display_model_diag(model: BaseTask, contrast: str):
+
+    display(Markdown("**Model Diagnostics**"))
+    display(Markdown("<br>"))
+
+    plot_roc_collage(model, contrast)
+    display(Markdown("<br>"))
+    
+    plot_probability_collage(model, contrast)
+
+```
+
+
+```{python}
+#| output: asis
+
+display(Markdown("::: {.panel-tabset}"))
+contrast_names = parameters['contrast_names']
+
+for name, task in tasks.items():
+
+    display(Markdown(f'# {name}'))
+
+    display(Markdown(":::: {.panel-tabset}"))
+
+    for contrast in task.contrasts:
+
+        display(Markdown(f'## {contrast_names[contrast]}'))
+
+        display_model_diag(task, contrast)
+        
+        display(Markdown(f" "))
+    
+    display(Markdown("::::"))
+
+display(Markdown(":::"))
+```

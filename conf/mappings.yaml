@@ -86,4 +86,71 @@ covariates:
   # mr_y_tfmri__sst__beh__ssrt_intgr: 'issrt'
 
 
+behavioral:
+  upps:
+    mh_y_upps__nurg_sum: 'upps_neg_urgency'
+    mh_y_upps__pers_sum: 'upps_lack_perserverence'
+    mh_y_upps__plan_sum: 'upps_lack_planning'
+    mh_y_upps__purg_sum: 'upps_positive_urgency'
+    mh_y_upps__sens_sum: 'upps_sensation_seeking'
+  nihtbx:
+    nc_y_nihtb__comp__cryst__uncor_score: 'nihtbx_cryst_uncor'
+    nc_y_nihtb__comp__fluid__uncor_score: 'nihtbx_fluid_uncor'
+    nc_y_nihtb__comp__tot__uncor_score: 'nihtbx_tot_uncor'
+    nc_y_nihtb__crdst__uncor_score: 'nihtbx_cardsortuncor'
+    nc_y_nihtb__flnkr__uncor_score: 'nihtbx_flanker_uncor'
+    nc_y_nihtb__lswmt__uncor_score: 'nihtbx_list_uncor'
+    nc_y_nihtb__picsq__uncor_score: 'nihtbx_picseq_uncor'
+    nc_y_nihtb__picvcb__uncor_score: 'nihtbx_picvcb_uncor'
+    nc_y_nihtb__pttcp__uncor_score: 'nihtbx_pattern_uncor'
+    nc_y_nihtb__readr__uncor_score: 'nihtbx_oralrec_uncor'
+  cbcl:
+    mh_p_cbcl__synd__aggr_sum: 'cbcl_aggr_sum'
+    mh_p_cbcl__synd__anxdep_sum: 'cbcl_anxdep_sum'
+    mh_p_cbcl__synd__attn_sum: 'cbcl_attnprob_sum'
+    mh_p_cbcl__synd__ext_sum: 'cbcl_external_sum'
+    mh_p_cbcl__synd__int_sum: 'cbcl_internal_sum'
+    mh_p_cbcl__synd__othpr_sum: 'cbcl_othpr_sum'
+    mh_p_cbcl__synd__rule_sum: 'cbcl_rulebreak_sum'
+    mh_p_cbcl__synd__soc_sum: 'cbcl_social_sum'
+    mh_p_cbcl__synd__som_sum: 'cbcl_somatic_sum'
+    mh_p_cbcl__synd__tho_sum: 'cbcl_thought_sum'
+    mh_p_cbcl__synd__wthdep_sum: 'cbcl_withdep_sum'
+  bisbas:
+    mh_y_bisbas__bas__dr_sum: 'bisbas_drive_sum'
+    mh_y_bisbas__bas__fs_sum: 'bisbas_funseek_sum'
+    mh_y_bisbas__bas__rr_sum: 'bisbas_rewresp_sum'
+    mh_y_bisbas__bas__rr_sum__v01: 'bisbas_rewrespv1_sum'
+    mh_y_bisbas__bis_sum: 'bisbas_bis_sum'
+    mh_y_bisbas__bis_sum__v01: 'bisbas_bisv1_sum'
+
+task_specific_behavioral:
+  sst:
+    mr_y_tfmri__sst__beh__ssrt_intgr: 'issrt'
+    mr_y_tfmri__sst__beh__go__crct_rt: "correct_go_mrt"
+    mr_y_tfmri__sst__beh__go__crct_std: "correct_go_sdrt"
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

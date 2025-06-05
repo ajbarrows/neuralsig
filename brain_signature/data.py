@@ -23,7 +23,6 @@ def load_dof(df_run1, df_run2):
 
     return dof
 
-
 def drop_cols(df: pd.DataFrame, drop_strings: list) -> pd.DataFrame:
     """Helper function to drop columns containing a given string.
 
@@ -413,14 +412,20 @@ def load_mid_betas(
     return dfs
 
 
-def load_covariates(fpaths: str, mappings: dict) -> None:
+def load_tabular(fpath_in: str, fpath_out:str, 
+                variables: dict, session_map: dict) -> None:
+    
+    # flatten if necessary
+    if any(isinstance(v, dict) for v in variables.values()):
+        variables = {k: v for d in variables.values() for k, v in d.items()}
     (
-        pd_query_parquet(fpaths["abcd6"], columns=mappings["covariates"])
-        .query("eventname in @mappings['session_map']")
-        .replace(mappings["session_map"])
-        .assign(src_subject_id=lambda x: x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
-        .set_index(["src_subject_id", "eventname"])
-        .to_parquet(fpaths["covariates"])
+        pd_query_parquet(fpath_in, columns=variables)
+            .query("eventname in @session_map")
+            .replace(mappings["session_map"])
+            .assign(src_subject_id=lambda x: 
+                    x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
+            .set_index(["src_subject_id", "eventname"])
+            .to_parquet(fpath_out)
     )
 
 
@@ -428,26 +433,43 @@ if __name__ == "__main__":
     filepaths = load_yaml("../conf/filepaths.yaml")
     mappings = load_yaml("../conf/mappings.yaml")
 
-    # # for nback and sst
-    # for task in ['nback', 'sst']:
-    #     process_betas(task, filepaths, mappings)
+    # for nback and sst
+    for task in ['nback', 'sst']:
+        process_betas(task, filepaths, mappings)
 
-    # # for MID
-    # save_betas(
-    #     load_mid_betas(
-    #         vertex_vol_info=(
-    #             pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
-    #         ),
-    #         dest=fetch_atlas_surf_destrieux(),
-    #         dof=load_dof(
-    #             pd.read_csv(filepaths['mid_r1_dof']),
-    #             pd.read_csv(filepaths['mid_r2_dof'])
-    #         ),
-    #         conditions=mappings['mid_conditions'],
-    #         cols_to_drop=mappings['mid_aseg_drop_list']
-    #     ),
-    #     filepaths=filepaths
-    # )
+    # for MID
+    save_betas(
+        load_mid_betas(
+            vertex_vol_info=(
+                pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
+            ),
+            dest=fetch_atlas_surf_destrieux(),
+            dof=load_dof(
+                pd.read_csv(filepaths['mid_r1_dof']),
+                pd.read_csv(filepaths['mid_r2_dof'])
+            ),
+            conditions=mappings['mid_conditions'],
+            cols_to_drop=mappings['mid_aseg_drop_list']
+        ),
+        filepaths=filepaths
+    )
 
-    # covariates
-    load_covariates(filepaths, mappings)
+    covariates
+    load_tabular(filepaths['abcd6'], 
+                filepaths['covariates'], 
+                mappings['covariates'],
+                mappings['session_map'])
+
+    # behavioral
+    load_tabular(filepaths['abcd6'],
+                filepaths['behavioral'],
+                mappings['behavioral'],
+                mappings['session_map'])
+
+    # task-specific behavioral
+    load_tabular(filepaths['abcd6'],
+                filepaths['task_specific_behavioral'],
+                mappings['task_specific_behavioral'],
+                mappings['session_map'])
+
+

@@ -21,3 +21,23 @@ scopes: {
   'run1': '_run1_',
   'run2': '_run2_'
 }
+
+contrast_names: {
+  "lra-na": "Large Reward vs. Neutral Antic.",
+  "srpf-srnf": "Small Reward Positive vs. Negative Feedback",
+  "2b-0b": "2-back vs. 0-back",
+  "cs-cg": "Correct Stop vs. Correct Go",
+  "is-cg": "Incorrect Stop vs. Correct Go",
+  "cs-is": "Correct Stop vs Incorrect Stop"
+}
+
+behavioral_covars:
+  - 'age'
+  - 'sex'
+  - 'site'
+
+sst_behavioral_targets:
+ - 'issrt'
+ - 'correct_go_mrt'
+ - 'correct_go_sdrt'
+

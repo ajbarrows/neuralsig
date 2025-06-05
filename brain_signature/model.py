@@ -1,12 +1,18 @@
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from itertools import product
 import pickle
 
-import BPt as bp
-from BPt.extensions import LinearResidualizer
+from itertools import product
+from pathlib import Path
+from typing import Tuple, Union, List, Optional
+
 import numpy as np
 import pandas as pd
+
+import BPt as bp
+
+from BPt.extensions import LinearResidualizer
 from sklearn.preprocessing import OneHotEncoder
+
+from abcd_tools.image.transform import haufe_transform
 
 
 class BaseTask:
@@ -21,7 +27,8 @@ class BaseTask:
         self.timepoints = []
         self.contrasts = {}
         self.data = {}
-        self.model_results = {}  # {timepoint: {model_paradigm: results}}
+        self.model_results = {}  # {timepoint: {contrast: results}}
+        self.neural_signature = {}
 
         [self.add_timepoint(tpt) for tpt in timepoints]
         [self.add_contrast(ctst) for ctst in contrasts]
@@ -53,18 +60,13 @@ class BaseTask:
 
     def _load_covars(self, filepaths):
         covars = pd.read_parquet(filepaths["covariates"]).fillna(np.nan)
+        # covars = pd.read_parquet(filepaths['covariates'])
 
         task = covars.filter(regex="include|motion").astype("float")
         other = covars.drop(columns=task.columns)
         task = task.filter(like=self.task_name)
 
         return pd.concat([task, other], axis=1)
-
-    def _filter_include(self, covars):
-        include_var = "include" + "_" + self.task_name
-        covars = covars[covars[include_var] == 1]
-
-        return covars.drop(columns=include_var)
 
     def _get_scopes(self, df, covars):
         scope_keys = {"both": "_all_", "run1": "_run1_", "run2": "_run2_"}
@@ -94,38 +96,43 @@ class BaseTask:
 
         ds = ds.set_test_split(0.2, random_state=42)
 
-        return {"dataset": ds.dropna(), "scopes": scopes}
+        # return {"dataset": ds.dropna(), "scopes": scopes}
+        return {'dataset': ds, 'scopes': scopes}
 
     def _load_data(self, filepaths):
         covars = self._load_covars(filepaths)
-        covars = self._filter_include(covars)
+        include_var = f'include_{self.task_name}'
+
+        def load(filepath, timepoint, condition):
+     
+            return (
+                pd.read_parquet(filepaths[condition])
+                    .assign(condition=condition)
+                    .query("eventname == @timepoint")
+            )
+        
+        # join covars, filter for recommended image inclusion
+        def prep(df, covars, include_var):
+            df = df.join(covars)
+            return df[df[include_var] == 1]
+
 
         for timepoint in self.timepoints:
             self.data[timepoint] = {}
 
             for key, value in self.contrasts.items():
                 cond1 = self.task_name + "_" + value[0]
-                cond2 = self.task_name + "_" + value[1]
+                cond0 = self.task_name + "_" + value[1]
 
                 df = pd.concat(
                     [
-                        (
-                            pd.read_parquet(filepaths[cond1])
-                            .assign(condition=cond1)
-                            .join(covars, how="right")
-                        ),
-                        (
-                            pd.read_parquet(filepaths[cond2])
-                            .assign(condition=cond2)
-                            .join(covars, how="right")
-                        ),
+                        load(filepaths[cond1], timepoint, cond1),
+                        load(filepaths[cond0], timepoint, cond0)
                     ]
-                )
+                ).pipe(prep, covars, include_var)
 
                 self.data[timepoint][key] = self._prepare_data(df, covars)
 
-    def get_model_data(self):
-        return self.data
 
     def _define_regression_pipeline(self, ds: bp.Dataset, scopes: dict) -> bp.Pipeline:
         """Define ElasticNet Regression pipeline.
@@ -152,10 +159,10 @@ class BaseTask:
 
         # Define ElasticNet model
         enet = bp.Model("elastic", params=1)
-        param_search = bp.ParamSearch(
-            "HammersleySearch", n_iter=100, cv=bp.CV(splits=5, n_repeats=5)
-        )
-
+        # param_search = bp.ParamSearch(
+        #     "HammersleySearch", n_iter=100, cv=bp.CV(splits=5, n_repeats=5)
+        # )
+        param_search = bp.ParamSearch()
         # Then define full pipeline
         pipe = bp.Pipeline([scaler, ohe_tr, resid_tr, enet], param_search=param_search)
         # pipe = bp.Pipeline([scaler, ohe_tr, enet], param_search=param_search)
@@ -186,6 +193,7 @@ class BaseTask:
                 compare_scopes.append(bp.Option(key))
         compare_scopes = bp.Compare(scopes.keys())
 
+        print(f"Fitting {self.task_name}/{timepoint}/{contrast} model with {n_jobs} cores")
         if dry_run:
             results = None
         else:
@@ -206,18 +214,422 @@ class BaseTask:
 
         with open(fname, "wb") as handle:
             pickle.dump(self.model_results[timepoint][contrast], handle)
+        
+        print(f"Saved model to {fname}")
 
     def fit_all_models(self, filepaths, n_jobs=8):
         tasks = list(product(self.timepoints, self.contrasts))
-
-        def fit_and_save(timepoint, contrast):
-            result = self.fit_model(timepoint=timepoint, contrast=contrast)
+        
+        for (timepoint, contrast) in tasks:
+            result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
+            self.model_results[timepoint][contrast] = result
             self._save_model(timepoint, contrast, filepaths)
-            return (timepoint, contrast, result)
 
-        with ThreadPoolExecutor(max_workers=n_jobs) as executor:
-            futures = [executor.submit(fit_and_save, tp, contrast) for tp, contrast in tasks]
+    def strip_index_names(self, 
+                    data: Union[pd.DataFrame, pd.Series], 
+                    names: List[str]) -> Union[pd.DataFrame, pd.Series]:
+        """Remove strings from index names."""
+    
+        def _remove_substrings(text: str, substrings: List[str]) -> str:
+            """Remove all occurrences of substrings from text."""
+            for substring in substrings:
+                text = text.replace(substring, '')
+            return text
 
-            for future in as_completed(futures):
-                timepoint, contrast, result = future.result()
-                self.model_results[timepoint][contrast] = result
+        data.index = [_remove_substrings(str(idx), names) for idx in data.index]
+        return data
+
+    def get_best_model(self, res, metric: str = 'roc_auc') -> Tuple:
+        """Return single model with best performance on validation set.
+        
+        Args:
+            res: Fitted model results with scores and estimators attributes.
+            metric: Metric to maximize. Defaults to 'roc_auc'.
+            
+        Returns:
+            Tuple of (best_model, best_model_idx)
+        """
+        best_model_idx = np.argmax(res.scores[metric])
+        best_model = res.estimators[best_model_idx]
+        return best_model, best_model_idx
+
+
+    def _get_predictions(self, best_model, X: pd.DataFrame, y: np.ndarray, 
+                         condition_1: str, condition_0: str) -> pd.DataFrame:
+        """Generate and format predictions from the best model."""
+        colname = f"pred_{condition_1}"
+        preds = best_model.predict_proba(X)[:, 1]
+        preds_df = pd.DataFrame(preds, columns=[colname], index=X.index)
+        
+        # Pivot predictions and calculate difference
+        preds_pivot = (preds_df
+                    .reset_index()
+                    .pivot(index=['src_subject_id', 'eventname'], 
+                            columns='cond', values=colname))
+        preds_pivot['diff'] = preds_pivot[condition_1] - preds_pivot[condition_0]
+        
+        return preds_pivot
+
+
+    def _process_feature_importance(self, coefs: pd.DataFrame, X: pd.DataFrame, 
+                                train_subjects: List, scopes_values: List[str],
+                                return_avg: bool) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        """Process feature importance using Haufe transformation."""
+        # Filter for relevant columns
+        coef_cols = [c for c in coefs.columns if 'tfmri' in c]
+        coefs_filtered = coefs[coef_cols]
+        
+        # Apply Haufe transformation across folds
+        haufe_features = pd.Series(dtype='float64', name=-1)
+        
+        for fold_idx in range(len(coefs_filtered)):
+            features = coefs_filtered.iloc[fold_idx]
+            fold_X = X[X.index.isin(train_subjects[fold_idx])]
+            
+            haufe = pd.Series(
+                haufe_transform(features, fold_X), 
+                index=fold_X.columns, 
+                name=fold_idx
+            )
+            haufe = self.strip_index_names(haufe, scopes_values)
+            haufe_features = pd.concat([haufe_features, haufe], axis=1)
+        
+        # Remove the initial empty series
+        haufe_features = haufe_features.drop(columns=[-1])
+
+        def _pivot_results(df: pd.DataFrame, 
+                    idx: str = 'cv_fold', 
+                    id_var: str = 'cv_fold', 
+                    var_name: str = 'variable') -> pd.DataFrame:
+            """Pivot dataframe for cross-validation results."""
+            return (df
+                    .reset_index(names=idx)
+                    .dropna(axis=1, how='all')
+                    .melt(id_vars=[id_var], var_name=var_name)
+                    .sort_values('variable')
+                    .set_index(['cv_fold', 'variable']))
+        
+        if return_avg:
+            haufe_avg = haufe_features.mean(axis=1)
+            coefs_avg = coefs_filtered.mean(axis=0)
+            coefs_avg = self.strip_index_names(coefs_avg, scopes_values)
+            return coefs_avg, haufe_avg
+        else:
+            coefs_pivot = _pivot_results(coefs_filtered)
+            haufe_pivot = _pivot_results(
+                haufe_features, 
+                idx='variable', 
+                id_var='variable', 
+                var_name='cv_fold'
+            )
+        return coefs_pivot, haufe_pivot
+
+
+    def get_neural_signature(self, res,
+                            scope: str,
+                            condition_1: str,
+                            condition_0: str,
+                            metric: str = 'roc_auc',
+                            return_avg: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        """Return feature importance score from fitted BPt object.
+        
+        Args:
+            res: Fitted neural signature model with _dataset, train_subjects, 
+                scores, estimators, and get_fis() method.
+            scope: Scope for data extraction.
+            condition_0: 
+            condition_1: 
+            metric: Scoring metric to maximize for model selection. Defaults to 'roc_auc'.
+            return_avg: Whether to return averaged results. Defaults to True.
+            
+        Returns:
+            Tuple of (coefficients, haufe_features, predictions)
+        """
+        # Define scope mappings
+        scopes = {
+            'both': 'all_',
+            'run1': 'run1_',
+            'run2': 'run2_'
+        }
+        
+        # Extract and prepare data
+        ds = res._dataset[[scope, 'target']]
+        X, y = ds.get_Xy()
+        y = np.where(y > 0, condition_1, condition_0)
+        train_subjects = res.train_subjects
+        
+        # Get best model
+        best_model, best_model_idx = self.get_best_model(res, metric)
+        
+        # Generate predictions
+        predictions = self._get_predictions(best_model, X, y, condition_1, condition_0)
+        
+        # Process feature importance
+        coefs = res.get_fis()
+        processed_coefs, haufe_features = self._process_feature_importance(
+            coefs, X, train_subjects, list(scopes.values()), return_avg
+        )
+        
+        return processed_coefs, haufe_features, predictions
+
+
+    def compute_neural_signature(self, scope='both'):
+
+        if not hasattr(self, 'neural_signature'):
+            setattr(self, 'neural_signature', {})
+
+        for timepoint in self.timepoints:
+            self.neural_signature[timepoint] = {}
+
+            for contrast, tag in self.contrasts.items():
+                
+                # first in tag is "1"
+                condition_0 = f'{self.task_name}_{tag[1]}'
+                condition_1 = f'{self.task_name}_{tag[0]}'
+
+                comp_res = self.model_results[timepoint][contrast][scope]
+
+                features, haufe_features, predictions = self.get_neural_signature(
+                    comp_res, scope, condition_1, condition_0
+                )
+
+                self.neural_signature[timepoint][contrast] = {
+                    'features': features,
+                    'haufe_features': haufe_features,
+                    'predictions': predictions
+                }
+    
+    
+    def write_neural_signature(self, savepath: str="../data/exported/"):
+
+        fpath = Path(savepath).joinpath(self.task_name)
+
+        for timepoint in self.timepoints:
+
+            # clean timepoint underscores
+            split = timepoint.split('_')
+            if len(split) > 1:
+                tpt = split[0]
+                if len(tpt) == 1:
+                    tpt = f'year{tpt}'
+            else:
+                tpt = timepoint
+
+            for contrast in self.contrasts:
+                
+                fstem = fpath.joinpath(f'{self.task_name}_{contrast}_{tpt}')
+                fstem.mkdir(parents=True, exist_ok=True)
+
+                res = self.neural_signature[timepoint][contrast]
+
+                for key, value in res.items():
+                    value.to_csv(fstem.joinpath(f'{key}.csv'))
+            
+
+class BehaviorModel:
+    def __init__(self, BaseTask, filepaths: dict=None, parameters: dict=None):
+        self.__dict__.update(vars(BaseTask))
+
+        self._load_data(filepaths, parameters)
+
+    
+    @classmethod
+    def load(cls, file):
+        return pickle.load(open(file, "rb"))
+
+    def save(self, filepaths):
+        fname = f"{filepaths['behavioral_model_path']}{self.task_name}.pkl"
+
+        with open(fname, "wb") as handle:
+            pickle.dump(self, handle)
+
+    def _load_data(self, filepaths, parameters):
+        self.model_data = self.data.copy()
+        self.model_data['behavioral'] = pd.read_parquet(filepaths['behavioral'])
+
+        try:
+            task_targets = parameters[f'{self.task_name}_behavioral_targets']
+            self.model_data['behavioral'] = (
+                self.model_data['behavioral']
+                    .join(pd.read_parquet(filepaths['task_specific_behavioral'])
+                )
+            )
+        except KeyError:
+            pass
+        
+        self.data = {}
+        for timepoint in self.timepoints:
+            self.data[timepoint] = {}
+
+            for contrast in self.contrasts.items():
+
+                self.data[timepoint][contrast[0]] = self._prepare_data(
+                    timepoint, contrast, parameters)
+
+
+    def _prepare_data(self, timepoint, contrast, parameters):
+
+        def filter_timepoint(df, timepoint):
+            return (df
+                .reset_index()
+                .query("eventname == @timepoint")
+                .set_index(['src_subject_id', 'eventname'])
+            )
+
+        model_data = self.model_data[timepoint][contrast[0]]['dataset']
+
+        # nuisance covariates
+        covars_df, _ = self._split_df(model_data['covariates'], contrast)
+        covars_df = covars_df.filter(items=parameters['behavioral_covars'])
+
+        # neural signature
+        nsig = self.neural_signature[timepoint][contrast[0]]
+        nsig_diff = nsig['predictions'].filter(items=['diff']) # "difference" score
+        nsig_haufe_weights = nsig['haufe_features']
+
+        # ROI Beta weights
+        contrast_df = self._make_contrast(*self._split_df(model_data[['both']], contrast))
+
+        # ROI Betas weighted by neural signature
+        weighted_contrast_df = self._weight_rois(contrast_df, nsig_haufe_weights)
+
+        # behavioral targets
+        behavioral_df = self.model_data['behavioral'].pipe(filter_timepoint, timepoint)
+
+        scopes = {
+            'contrast_rois': list(contrast_df),
+            'weighted_contrast_rois': list(weighted_contrast_df),
+            'nsig_diff': list(nsig_diff),
+            'covariates': list(covars_df)
+        }
+
+        targets = list(behavioral_df)
+
+        return (
+            contrast_df
+                .join(weighted_contrast_df)
+                .join(behavioral_df)
+                .join(covars_df)
+                .join(nsig_diff)
+                .pipe(self._make_bpt_ds, targets, scopes)
+        )
+
+    def _split_df(self, df, contrast):
+        
+        key1 = f'{self.task_name}_{contrast[1][0]}'
+        key0 = f'{self.task_name}_{contrast[1][1]}'
+
+        c1 = df.loc[slice(None), slice(None), key1, :]
+        c0 = df.loc[slice(None), slice(None), key0, :]
+
+        return c1, c0
+    
+    def _make_contrast(self, c1, c0):
+
+        def _strip_names(df):
+            df.columns = [c.replace('_all_', '_') for c in df.columns]
+            return df
+
+        return _strip_names(c1) - _strip_names(c0)
+
+    def _weight_rois(self, rois: pd.DataFrame, nsig_features: pd.Series):
+
+        return (
+            (rois * nsig_features)
+                .set_axis([c + '_weighted' for c in rois.columns], axis=1)  
+        )
+
+    def _make_bpt_ds(self, df, targets: list, scopes: dict):
+        ds = bp.Dataset(df, targets=targets)
+
+        for k, v in scopes.items():
+            ds.add_scope(v, k, inplace=True)
+
+        ds.set_test_split(0.2, random_state=42, inplace=True)
+
+        # drop columns missing >1%, then drop any row
+        nrows = len(ds)
+        ds.dropna(axis=1, thresh=0.99*nrows, inplace=True)
+        ds.dropna(inplace=True)
+        ds.drop_duplicates(keep='first', inplace=True)
+
+        return {'dataset': ds, "scopes": scopes}
+
+    def _define_regression_pipeline(self, ds: bp.Dataset, scopes: dict) -> bp.Pipeline:
+
+        # Just scale float type features
+        scaler = bp.Scaler("robust", scope="float")
+
+        # One hot encode categorical features
+        ohe = OneHotEncoder(
+            categories="auto", drop="if_binary", sparse=False, 
+            handle_unknown="infrequent_if_exist"
+        )
+        ohe_tr = bp.Transformer(ohe, scope="category")
+
+        # Define residulalizer
+        resid = LinearResidualizer(to_resid_df=ds["covariates"], fit_intercept=True)
+        resid_tr = bp.Scaler(resid, scope=list(scopes.keys()))
+
+        # Define ElasticNet model
+        enet = bp.Model("elastic", params=1)
+        param_search = bp.ParamSearch()
+
+        return bp.Pipeline([scaler, ohe_tr, resid_tr, enet], param_search=param_search)
+
+    def fit_model(
+        self, timepoint: str, contrast: str, n_jobs=1, random_state=42, dry_run=False
+    ) -> bp.CompareDict:
+        """Fit Elastic Net Model
+
+        Args:
+            dataset (bp.Dataset): BPt dataset object.
+            scopes (dict): Scopes dictionary
+
+        Returns:
+            bp.CompareDict: Results
+        """
+
+        dataset, scopes = self.data[timepoint][contrast].values()
+        pipe = self._define_regression_pipeline(dataset, scopes)
+        cv = bp.CV(splits=5, n_repeats=1)
+        ps = bp.ProblemSpec(n_jobs=n_jobs, random_state=random_state)
+
+        compare_scopes = []
+        for key in scopes.keys():
+            if key != "covariates":
+                compare_scopes.append(bp.Option(key))
+        compare_scopes = bp.Compare(scopes.keys())
+
+        print(f"Fitting {self.task_name}/{timepoint}/{contrast} model with {n_jobs} cores")
+        if dry_run:
+            results = None
+        else:
+            results = bp.evaluate(
+                pipeline=pipe,
+                dataset=dataset,
+                problem_spec=ps,
+                scope=compare_scopes,
+                mute_warnings=True,
+                verbose=0,
+                progress_bar=False,
+                cv=cv,
+                target=bp.Compare(dataset.get_cols('target'))
+            )
+        return results
+    
+    def _save_model(self, timepoint, contrast, filepaths):
+        fname = f"{filepaths['behavioral_model_path']}{self.task_name}_{timepoint}_{contrast}.pkl"
+
+        with open(fname, "wb") as handle:
+            pickle.dump(self.model_results[timepoint][contrast], handle)
+        
+        print(f"Saved model to {fname}")
+
+    def fit_all_models(self, filepaths, n_jobs=8):
+        tasks = list(product(self.timepoints, self.contrasts))
+        
+        for (timepoint, contrast) in tasks:
+            result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
+            self.model_results[timepoint][contrast] = result
+            self._save_model(timepoint, contrast, filepaths)

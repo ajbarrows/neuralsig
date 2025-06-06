@@ -8,7 +8,7 @@ from abcd_tools.utils.ConfigLoader import load_yaml
 def load_model(task_name: str, filepaths: dict):
     return BaseTask.load(f"{filepaths['nsig_model_path']}{task_name}.pkl")
 
-def fit_model(task: BaseTask, filepaths: dict, parameters: dict,
+def fit_model(task: BaseTask, filepaths: dict, timepoint: str, parameters: dict,
              n_cores: int=-1) -> None:
     
     if n_cores < 0:
@@ -21,8 +21,8 @@ def fit_model(task: BaseTask, filepaths: dict, parameters: dict,
     
 
     behavior_model = BehaviorModel(task, filepaths, parameters)
-    behavior_model.fit_all_models(filepaths, n_jobs)
-    behavior_model.save(filepaths)
+    behavior_model.fit_all_models(filepaths, timepoint, n_jobs)
+    # behavior_model.save(filepaths)
 
 
 def main():
@@ -34,6 +34,7 @@ def main():
         description="Define neural signature behavior association model.")
 
     parser.add_argument("task_name", type=str, help="Options: mid, sst, nback")
+    parser.add_argument("--timepoint", type=str, default='all')
     parser.add_argument("--filepaths", type=dict, default=filepaths)
     parser.add_argument("--parameters", type=dict, default=parameters)
     parser.add_argument("--n_cores", type=int, default=-1, help="Default: all")
@@ -45,6 +46,7 @@ def main():
     fit_model(
         model,
         filepaths=args.filepaths,
+        timepoint=args.timepoint,
         parameters=args.parameters,
         n_cores=args.n_cores
     )

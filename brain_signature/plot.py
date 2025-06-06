@@ -7,7 +7,10 @@ from sklearn.metrics import RocCurveDisplay
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from brain_signature.model import BaseTask
+import neurotools.plotting as ntp
+from neurotools.plotting.ref import SurfRef, VolRef
+
+from brain_signature.model import BaseTask, LongModel
 
 
 def get_best_model(res: bp.EvalResults, metric='roc_auc'):
@@ -120,3 +123,42 @@ def plot_probability_collage(model: BaseTask, contrast: str):
             plot_prediction_probability(mod, axs[0, i], axs[1, i], legend_off)
         
         plt.show()
+
+
+def plot_long_feature_lines(model: LongModel, contrast: str):
+
+    df = model.data[contrast]['group']
+
+    fig, ax = plt.subplots()
+
+    sns.lineplot(
+        data=df,
+        x='eventname',
+        y='haufe_transform',
+        hue='feature',
+        alpha=0.25,
+        ax=ax
+    )
+
+    ax.set_xlabel('')
+    ax.set_ylabel('Feature Importance')
+    plt.legend([], [], frameon=False)
+    plt.xticks(rotation=30)
+    plt.show()
+
+def plot_long_feature_maps(model: LongModel, contrast: str)
+
+    df = (
+        model.long_group_models[contrast]
+        .drop(columns=['models'])
+        .set_index('feature')
+    )
+
+    surf_ref = SurfRef(space='fsaverage5', parc='destr')
+    vol_ref = VolRef(space='mni_1mm', parc='aseg')
+
+    to_plot = surf_ref.get_hemis_plot_vals(df, i_keys=['.destrieux'])
+    to_plot['vol'] = vol_ref.get_plot_vals(df, i_keys=['.aseg'])
+
+    ntp.plot(to_plot, threshold=.1)
+    plt.show()

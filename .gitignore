@@ -3,7 +3,7 @@
 # exclude scratch work
 notebooks/*
 
-# expect reports
+# except reports
 !notebooks/4.*
 models/
 

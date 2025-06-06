@@ -12,6 +12,9 @@ import BPt as bp
 from BPt.extensions import LinearResidualizer
 from sklearn.preprocessing import OneHotEncoder
 
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+
 from abcd_tools.image.transform import haufe_transform
 
 
@@ -443,7 +446,7 @@ class BehaviorModel:
         with open(fname, "wb") as handle:
             pickle.dump(self, handle)
 
-    def _load_data(self, filepaths, parameters):
+    def _load_data(self, filepaths, parameters, dump_original=True):
         self.model_data = self.data.copy()
         self.model_data['behavioral'] = pd.read_parquet(filepaths['behavioral'])
 
@@ -465,7 +468,8 @@ class BehaviorModel:
 
                 self.data[timepoint][contrast[0]] = self._prepare_data(
                     timepoint, contrast, parameters)
-
+        
+        self.model_data = {}
 
     def _prepare_data(self, timepoint, contrast, parameters):
 
@@ -626,10 +630,142 @@ class BehaviorModel:
         
         print(f"Saved model to {fname}")
 
-    def fit_all_models(self, filepaths, n_jobs=8):
-        tasks = list(product(self.timepoints, self.contrasts))
+
+    def fit_all_models(self, filepaths, timepoint: str='all', n_jobs=8):
+
+        if timepoint == 'all':
+            timepoints = self.timepoints
+        else:
+            timepoints = [timepoint]
+
+        tasks = list(product(timepoints, self.contrasts))
         
         for (timepoint, contrast) in tasks:
             result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
             self.model_results[timepoint][contrast] = result
             self._save_model(timepoint, contrast, filepaths)
+
+    def _load_models(self, filepaths, safeload=True):
+
+        fstem = Path(f"{filepaths['behavioral_model_path']}")
+
+        for timepoint in self.timepoints:
+            for contrast in self.contrasts:
+
+                fpath = fstem.joinpath(f'{self.task_name}_{timepoint}_{contrast}.pkl')
+                model = pickle.load(open(fpath, "rb"))
+
+                if safeload:
+                    msg = f'A model for {timepoint}/{contrast} exists.'
+                    assert self.model_results[timepoint][contrast] is None, msg
+                
+                self.model_results[timepoint][contrast] = model
+
+
+class LongModel:
+    def __init__(self, BaseTask, filepaths: dict=None):
+        self.__dict__.update(vars(BaseTask))
+        self.long_individual_models = {}
+        self.long_group_models = {}
+        
+        self._load_data()
+
+    @classmethod
+    def load(cls, file):
+        return pickle.load(open(file, "rb"))
+
+    def save(self, filepaths):
+        fname = f"{filepaths['longitudinal_model_path']}{self.task_name}.pkl"
+
+        with open(fname, "wb") as handle:
+            pickle.dump(self, handle)
+
+    def _load_data(self):
+        self.model_data = self.data.copy()
+        self.data = {}
+
+        def reshape_features(features: pd.Series, timepoint: str):
+            return (
+                pd.DataFrame(features)
+                    .set_axis(['haufe_transform'], axis=1)
+                    .reset_index(names=['feature'])
+                    .assign(eventname=timepoint)
+                )
+
+        for contrast in self.contrasts:
+            self.data[contrast] = {'ind': pd.DataFrame(), 'group': pd.DataFrame()}
+
+            for timepoint in self.timepoints:
+                
+                covars = self.model_data[timepoint][contrast]['dataset']['covariates']
+                covars = covars.drop_duplicates()
+
+                nsig = self.neural_signature[timepoint][contrast]
+                ind = nsig['predictions']
+                group = reshape_features(nsig['haufe_features'], timepoint)
+      
+                self.data[contrast]['ind'] = pd.concat([
+                    self.data[contrast]['ind'],
+                    ind.join(covars)
+                ])
+
+                self.data[contrast]['group'] = pd.concat([
+                    self.data[contrast]['group'],
+                    group
+                ])
+
+            self.data[contrast]['ind'].reset_index(inplace=True)
+    
+    def fit_all_models(self):
+        for contrast in self.contrasts:
+            self.fit_ind_gee(contrast)
+            self.fit_group_slope_model(contrast)
+
+    def fit_ind_gee(self, contrast:str, tpt_ref='baseline_year_1_arm_1',
+            sex_ref=1, nested=False):
+
+        df = self.data[contrast]['ind']
+
+        sex_var = f"C(sex, Treatment(reference='{sex_ref}'))"
+        tpt_var = f"C(eventname, Treatment(reference='{tpt_ref}'))"
+
+        fm = f"diff ~ {tpt_var} + {sex_var} + {tpt_var}:{sex_var}"
+
+        if nested:
+            cs = sm.cov_struct.Nested()
+            mod = smf.gee(fm,
+                        data=df,
+                        groups='site',
+                        cov_struct=cs,
+                        dep_data='src_subject_id'
+            )
+        else:
+            exch = sm.cov_struct.Exchangeable()
+            mod = smf.gee(fm,
+                        data=df,
+                        groups='src_subject_id',
+                        cov_struct=exch
+            )
+
+        self.long_individual_models[contrast] = mod.fit()
+
+    def fit_group_slope_model(self, contrast: str):
+
+        def fit_ols(df):
+            ref = 'baseline_year_1_arm_1'
+            fm = f"haufe_transform ~ C(eventname, Treatment('{ref}'))"
+
+            return smf.ols(fm, data=df).fit()
+
+        self.long_group_models[contrast] = (
+            self.data[contrast]['group']
+                .groupby('feature')
+                .apply(fit_ols)
+                .reset_index()
+                .set_axis(['feature', 'models'], axis=1)
+                .assign(
+                    slope=lambda x: x['models'].apply(lambda m: m.params[-1])
+                    # p_slope=lambda x: x['models'].apply(lambda m: m.pvalues[-1])
+                )
+        )
+                

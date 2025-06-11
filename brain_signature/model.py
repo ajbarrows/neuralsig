@@ -85,7 +85,7 @@ class BaseTask:
     def _prepare_data(self, df, covars, targets=["condition"]):
         # need to uniquely index a `bp.Dataset` object
         idx = ["src_subject_id", "eventname", "cond"]
-        df = df.reset_index().assign(cond=lambda x: x["condition"]).set_index(idx)
+        df = df.reset_index().set_index(idx)
 
         ds = bp.Dataset(df, targets=targets)
         ds = ds.drop_duplicates(keep="first")
@@ -94,12 +94,10 @@ class BaseTask:
         for k, v in scopes.items():
             ds.add_scope(v, k, inplace=True)
 
-        ds.to_binary(targets, inplace=True)
         ds.ordinalize(["scanner", "site"], inplace=True)
 
         ds = ds.set_test_split(0.2, random_state=42)
 
-        # return {"dataset": ds.dropna(), "scopes": scopes}
         return {'dataset': ds, 'scopes': scopes}
 
     def _load_data(self, filepaths):
@@ -110,7 +108,7 @@ class BaseTask:
      
             return (
                 pd.read_parquet(filepaths[condition])
-                    .assign(condition=condition)
+                    .assign(cond=condition)
                     .query("eventname == @timepoint")
             )
         
@@ -118,7 +116,15 @@ class BaseTask:
         def prep(df, covars, include_var):
             df = df.join(covars)
             return df[df[include_var] == 1]
-
+        
+        # binarize condition (predictably)
+        def binarize(df, cond1, cond0):
+            mapping = {cond1: 1, cond0: 0}
+            return (
+                df.assign(
+                    condition=lambda x: (x['cond'].replace(mapping)).astype('category')
+                )
+            )
 
         for timepoint in self.timepoints:
             self.data[timepoint] = {}
@@ -127,12 +133,17 @@ class BaseTask:
                 cond1 = self.task_name + "_" + value[0]
                 cond0 = self.task_name + "_" + value[1]
 
-                df = pd.concat(
-                    [
-                        load(filepaths[cond1], timepoint, cond1),
-                        load(filepaths[cond0], timepoint, cond0)
-                    ]
-                ).pipe(prep, covars, include_var)
+                df = (
+                    pd.concat(
+                        [
+                            load(filepaths[cond1], timepoint, cond1),
+                            load(filepaths[cond0], timepoint, cond0)
+                        ]
+                    )
+                        .pipe(prep, covars, include_var)
+                        .pipe(binarize, cond1, cond0)
+
+                )
 
                 self.data[timepoint][key] = self._prepare_data(df, covars)
 

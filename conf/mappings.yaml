@@ -55,10 +55,13 @@ nback_tabular_recovery: # pass
   nback_0b: ['0.back', '0.back']
   nback_2b: ['2.back', '2.back']
 
+
 mid_conditions:
     - mid_lla
     - mid_llnf
     - mid_llpf
+    - mid_lrpf
+    - mid_lrnf
     - mid_lra
     - mid_na
     - mid_nnf
@@ -70,7 +73,19 @@ mid_conditions:
     - mid_srnf
     - mid_srpf
 
-  
+mid_tabular_recovery:
+  'mid_ra': ['mid_lra', 'mid_sra']
+  'mid_la': ['mid_lla', 'mid_sla']
+  'mid_rpf': ['mid_lrpf', 'mid_srpf']
+  'mid_rnf': ['mid_lrnf', 'mid_srnf']
+  'mid_lnf': ['mid_llnf', 'mid_slnf']
+  'mid_lpf': ['mid_llpf', 'mid_slpf']
+  'mid_lra_lla': ['mid_lra', 'mid_lla']
+  'mid_ra_la': ['mid_ra', 'mid_la']
+  'mid_rpf_lpf': ['mid_rpf', 'mid_lpf']
+  'mid_rnf_lnf': ['mid_rnf', 'mid_lnf'] 
+
+
 covariates:
   mr_y_qc__mot__tfmri__nback__mot_mean: 'nback_motion'
   mr_y_qc__mot__tfmri__sst__mot_mean: 'sst_motion'

@@ -21,6 +21,6 @@ source ${HOME}/.bashrc
 conda activate brain_signature
 
 # Submit each job
-submit_job "mid" "4:00:00" "32G" "16"
-submit_job "sst" "6:00:00" "32G" "16"
-submit_job "nback" "2:00:00" "16G" "8"
+submit_job "mid" "15:00:00" "32G" "16"
+# submit_job "sst" "6:00:00" "32G" "16"
+# submit_job "nback" "2:00:00" "16G" "8"

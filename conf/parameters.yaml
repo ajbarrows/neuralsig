@@ -12,8 +12,28 @@ timepoint_names: {
 }
 
 mid_contrasts:
-  - ['lra', 'na']
-  - ['srpf', 'srnf']
+  - ['lra', 'na'] #1
+  - ['ra', 'na'] #2
+  - ['lla', 'na'] #3
+  - ['la', 'na'] #4
+  - ['lra_lla', 'na'] #5
+  - ['ra_la', 'na'] #6
+  - ['lra', 'lla'] #7
+  - ['ra', 'la'] #8
+  - ['lrpf', 'npf'] #9
+  - ['rpf', 'npf'] #10
+  - ['lrnf', 'nnf'] #11
+  - ['rnf', 'nnf'] #12
+  - ['llpf', 'npf'] #13
+  - ['lpf', 'npf'] #14
+  - ['llnf', 'nnf'] #15
+  - ['lnf', 'nnf'] #16
+  - ['lrpf', 'llnf'] #17
+  - ['rpf', 'lnf'] #18
+  - ['lrpf', 'llnf'] #19
+  - ['rpf', 'lnf'] #20
+  - ['rpf_lpf', 'npf'] #21
+  - ['rpf_lpf', 'rnf_lnf'] #22
 
 nback_contrasts:
   - ['2b', '0b']

@@ -1,9 +1,11 @@
-from abcd_tools.image.preprocess import compute_average_roi_betas
-from abcd_tools.utils.ConfigLoader import load_yaml
-from abcd_tools.utils.io import apply_nda_names, pd_query_parquet
 import numpy as np
 import pandas as pd
 
+from abcd_tools.image.preprocess import compute_average_roi_betas
+from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.io import apply_nda_names, pd_query_parquet, parse_vol_info
+
+from nilearn.datasets import fetch_atlas_surf_destrieux
 
 def load_dof(df_run1, df_run2):
     """Load degrees of freedom
@@ -68,9 +70,11 @@ def strip_names(
     return df
 
 
-def recover_conditions(df1, df2, names1, names2):
-    df1 = strip_names(df1, names1, reset_index=False, set_index=False)
-    df2 = strip_names(df2, names2, reset_index=False, set_index=False)
+def recover_conditions(df1, df2, names1=None, names2=None):
+
+    if names1 is not None:
+        df1 = strip_names(df1, names1, reset_index=False, set_index=False)
+        df2 = strip_names(df2, names2, reset_index=False, set_index=False)
 
     df1, df2 = df1.align(df2, join="inner", axis=1)
     df = df1 + df2
@@ -411,6 +415,18 @@ def load_mid_betas(
 
     return dfs
 
+def make_mid_contrasts(tabular_recovery: dict, filepaths: dict):
+    for label, conditions in tabular_recovery.items():
+        save_betas(
+            {
+                label: recover_conditions(
+                    pd.read_parquet(filepaths[conditions[0]]),
+                    pd.read_parquet(filepaths[conditions[1]])
+                )
+            },
+            filepaths
+        )
+
 
 def load_tabular(fpath_in: str, fpath_out:str, 
                 variables: dict, session_map: dict) -> None:
@@ -434,8 +450,8 @@ if __name__ == "__main__":
     mappings = load_yaml("../conf/mappings.yaml")
 
     # for nback and sst
-    for task in ['nback', 'sst']:
-        process_betas(task, filepaths, mappings)
+    # for task in ['nback', 'sst']:
+    #     process_betas(task, filepaths, mappings)
 
     # for MID
     save_betas(
@@ -454,22 +470,24 @@ if __name__ == "__main__":
         filepaths=filepaths
     )
 
-    covariates
-    load_tabular(filepaths['abcd6'], 
-                filepaths['covariates'], 
-                mappings['covariates'],
-                mappings['session_map'])
+    make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
-    # behavioral
-    load_tabular(filepaths['abcd6'],
-                filepaths['behavioral'],
-                mappings['behavioral'],
-                mappings['session_map'])
+#    covariates
+    # load_tabular(filepaths['abcd6'], 
+    #             filepaths['covariates'], 
+    #             mappings['covariates'],
+    #             mappings['session_map'])
 
-    # task-specific behavioral
-    load_tabular(filepaths['abcd6'],
-                filepaths['task_specific_behavioral'],
-                mappings['task_specific_behavioral'],
-                mappings['session_map'])
+    # # behavioral
+    # load_tabular(filepaths['abcd6'],
+    #             filepaths['behavioral'],
+    #             mappings['behavioral'],
+    #             mappings['session_map'])
+
+    # # task-specific behavioral
+    # load_tabular(filepaths['abcd6'],
+    #             filepaths['task_specific_behavioral'],
+    #             mappings['task_specific_behavioral'],
+    #             mappings['session_map'])
 
 

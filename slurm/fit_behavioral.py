@@ -20,7 +20,8 @@ def fit_model(task: BaseTask, filepaths: dict, timepoint: str, parameters: dict,
         n_jobs = n_cores
     
 
-    behavior_model = BehaviorModel(task, filepaths, parameters)
+    behavior_model = BehaviorModel(task)
+    behavior_model._load_data(filepaths, parameters)
     behavior_model.fit_all_models(filepaths, timepoint, n_jobs)
     # behavior_model.save(filepaths)
 

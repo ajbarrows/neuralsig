@@ -7,10 +7,13 @@ from sklearn.metrics import RocCurveDisplay
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+import statistics
+import matplotlib
+
 import neurotools.plotting as ntp
 from neurotools.plotting.ref import SurfRef, VolRef
 
-from brain_signature.model import BaseTask, LongModel
+from brain_signature.model import BaseTask, LongModel, BehaviorModel
 
 
 def get_best_model(res: bp.EvalResults, metric='roc_auc'):
@@ -84,7 +87,7 @@ def plot_roc_collage(model: BaseTask, contrast: str):
         ax.set_title('_'.join(timepoint.split("_")[:2]))
         ax.set_aspect('equal', 'box')
     
-    plt.show()
+    # plt.show()
 
 def plot_prediction_probability(df, ax_top, ax_bottom, legend_off=False):
     
@@ -119,17 +122,18 @@ def plot_probability_collage(model: BaseTask, contrast: str):
             mod = model.neural_signature[timepoint][contrast]['predictions']
             axs[0, i].set_title('_'.join(timepoint.split("_")[:2]))
 
-            legend_off = F  alse if i == 0 else True
+            legend_off = False if i == 0 else True
             plot_prediction_probability(mod, axs[0, i], axs[1, i], legend_off)
         
-        plt.show()
+        # plt.show()
 
+def plot_long_feature_lines(model: LongModel, contrast: str, ax):
 
-def plot_long_feature_lines(model: LongModel, contrast: str):
-
-    df = model.data[contrast]['group']
-
-    fig, ax = plt.subplots()
+    df = (
+        model.data[contrast]['group']
+        .assign(eventname=lambda x: 
+            x['eventname'].replace(parameters['timepoint_names']))
+    )
 
     sns.lineplot(
         data=df,
@@ -137,16 +141,16 @@ def plot_long_feature_lines(model: LongModel, contrast: str):
         y='haufe_transform',
         hue='feature',
         alpha=0.25,
-        ax=ax
+        ax=ax,
+        legend=False
     )
 
+    ax.tick_params(axis='x', labelrotation=30)
     ax.set_xlabel('')
     ax.set_ylabel('Feature Importance')
-    plt.legend([], [], frameon=False)
-    plt.xticks(rotation=30)
-    plt.show()
+    ax.set_title("Haufe-Transformed Features Over Time")
 
-def plot_long_feature_maps(model: LongModel, contrast: str)
+def plot_long_feature_maps(model: LongModel, contrast: str, ax):
 
     df = (
         model.long_group_models[contrast]
@@ -154,11 +158,215 @@ def plot_long_feature_maps(model: LongModel, contrast: str)
         .set_index('feature')
     )
 
+    plot_features(df, title='Slopes of Features', ax=ax)
+    # plt.show()
+
+def plot_long_feature_collage(model: LongModel, contrast: str):
+
+    fig, axs = plt.subplots(ncols=2, figsize=(13, 6))
+
+    plot_long_feature_lines(model, contrast, axs[0])
+    plot_long_feature_maps(model, contrast, axs[1])
+
+
+def extract_diff_gee(model: LongModel, contrast: str):
+
+    labels = [
+        'intercept',
+        'year_2 - baseline',
+        'year_4 - baseline',
+        'year_6 - baseline',
+        'female - male',
+        'year_2 by female',
+        'year_4 by female',
+        'year_6 by female'
+    ]
+    grouping = [
+        'Timepoint',
+        'Timepoint',
+        'Timepoint',
+        'Timepoint',
+        'Sex',
+        'Sex by Timepoint',
+        'Sex by Timepoint',
+        'Sex by Timepoint',
+    ]
+
+    mod = model.long_individual_models[contrast]
+    return (
+        mod
+            .conf_int()
+            .set_axis(['ci_low', 'ci_high'], axis=1)
+            .join(mod.params.rename('coef'))
+            .join(mod.pvalues.rename('pvalue'))
+            .assign(
+                grouping=grouping,
+                labels=labels,
+                ci_width=lambda x: x['ci_high'] - x['ci_low']
+            )
+            .query("labels != 'intercept'")
+    )
+
+def plot_gee_coef(mod_extract: pd.DataFrame, ax):
+
+    # fig, ax = plt.subplots()
+
+    sns.pointplot(
+        data=mod_extract,
+        x='coef',
+        y='labels',
+        hue='grouping',
+        orient='h',
+        linestyle='',
+        palette="Set2",
+        ax=ax
+    )
+
+    ax.errorbar(mod_extract['coef'], range(len(mod_extract)), 
+                xerr=mod_extract['ci_width']/2, fmt='none', alpha=0.5, color='black')
+
+
+    ax.axvline(x=0, linestyle='dashed', color='lightgrey')
+    ax.set_ylabel("")
+    ax.set_xlabel("Coefficient (95% CI)")
+    ax.yaxis.tick_right()
+    ax.set_title("GEE Group-by-Time Model")
+
+def plot_long_diff_collage(model: LongModel, contrast: str, parameters: dict):
+
+    fig, axs = plt.subplots(ncols=2, figsize=(13, 5))
+
+    diff_data = (model.data[contrast]['ind']
+        .assign(
+            predicted=model.long_individual_models[contrast].resid,
+            sex=lambda x: x['sex'].replace({'2': 'female', '1': 'male'}),
+            eventname=lambda x: x['eventname'].replace(parameters['timepoint_names'])
+            )
+    )
+
+    sns.violinplot(
+            diff_data,
+            x='eventname',
+            y='diff',
+            hue='sex', 
+            inner='quart',
+            split=True,
+            ax=axs[0]
+        )
+    axs[0].set_ylabel('Neuralsig Difference Score')
+    axs[0].set_xlabel('')
+    axs[0].set_title("Group Differences Over Time")
+
+    extract_diff_gee(model, contrast).pipe(plot_gee_coef, ax=axs[1])
+
+
+def plot_features(features: pd.Series, threshold=0, title=None, ax=None):
+
     surf_ref = SurfRef(space='fsaverage5', parc='destr')
     vol_ref = VolRef(space='mni_1mm', parc='aseg')
 
-    to_plot = surf_ref.get_hemis_plot_vals(df, i_keys=['.destrieux'])
-    to_plot['vol'] = vol_ref.get_plot_vals(df, i_keys=['.aseg'])
+    to_plot = surf_ref.get_hemis_plot_vals(features, i_keys=['.destrieux'])
+    to_plot['vol'] = vol_ref.get_plot_vals(features, i_keys=['.aseg'])
 
-    ntp.plot(to_plot, threshold=.1)
-    plt.show()
+    ntp.plot(to_plot, threshold=threshold, title=title, ax=ax)
+
+def plot_neuralsig_features(model: BaseTask, contrast: str,
+        parameters: dict, featureset='haufe_features'):
+
+    timepoints = model.timepoints
+    
+    fig, axs = plt.subplots(ncols=2, nrows=2, figsize=(13, 12))
+
+    for timepoint, ax in zip(timepoints, axs.flat):
+
+        plot_features(
+            model.neural_signature[timepoint][contrast][featureset],
+            title=parameters['timepoint_names'][timepoint],
+            ax=ax
+        ) 
+
+
+
+
+def reshape_behavioral_plot_summary(task: BehaviorModel, mod: bp.CompareDict, mappings: dict) -> pd.DataFrame:
+
+    groups = mappings['behavioral']
+
+    if task.task_name in mappings['task_specific_behavioral']:
+        groups['performance'] = mappings['task_specific_behavioral'][task.task_name]
+
+    group_map = {}
+
+    for k, v in groups.items():
+
+        for value in v.values():
+
+            group_map[value] = k    
+    
+    return (
+        mod
+            .summary()
+            .reset_index()
+            .assign(
+                grouping=lambda x: pd.Categorical(
+                    x['target'].replace(group_map),
+                    categories=set(group_map.values())
+                )
+            )
+            .query("scope != 'covariates'")
+    )
+
+def make_behavioral_plot(plot_summary: pd.DataFrame, hue_order: list=None) -> matplotlib.figure.Figure:
+
+    # sub = plot_summary[plot_summary['scope'].isin(hue_order)]
+    sub = plot_summary
+    groups = pd.unique(sub['grouping'])
+
+    n_groups = len(groups)
+
+    # gridspec_kw = {'height_ratios': [1, 2, 1]}
+
+
+    # fig, axs = plt.subplots(n_groups, 1, figsize=(6, 10), sharex=True, gridspec_kw=gridspec_kw)
+    fig, axs = plt.subplots(n_groups, 1, figsize=(6, 10), sharex=True)
+
+    for (i,group), ax in zip(enumerate(groups), axs):
+        sub_group = sub[sub['grouping'] == group]
+
+        if i == int(statistics.median(range(n_groups))):
+            legend = True
+        else:
+            legend = False
+
+        sns.pointplot(data=sub_group, 
+                    y='target', 
+                    x='mean_scores_r2', 
+                    hue='scope', 
+                    markers=['o', 's', 'D', 'X', '^', 'v'],
+                    orient='h', 
+                    palette="Set2",
+                    linestyles='',
+                    markersize=4,
+                    # hue_order=hue_order,
+                    legend=legend,
+                    ax=ax)
+        ax.set_ylabel('')
+        ax.yaxis.grid(True)
+        ax.set_xlabel(r'Mean CV $R^2$ (validation sets)')
+        ax.axvline(x=0, linestyle='dashed', color='lightgrey', alpha=0.5)
+
+        if legend:
+            # sns.move_legend(ax, "upper right")
+            leg_handles = ax.get_legend_handles_labels()[0]
+            # ax.legend(leg_handles, hue_order, loc='upper right',  title='', fontsize=8)
+    sns.despine(left=True, bottom=True)
+
+    return fig
+
+def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: str, mappings: dict):
+
+    mod = task.model_results[timepoint][contrast]
+    (
+        reshape_behavioral_plot_summary(task, mod, mappings)
+            .pipe(make_behavioral_plot)
+    )

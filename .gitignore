@@ -3,8 +3,9 @@
 # exclude scratch work
 notebooks/*
 
+reports/*
+
 # except reports
-!notebooks/4.*
 models/
 
 # exclude logs

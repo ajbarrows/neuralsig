@@ -22,21 +22,21 @@ source ${HOME}/.bashrc
 conda activate brain_signature
 
 timepoints=(
-    baseline_year_1_arm_1
-    2_year_follow_up_y_arm_1
-    # 4_year_follow_up_y_arm_1
+    # baseline_year_1_arm_1
+    # 2_year_follow_up_y_arm_1
+    4_year_follow_up_y_arm_1
     # 6_year_follow_up_y_arm_1
 )
 
 tasks=(
-    mid
+    # mid
     sst
     # nback
 )
 
 for timepoint in "${timepoints[@]}"; do
     for task in "${tasks[@]}"; do
-        submit_job "$task" "$timepoint" "4:00:00" "32G" "16"
+        submit_job "$task" "$timepoint" "8:00:00" "32G" "16"
         sleep 1
     done
 done

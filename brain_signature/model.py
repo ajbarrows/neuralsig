@@ -432,8 +432,9 @@ class BaseTask:
 class BehaviorModel:
     def __init__(self, BaseTask, filepaths: dict=None, parameters: dict=None):
         self.__dict__.update(vars(BaseTask))
+        self.model_results = {}
 
-        self._load_data(filepaths, parameters)
+        # self._load_data(filepaths, parameters)
 
     
     @classmethod
@@ -641,6 +642,10 @@ class BehaviorModel:
         tasks = list(product(timepoints, self.contrasts))
         
         for (timepoint, contrast) in tasks:
+
+            if not timepoint in self.model_results.keys():
+                self.model_results[timepoint] = {}
+
             result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
             self.model_results[timepoint][contrast] = result
             self._save_model(timepoint, contrast, filepaths)
@@ -650,10 +655,18 @@ class BehaviorModel:
         fstem = Path(f"{filepaths['behavioral_model_path']}")
 
         for timepoint in self.timepoints:
+            
+            if not timepoint in self.model_results:
+                self.model_results[timepoint] = {}
+            
             for contrast in self.contrasts:
 
                 fpath = fstem.joinpath(f'{self.task_name}_{timepoint}_{contrast}.pkl')
-                model = pickle.load(open(fpath, "rb"))
+                
+                try:
+                    model = pickle.load(open(fpath, "rb"))
+                except FileNotFoundError:
+                    print(f'No model for {timepoint}{contrast}')
 
                 if safeload:
                     msg = f'A model for {timepoint}/{contrast} exists.'

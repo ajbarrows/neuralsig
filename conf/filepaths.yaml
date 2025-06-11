@@ -67,3 +67,7 @@ mid_srpf: "../data/processed/mid_srpf.parquet"
 nsig_model_path: ../models/neuralsig/
 behavioral_model_path: ../models/behavioral/
 longitudinal_model_path: ../models/longitudinal/
+
+
+### REPORTS ###
+figure_path: ../reports/figures/

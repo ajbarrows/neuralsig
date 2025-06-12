@@ -98,7 +98,7 @@ class BaseTask:
 
         ds = ds.set_test_split(0.2, random_state=42)
 
-        return {'dataset': ds, 'scopes': scopes}
+        return {'dataset': ds.dropna(), 'scopes': scopes}
 
     def _load_data(self, filepaths):
         covars = self._load_covars(filepaths)

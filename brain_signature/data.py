@@ -111,10 +111,14 @@ def load_single_run(
     dfs = {}
     conditions = df.columns.str.split("_").str[3].unique()
     for condition in conditions:
-        if condition in ["0.back", "2.back"]:
-            df = drop_cols(df, [".vs."])
-
-        dfs[condition] = df.filter(like=condition)
+        if not '.vs.' in condition:
+            dfs[condition] = (
+                df
+                    .pipe(drop_cols, ['.vs.'])
+                    .filter(like=condition)
+            )
+        else:
+            dfs[condition] = df.filter(like=condition)
 
     return dfs
 
@@ -451,32 +455,33 @@ if __name__ == "__main__":
 
     # for nback and sst
     # for task in ['nback', 'sst']:
+    # for task in ['nback']:
     #     process_betas(task, filepaths, mappings)
 
     # for MID
-    save_betas(
-        load_mid_betas(
-            vertex_vol_info=(
-                pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
-            ),
-            dest=fetch_atlas_surf_destrieux(),
-            dof=load_dof(
-                pd.read_csv(filepaths['mid_r1_dof']),
-                pd.read_csv(filepaths['mid_r2_dof'])
-            ),
-            conditions=mappings['mid_conditions'],
-            cols_to_drop=mappings['mid_aseg_drop_list']
-        ),
-        filepaths=filepaths
-    )
+    # save_betas(
+    #     load_mid_betas(
+    #         vertex_vol_info=(
+    #             pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
+    #         ),
+    #         dest=fetch_atlas_surf_destrieux(),
+    #         dof=load_dof(
+    #             pd.read_csv(filepaths['mid_r1_dof']),
+    #             pd.read_csv(filepaths['mid_r2_dof'])
+    #         ),
+    #         conditions=mappings['mid_conditions'],
+    #         cols_to_drop=mappings['mid_aseg_drop_list']
+    #     ),
+    #     filepaths=filepaths
+    # )
 
-    make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
+    # make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
 #    covariates
-    # load_tabular(filepaths['abcd6'], 
-    #             filepaths['covariates'], 
-    #             mappings['covariates'],
-    #             mappings['session_map'])
+    load_tabular(filepaths['abcd6'], 
+                filepaths['covariates'], 
+                mappings['covariates'],
+                mappings['session_map'])
 
     # # behavioral
     # load_tabular(filepaths['abcd6'],

@@ -102,7 +102,9 @@ class BaseTask:
 
     def _load_data(self, filepaths):
         covars = self._load_covars(filepaths)
-        include_var = f'include_{self.task_name}'
+    
+        image = f'include_{self.task_name}_image'
+        behavior = f'include_{self.task_name}_behavior'
 
         def load(filepath, timepoint, condition):
      
@@ -113,9 +115,13 @@ class BaseTask:
             )
         
         # join covars, filter for recommended image inclusion
-        def prep(df, covars, include_var):
-            df = df.join(covars)
-            return df[df[include_var] == 1]
+        def prep(df, covars, include_image, include_behavior):
+            return (
+                df
+                    .join(covars)
+                    .query(f"{include_image} == 1 and {include_behavior} == 1")
+                    .drop(columns=[include_image, include_behavior])
+            )
         
         # binarize condition (predictably)
         def binarize(df, cond1, cond0):
@@ -140,7 +146,7 @@ class BaseTask:
                             load(filepaths[cond0], timepoint, cond0)
                         ]
                     )
-                        .pipe(prep, covars, include_var)
+                        .pipe(prep, covars, image, behavior)
                         .pipe(binarize, cond1, cond0)
 
                 )

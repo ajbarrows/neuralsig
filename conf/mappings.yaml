@@ -54,6 +54,8 @@ sst_tabular_recovery:
 nback_tabular_recovery: # pass
   nback_0b: ['0.back', '0.back']
   nback_2b: ['2.back', '2.back']
+  nback_face: ['face.vs.place', 'place']
+  nback_place: ['place', 'place']
 
 
 mid_conditions:
@@ -90,15 +92,17 @@ covariates:
   mr_y_qc__mot__tfmri__nback__mot_mean: 'nback_motion'
   mr_y_qc__mot__tfmri__sst__mot_mean: 'sst_motion'
   mr_y_qc__mot__tfmri__mot_mean: 'mid_motion'
-  mr_y_qc__incl__tfmri__mid_indicator: 'include_mid'
-  mr_y_qc__incl__tfmri__nback_indicator: 'include_nback'
-  mr_y_qc__incl__tfmri__sst_indicator: 'include_sst'
+  mr_y_qc__incl__tfmri__mid_indicator: 'include_mid_image'
+  mr_y_qc__incl__tfmri__nback_indicator: 'include_nback_image'
+  mr_y_qc__incl__tfmri__sst_indicator: 'include_sst_image'
+  mr_y_tfmri__nback__beh__qc_indicator: 'include_nback_behavior'
+  mr_y_tfmri__sst__beh__qc_indicator: 'include_sst_behavior'
+  mr_y_tfmri__mid__beh__qc_indicator: 'include_mid_behavior'
   mr_y_adm__info__dev_serial: 'scanner'
   # ab_g_stc__cohort_sex: 'sex'
   ab_g_stc__cohort_saab: 'sex'
   ab_g_dyn__visit_age: 'age'
   ab_g_dyn__design_site: 'site'
-  # mr_y_tfmri__sst__beh__ssrt_intgr: 'issrt'
 
 
 behavioral:

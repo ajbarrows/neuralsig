@@ -42,6 +42,8 @@ task_specific_behavioral: ../data/processed/task_specific_behavioral.parquet
 # nback
 nback_0b: "../data/processed/nback_0b.parquet"
 nback_2b: "../data/processed/nback_2b.parquet"
+nback_face: "../data/processed/nback_face.parquet"
+nback_place: "../data/processed/nback_place.parquet"
 
 # sst
 sst_cs: "../data/processed/sst_cs.parquet"

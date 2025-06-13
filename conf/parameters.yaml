@@ -37,6 +37,7 @@ mid_contrasts:
 
 nback_contrasts:
   - ['2b', '0b']
+  - ['face', 'place']
 
 sst_contrasts:
   - ['cs', 'cg']

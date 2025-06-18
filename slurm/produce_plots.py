@@ -32,12 +32,12 @@ def process_task_contrast_brainmaps(task_name, task_data, contrast, filepaths, p
         plot_neuralsig_features(task_data['nsig'], contrast, parameters)
         save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
                  fpath=filepaths['figure_path'])
-        plt.clf()
+        plt.close()
 
-        plot_long_feature_collage(task_data['long'], contrast)
+        plot_long_feature_collage(task_data['long'], contrast, parameters)
         save_plot("long_features", task_data['nsig'].task_name, contrast,
                 fpath=filepaths['figure_path'])
-        plt.clf()
+        plt.close()
         return f"Completed: {task_name} - {contrast}"
     except Exception as e:
         return f"Error in {task_name} - {contrast}: {str(e)}"
@@ -51,27 +51,27 @@ def process_task_contrast(task_name, task_data, contrast, filepaths, parameters)
         save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
                  fpath=filepaths['figure_path'])
         
-        # plt.clf()
+        plt.close()
         # # Probability collage
         plot_probability_collage(task_data['nsig'], contrast)
         save_plot("probability_collage", task_data['nsig'].task_name, contrast,
                  fpath=filepaths['figure_path'])
         
         
-        # plt.clf()
+        plt.close()
         # Long feature lines
         plot_long_feature_lines(task_data['long'], contrast)
         save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
                  fpath=filepaths['figure_path'])
         
-        plt.clf()
+        plt.close()
 
         # Long diff collage
         plot_long_diff_collage(task_data['long'], contrast, parameters)
         save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
                  fpath=filepaths['figure_path'])
 
-        plt.clf()
+        plt.close()
         
         return f"Completed: {task_name} - {contrast}"
     except Exception as e:
@@ -79,22 +79,22 @@ def process_task_contrast(task_name, task_data, contrast, filepaths, parameters)
 
 def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, filepaths, parameters):
 
-    try:
-        # Behavioral performance
-        plot_behavioral_performance(task_data['behavior'], contrast, timepoint, mappings)
-        save_plot(
-            "behavioral_performance",
-            task['nsig'].task_name,
-            contrast,
-            timepoint,
-            fpath=filepaths['figure_path']
-        )
+    # try:
+    # Behavioral performance
+    plot_behavioral_performance(task_data['behavior'], contrast, timepoint, mappings)
+    save_plot(
+        "behavioral_performance",
+        task_data['nsig'].task_name,
+        contrast,
+        timepoint,
+        fpath=filepaths['figure_path']
+    )
 
-        plt.clf()
+    plt.close()
 
-        return f"Completed: {task_name} - {contrast} - {timepoint}"
-    except Exception as exc:
-        return f"Error in {task_name} - {contrast} - {timepoint}: {str(exc)}"
+    #     return f"Completed: {task_name} - {contrast} - {timepoint}"
+    # except Exception as exc:
+    #     return f"Error in {task_name} - {contrast} - {timepoint}: {str(exc)}"
 
 def run_linear_processing():
 
@@ -125,14 +125,10 @@ if __name__ == "__main__":
     nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
     sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
 
-    # load behavioral objects
-    mid_behavior = BehaviorModel(mid)
-    nback_behavior = BehaviorModel(nback)
-    sst_behavior = BehaviorModel(sst)
-
-    mid_behavior._load_models(filepaths, safeload=False)
-    nback_behavior._load_models(filepaths, safeload=False)
-    sst_behavior._load_models(filepaths, safeload=False)
+    # # load behavioral objects
+    mid_behavior = BehaviorModel(mid).load(filepaths['behavioral_model_path'] + 'mid.pkl')
+    nback_behavior = BehaviorModel(nback).load(filepaths['behavioral_model_path'] + 'nback.pkl')
+    sst_behavior = BehaviorModel(sst).load(filepaths['behavioral_model_path'] + 'sst.pkl')
 
     # load longitudinal objects
     mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')

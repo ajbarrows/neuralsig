@@ -4,6 +4,9 @@ from itertools import product
 from pathlib import Path
 from typing import Tuple, Union, List, Optional
 
+from joblib import Parallel, delayed
+from multiprocessing import Pool
+
 import numpy as np
 import pandas as pd
 
@@ -12,8 +15,13 @@ import BPt as bp
 from BPt.extensions import LinearResidualizer
 from sklearn.preprocessing import OneHotEncoder
 
+import warnings
+warnings.simplefilter(action='ignore', category=FutureWarning)
+
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
+
+from scipy.stats import zscore
 
 from abcd_tools.image.transform import haufe_transform
 
@@ -450,8 +458,7 @@ class BehaviorModel:
     def __init__(self, BaseTask, filepaths: dict=None, parameters: dict=None):
         self.__dict__.update(vars(BaseTask))
         self.model_results = {}
-
-        # self._load_data(filepaths, parameters)
+        self.model_summary = {}
 
     
     @classmethod
@@ -477,6 +484,9 @@ class BehaviorModel:
             )
         except KeyError:
             pass
+
+        # ensure numeric
+        self.model_data['behavioral'] = self.model_data['behavioral'].astype('float')
         
         self.data = {}
         for timepoint in self.timepoints:
@@ -489,7 +499,7 @@ class BehaviorModel:
         
         self.model_data = {}
 
-    def _prepare_data(self, timepoint, contrast, parameters):
+    def _prepare_data(self, timepoint, contrast, parameters, na_thresh=0.95):
 
         def filter_timepoint(df, timepoint):
             return (df
@@ -522,10 +532,15 @@ class BehaviorModel:
             'contrast_rois': list(contrast_df),
             'weighted_contrast_rois': list(weighted_contrast_df),
             'nsig_diff': list(nsig_diff),
-            'covariates': list(covars_df)
+            'covariates': list(covars_df),
+            'dependent_vars': list(behavioral_df)
         }
 
-        targets = list(behavioral_df)
+
+        # apply missing threshold just to behavioral data
+        min_rows = na_thresh * len(behavioral_df)
+        behavioral_df = behavioral_df.dropna(thresh=min_rows, axis=1)
+
 
         return (
             contrast_df
@@ -533,9 +548,24 @@ class BehaviorModel:
                 .join(behavioral_df)
                 .join(covars_df)
                 .join(nsig_diff)
-                .pipe(self._make_bpt_ds, targets, scopes)
+                .pipe(pd.DataFrame) # may still be bp.Dataset object
+                .apply(self.clean_categorical)
+                .pipe(self._drop_duplicates)
+                .dropna()
+                .pipe(self._assemble_predictors, scopes)
         )
 
+    def _assemble_predictors(self, df: pd.DataFrame, scopes: dict):
+        collection = {}
+
+        for scope, data in scopes.items():
+
+            data = [d for d in data if d in list(df)]    
+
+            collection[scope] = df[data]
+
+        return collection
+    
     def _split_df(self, df, contrast):
         
         key1 = f'{self.task_name}_{contrast[1][0]}'
@@ -545,6 +575,16 @@ class BehaviorModel:
         c0 = df.loc[slice(None), slice(None), key0, :]
 
         return c1, c0
+    
+
+    def _drop_duplicates(self, df: pd.DataFrame, idx=['src_subject_id', 'eventname']):
+        return (
+            df
+                .reset_index()
+                .drop_duplicates(subset=idx)
+                .set_index(idx)
+        )
+        
     
     def _make_contrast(self, c1, c0):
 
@@ -561,135 +601,130 @@ class BehaviorModel:
                 .set_axis([c + '_weighted' for c in rois.columns], axis=1)  
         )
 
-    def _make_bpt_ds(self, df, targets: list, scopes: dict):
-        ds = bp.Dataset(df, targets=targets)
+    def clean_categorical(self, x: pd.Series, categories=['555', '888']):
 
-        for k, v in scopes.items():
-            ds.add_scope(v, k, inplace=True)
+        if pd.api.types.is_categorical_dtype(x):
 
-        ds.set_test_split(0.2, random_state=42, inplace=True)
+            for category in categories:
+                if category in x.cat.categories:
+                    x = x.remove_categories(category)
+        return x
 
-        # drop columns missing >1%, then drop any row
-        nrows = len(ds)
-        ds.dropna(axis=1, thresh=0.99*nrows, inplace=True)
-        ds.dropna(inplace=True)
-        ds.drop_duplicates(keep='first', inplace=True)
-
-        return {'dataset': ds, "scopes": scopes}
-
-    def _define_regression_pipeline(self, ds: bp.Dataset, scopes: dict) -> bp.Pipeline:
-
-        # Just scale float type features
-        scaler = bp.Scaler("robust", scope="float")
-
-        # One hot encode categorical features
-        ohe = OneHotEncoder(
-            categories="auto", drop="if_binary", sparse=False, 
-            handle_unknown="infrequent_if_exist"
-        )
-        ohe_tr = bp.Transformer(ohe, scope="category")
-
-        # Define residulalizer
-        resid = LinearResidualizer(to_resid_df=ds["covariates"], fit_intercept=True)
-        resid_tr = bp.Scaler(resid, scope=list(scopes.keys()))
-
-        # Define ElasticNet model
-        enet = bp.Model("elastic", params=1)
-        param_search = bp.ParamSearch()
-
-        return bp.Pipeline([scaler, ohe_tr, resid_tr, enet], param_search=param_search)
-
-    def fit_model(
-        self, timepoint: str, contrast: str, n_jobs=1, random_state=42, dry_run=False
-    ) -> bp.CompareDict:
-        """Fit Elastic Net Model
-
-        Args:
-            dataset (bp.Dataset): BPt dataset object.
-            scopes (dict): Scopes dictionary
-
-        Returns:
-            bp.CompareDict: Results
-        """
-
-        dataset, scopes = self.data[timepoint][contrast].values()
-        pipe = self._define_regression_pipeline(dataset, scopes)
-        cv = bp.CV(splits=5, n_repeats=1)
-        ps = bp.ProblemSpec(n_jobs=n_jobs, random_state=random_state)
-
-        compare_scopes = []
-        for key in scopes.keys():
-            if key != "covariates":
-                compare_scopes.append(bp.Option(key))
-        compare_scopes = bp.Compare(scopes.keys())
-
-        print(f"Fitting {self.task_name}/{timepoint}/{contrast} model with {n_jobs} cores")
-        if dry_run:
-            results = None
-        else:
-            results = bp.evaluate(
-                pipeline=pipe,
-                dataset=dataset,
-                problem_spec=ps,
-                scope=compare_scopes,
-                mute_warnings=True,
-                verbose=0,
-                progress_bar=False,
-                cv=cv,
-                target=bp.Compare(dataset.get_cols('target'))
-            )
-        return results
-    
-    def _save_model(self, timepoint, contrast, filepaths):
-        fname = f"{filepaths['behavioral_model_path']}{self.task_name}_{timepoint}_{contrast}.pkl"
-
-        with open(fname, "wb") as handle:
-            pickle.dump(self.model_results[timepoint][contrast], handle)
-        
-        print(f"Saved model to {fname}")
-
-
-    def fit_all_models(self, filepaths, timepoint: str='all', n_jobs=8):
-
-        if timepoint == 'all':
-            timepoints = self.timepoints
-        else:
-            timepoints = [timepoint]
-
-        tasks = list(product(timepoints, self.contrasts))
-        
-        for (timepoint, contrast) in tasks:
-
-            if not timepoint in self.model_results.keys():
-                self.model_results[timepoint] = {}
-
-            result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
-            self.model_results[timepoint][contrast] = result
-            self._save_model(timepoint, contrast, filepaths)
-
-    def _load_models(self, filepaths, safeload=True):
-
-        fstem = Path(f"{filepaths['behavioral_model_path']}")
+    def fit_behavioral_models(self):
 
         for timepoint in self.timepoints:
+            print(timepoint)
+
+            self.model_results[timepoint] = {}
+
+            for contrast in self.contrasts:
+                print(contrast)
+
+                self.model_results[timepoint][contrast] = {}
+
+                self.fit_gee(timepoint, contrast)
+        
+        _ = self.get_model_summary()
+
+    def fit_gee(self, timepoint: str, contrast: str, n_jobs=-1):
+
+        data_scopes = self.data[timepoint][contrast]
+
+        def prepare_predictors(data_scopes: dict, scope: str):
             
-            if not timepoint in self.model_results:
-                self.model_results[timepoint] = {}
+            is_num = pd.api.types.is_numeric_dtype #alias
+
+            return (
+                data_scopes['covariates']
+                    .join(data_scopes[scope])
+                    .apply(lambda x: zscore(x) if is_num(x) else x)
+                    .pipe(pd.get_dummies, drop_first=True)
+                )
+
+
+        def extract_relevant_coefficients(mod, scope_vars, dep_var, scope):
+            return (pd.DataFrame()
+                        .assign(
+                            coef=mod.params,
+                            pvalue=mod.pvalues,
+                            aic=mod.aic,
+                            bic=mod.bic,
+                            pseudo_r2=mod.pseudo_rsquared(),
+                            dep_var=dep_var,
+                            scope=scope
+                            )
+                        .join(mod.conf_int().set_axis(['ci_low', 'ci_high'], axis=1))
+                        .reset_index(names='predictor')
+                        .query("predictor in @scope_vars")
+                    )
+
+        def fit_model(dep_var, X, groups, scope):
+
+                y = data_scopes['dependent_vars'][dep_var]
+                print(f'FITTING {y.name}, {scope}')
+
+                scope_vars = list(data_scopes[scope])
+
+                if pd.api.types.is_categorical_dtype(y):
+                    family = sm.families.Binomial()
+                else:
+                    family = sm.families.Gaussian()
+                    y = zscore(y)
+                
+                mod = sm.GEE(
+                    endog=y,
+                    exog=X,
+                    groups=groups,
+                    family=family,
+                    cov_struct=sm.cov_struct.Exchangeable()
+                )
+
+                mod = mod.fit()
+
+                coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+
+                # return {'coefs': coefs, 'mod': mod}
+                return {'coefs': coefs}
+
+        groups = data_scopes['covariates'].reset_index()['src_subject_id']
+        dep_vars = list(data_scopes['dependent_vars'])
+
+        for scope, data in data_scopes.items():
+            
+            if not scope in ['covariates', 'dependent_vars']:
+
+                X = prepare_predictors(data_scopes, scope)
+
+                res = Parallel(n_jobs=n_jobs)(
+                    delayed(fit_model)(y, X, groups, scope) 
+                    for y in dep_vars
+                )
+        
+                # res = [fit_model(y, X, groups, scope) for y in dep_vars]
+                self.model_results[timepoint][contrast][scope] = res
+        
+    def get_model_summary(self):
+    
+        for timepoint in self.timepoints:
+
+            self.model_summary[timepoint] = {}
             
             for contrast in self.contrasts:
 
-                fpath = fstem.joinpath(f'{self.task_name}_{timepoint}_{contrast}.pkl')
+                self.model_summary[timepoint][contrast] = {}
                 
-                try:
-                    model = pickle.load(open(fpath, "rb"))
-                except FileNotFoundError:
-                    print(f'No model for {timepoint}{contrast}')
+                res = pd.DataFrame()
+                tpt_cont = self.model_results[timepoint][contrast]
+                
+                for scope in tpt_cont.keys():
+                    for item in tpt_cont[scope]:
+                        res = pd.concat([
+                            res,
+                            item['coefs']
+                        ])
+                self.model_summary[timepoint][contrast] = res
 
-                if safeload:
-                    msg = f'A model for {timepoint}/{contrast} exists.'
-                    assert self.model_results[timepoint][contrast] is None, msg
-                
-                self.model_results[timepoint][contrast] = model
+        return self.model_summary
 
 
 class LongModel:

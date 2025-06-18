@@ -38,6 +38,7 @@ avg_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
 covariates: ../data/processed/covariates.parquet
 behavioral: ../data/processed/behavioral.parquet
 task_specific_behavioral: ../data/processed/task_specific_behavioral.parquet
+sst_qc: "../data/processed/sst_qc.parquet"
 
 # nback
 nback_0b: "../data/processed/nback_0b.parquet"

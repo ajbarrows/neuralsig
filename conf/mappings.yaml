@@ -142,12 +142,55 @@ behavioral:
     mh_y_bisbas__bas__rr_sum__v01: 'bisbas_rewrespv1_sum'
     mh_y_bisbas__bis_sum: 'bisbas_bis_sum'
     mh_y_bisbas__bis_sum__v01: 'bisbas_bisv1_sum'
+  # ksads:
+    # mh_p_ksads__dep__anhed__past_sx: 'ksads_anhedonia_past_parent'
+    mh_p_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_parent'
+    # mh_p_ksads__ptsd__anhed__past_sx: 'ksads_anhedonia_ptsd_past_parent'
+    # mh_p_ksads__ptsd__anhed__pres_sx: 'ksads_anhedonia_ptsd_pres_parent'
+    # mh_y_ksads__dep__anhed__past_sx: 'ksads_anhedonia_past_youth'
+    mh_y_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_youth'
+    # mh_y_ksads__ptsd__anhed__past_sx: 'ksads_anhedonia_ptsd_past_youth'
+    # mh_y_ksads__ptsd__anhed__pres_sx: 'ksads_anhedonia_ptsd_pres_youth'
 
 task_specific_behavioral:
   sst:
     mr_y_tfmri__sst__beh__ssrt_intgr: 'issrt'
     mr_y_tfmri__sst__beh__go__crct_rt: "correct_go_mrt"
     mr_y_tfmri__sst__beh__go__crct_std: "correct_go_sdrt"
+
+computed_behavioral:
+  cbcl_dp_pc1:
+    - 'cbcl_anxdep_sum'
+    - 'cbcl_attnprob_sum'
+    - 'cbcl_aggr_sum'
+
+
+
+
+sst_imgincl:
+  mr_y_qc__raw__tfmri__sst__pass__qc__comp_count: iqc_sst_ok_ser
+  mr_y_qc__raw__smri__t1__pass__qc__comp_count: iqc_t1_ok_ser
+  mr_y_tfmri__sst__beh__coderr_indicator: tfmri_sst_beh_glitchflag
+  mr_y_qc__mot__tfmri__sst_dof: tfmri_sst_all_dof
+  mr_y_qc__raw__tfmri__sst__eprime__match_indicator: iqc_sst_ep_t_series_match
+  mr_y_qc__raw__tfmri__sst__eprime__tdiff__ign_indicator: eprime_mismatch_ok_sst
+  mr_y_qc__post__aut__fmri__b0__unwarp_indicator: apqc_fmri_bounwarp_flag
+  mr_y_qc__post__man__fsurf_score: fsqc_qc
+  mr_y_qc__post__man__fmri_score: fmri_postqc_qc
+  mr_y_qc__post__aut__fmri__rigid_score: apqc_fmri_regt1_rigid
+  mr_y_qc__post__aut__fmri__fov__cutoff__dorsal_max: apqc_fmri_fov_cutoff_dorsal
+  mr_y_qc__post__aut__fmri__fov__cutoff__ventral_max: apqc_fmri_fov_cutoff_ventral
+  mr_y_tfmri__sst__cgvfx__aseg__cwm__lh_beta: tfmri_sacgvf_bscs_cbwmlh
+  mr_y_tfmri__sst__beh__go__trial_count: tfmri_sst_all_beh_go_numtrials
+  mr_y_tfmri__sst__beh__go__crct_prop: tfmri_sst_all_beh_correctgo_rate
+  mr_y_tfmri__sst__beh__go__incrct_prop: tfmri_sst_all_beh_incorrectgo_rate
+  mr_y_tfmri__sst__beh__go__crct__late_prop: tfmri_sst_all_beh_correctlatego_rate
+  mr_y_tfmri__sst__beh__go__unans_prop: tfmri_sst_all_beh_norespgo_rate
+  mr_y_tfmri__sst__beh__go__crct_rt: tfmri_sst_all_beh_correctgo_meanrt
+  mr_y_tfmri__sst__beh__stop__incrct_rt: tfmri_sst_all_beh_incorrectstop_meanrt
+  mr_y_tfmri__sst__beh__stop__crct_prop: tfmri_sst_all_beh_correctstop_rate
+  
+
 
 
 

@@ -1,6 +1,9 @@
 import numpy as np
 import pandas as pd
 
+from scipy.stats import zscore
+from sklearn.decomposition import PCA
+
 from abcd_tools.image.preprocess import compute_average_roi_betas
 from abcd_tools.utils.ConfigLoader import load_yaml
 from abcd_tools.utils.io import apply_nda_names, pd_query_parquet, parse_vol_info
@@ -433,8 +436,13 @@ def make_mid_contrasts(tabular_recovery: dict, filepaths: dict):
 
 
 def load_tabular(fpath_in: str, fpath_out:str, 
-                variables: dict, session_map: dict) -> None:
+                variables: dict, session_map: dict,
+                pipe_fn=None, pipe_fn_arg=None) -> None:
     
+    if pipe_fn is None:
+        def pipe_fn(df, arg):
+            return df
+
     # flatten if necessary
     if any(isinstance(v, dict) for v in variables.values()):
         variables = {k: v for d in variables.values() for k, v in d.items()}
@@ -445,8 +453,34 @@ def load_tabular(fpath_in: str, fpath_out:str,
             .assign(src_subject_id=lambda x: 
                     x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
             .set_index(["src_subject_id", "eventname"])
+            .pipe(pipe_fn, pipe_fn_arg)
             .to_parquet(fpath_out)
     )
+
+def compute_behavioral(df: pd.DataFrame, mappings: dict):
+
+    pca = PCA(n_components=1)
+
+    for key, columns in mappings.items():
+        
+        key_sum = key.replace('pc1', 'sum')
+
+        df = (
+            df
+            .filter(items=columns)
+            .dropna()
+            .apply(zscore)
+            .assign(**{
+                key: lambda x: pca.fit_transform(x),
+                key_sum: lambda x: x[columns].agg('sum', axis=1)
+                })
+            .drop(columns=columns)
+            .join(df)
+        )
+    
+    return df
+
+            
 
 
 if __name__ == "__main__":
@@ -478,16 +512,21 @@ if __name__ == "__main__":
     # make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
 #    covariates
-    load_tabular(filepaths['abcd6'], 
-                filepaths['covariates'], 
-                mappings['covariates'],
-                mappings['session_map'])
+    # load_tabular(
+    #     filepaths['abcd6'], 
+    #     filepaths['covariates'], 
+    #     mappings['covariates'],
+    #     mappings['session_map']
+    #     )
 
     # # behavioral
     # load_tabular(filepaths['abcd6'],
     #             filepaths['behavioral'],
     #             mappings['behavioral'],
-    #             mappings['session_map'])
+    #             mappings['session_map'],
+    #             pipe_fn=compute_behavioral,
+    #             pipe_fn_arg=mappings['computed_behavioral']
+    #         )
 
     # # task-specific behavioral
     # load_tabular(filepaths['abcd6'],
@@ -496,3 +535,8 @@ if __name__ == "__main__":
     #             mappings['session_map'])
 
 
+    # sst QC
+    load_tabular(filepaths['abcd6'],
+                filepaths['sst_qc'],
+                mappings['sst_imgincl'],
+                mappings['session_map'])

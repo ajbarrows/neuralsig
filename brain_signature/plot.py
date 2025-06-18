@@ -3,16 +3,20 @@ import numpy as np
 
 import BPt as bp
 from sklearn.metrics import RocCurveDisplay
+import statistics
 
 import matplotlib.pyplot as plt
-import seaborn as sns
-
-import statistics
 import matplotlib
+from matplotlib.colors import Normalize
+from matplotlib.cm import ScalarMappable
+from matplotlib.colorbar import make_axes
+
+import seaborn as sns
 
 import neurotools.plotting as ntp
 from neurotools.plotting.ref import SurfRef, VolRef
 
+from brain_signature.data import strip_names
 from brain_signature.model import BaseTask, LongModel, BehaviorModel
 
 
@@ -127,7 +131,7 @@ def plot_probability_collage(model: BaseTask, contrast: str):
         
         # plt.show()
 
-def plot_long_feature_lines(model: LongModel, contrast: str, ax):
+def plot_long_feature_lines(model: LongModel, contrast: str, parameters, ax):
 
     df = (
         model.data[contrast]['group']
@@ -161,11 +165,11 @@ def plot_long_feature_maps(model: LongModel, contrast: str, ax):
     plot_features(df, title='Slopes of Features', ax=ax)
     # plt.show()
 
-def plot_long_feature_collage(model: LongModel, contrast: str):
+def plot_long_feature_collage(model: LongModel, contrast: str, parameters: dict):
 
     fig, axs = plt.subplots(ncols=2, figsize=(13, 6))
 
-    plot_long_feature_lines(model, contrast, axs[0])
+    plot_long_feature_lines(model, contrast, parameters, axs[0])
     plot_long_feature_maps(model, contrast, axs[1])
 
 
@@ -255,12 +259,13 @@ def plot_long_diff_collage(model: LongModel, contrast: str, parameters: dict):
         )
     axs[0].set_ylabel('Neuralsig Difference Score')
     axs[0].set_xlabel('')
-    axs[0].set_title("Group Differences Over Time")
+    axs[0].set_title("Diff. Score Distributions by Follow-Up Point")
 
     extract_diff_gee(model, contrast).pipe(plot_gee_coef, ax=axs[1])
 
 
-def plot_features(features: pd.Series, threshold=0, title=None, ax=None):
+def plot_features(features: pd.Series, threshold=0, title=None, 
+                  vmin=None, vmax=None, colorbar=False, ax=None):
 
     surf_ref = SurfRef(space='fsaverage5', parc='destr')
     vol_ref = VolRef(space='mni_1mm', parc='aseg')
@@ -268,25 +273,140 @@ def plot_features(features: pd.Series, threshold=0, title=None, ax=None):
     to_plot = surf_ref.get_hemis_plot_vals(features, i_keys=['.destrieux'])
     to_plot['vol'] = vol_ref.get_plot_vals(features, i_keys=['.aseg'])
 
-    ntp.plot(to_plot, threshold=threshold, title=title, ax=ax)
+    ntp.plot(
+        to_plot, 
+        threshold=threshold,
+        vmin=vmin,
+        vmax=vmax,
+        colorbar=colorbar, 
+        title=title, 
+        ax=ax)
+
+def get_avg_activation(model: BaseTask, timepoint: str, contrast: str) -> pd.Series:
+
+    contrasts = model.contrasts[contrast]
+    cond1 = f'{model.task_name}_{contrasts[0]}'
+    cond0 = f'{model.task_name}_{contrasts[1]}'
+    df = model.data[timepoint][contrast]['dataset']['both']
+
+    def subset_condition(df, cond: str):
+        return (
+            df
+            .reset_index()
+            .query("cond == @cond")
+            .drop(columns=['cond'])
+            .set_index(['src_subject_id', 'eventname'])
+            
+        )
+
+    def cohen_d(df):
+        return df.mean() / df.std()
+    
+    df1, df2 = (
+        df
+        .pipe(subset_condition, cond1)
+        .align(df.pipe(subset_condition, cond0))
+    )
+
+    return (
+        df1
+        .subtract(df2)
+        .pipe(strip_names, ['_all'], set_index=False, reset_index=False)
+        .pipe(cohen_d)
+    )
+
+
+def get_global_minmax(model: BaseTask, contrast: str, featureset: str):
+    mod_vmins = []
+    mod_vmaxes = []
+
+    activation_vmins = []
+    activation_vmaxes = []
+
+    for timepoint in model.timepoints:
+        mod = model.neural_signature[timepoint][contrast][featureset]
+        activation = get_avg_activation(model, timepoint, contrast)
+
+        mod_vmins.append(min(mod))
+        mod_vmaxes.append(max(mod))
+
+        activation_vmins.append(min(activation))
+        activation_vmaxes.append(max(activation))
+
+    mod_absmax = abs(max(mod_vmaxes + mod_vmins, key=abs))
+    activation_absmax = abs(max(activation_vmaxes + activation_vmins, key=abs))
+
+    return {
+        'mod': (-mod_absmax, mod_absmax),
+        'activation': (-activation_absmax, activation_absmax)
+    }
+
+def make_colorbar(vmin, vmax, fig, ax, cmap='cold_white_hot'):
+
+    norm = Normalize(vmin=vmin, vmax=vmax)
+    proxy_mappable = ScalarMappable(norm=norm, cmap=cmap)
+    ticks = np.linspace(vmin, vmax, 5)
+
+    ax.set_axis_off()
+    cax, kw = make_axes(ax, fraction=.75, shrink=0.75)
+    cbar = fig.colorbar(
+        proxy_mappable,
+        cax=cax,
+        ticks=ticks,
+        orientation="vertical",
+        format="%.2g",
+        ticklocation="left",
+    )
 
 def plot_neuralsig_features(model: BaseTask, contrast: str,
         parameters: dict, featureset='haufe_features'):
 
     timepoints = model.timepoints
+    n_tpts = len(timepoints)
     
-    fig, axs = plt.subplots(ncols=2, nrows=2, figsize=(13, 12))
 
-    for timepoint, ax in zip(timepoints, axs.flat):
+    gridspec_kw = {'width_ratios': [0.5] + list(np.repeat(1, n_tpts)) + [.5]}
 
-        plot_features(
-            model.neural_signature[timepoint][contrast][featureset],
-            title=parameters['timepoint_names'][timepoint],
-            ax=ax
-        ) 
+    fig, axs = plt.subplots(ncols=n_tpts + 2, nrows=2, figsize=(13, 8), 
+                            gridspec_kw=gridspec_kw)
+
+    modmax, activationmax = get_global_minmax(model, contrast, featureset).values()
+
+    # pad timepoints for plotting
+    timepoints = [""] + timepoints
+    for i, timepoint in enumerate(timepoints):
+        
+        if i == 0:
+
+            axs[0, i].text(0.5, 0.5, 'Haufe-\nTransformed\nFIS', ha='center', va='center')
+            axs[0, i].set_axis_off()
+
+            axs[1, i].text(0.5, 0.5, f"Average\n{contrast}\nActivation\n(Cohen's D)", ha='center', va='center')
+            axs[1, i].set_axis_off()
+
+        else:
+            pass
+
+            plot_features(
+                model.neural_signature[timepoint][contrast][featureset],
+                title=parameters['timepoint_names'][timepoint],
+                vmin=modmax[0],
+                vmax=modmax[1],
+                colorbar=False,
+                ax=axs[0, i]
+            ) 
+
+            plot_features(
+                get_avg_activation(model, timepoint, contrast),
+                vmin=activationmax[0],
+                vmax=activationmax[1],
+                colorbar=False,
+                ax=axs[1, i]
+            )
 
 
-
+    make_colorbar(modmax[0], modmax[1], fig, axs[0, n_tpts + 1])
+    make_colorbar(activationmax[0], activationmax[1], fig, axs[1, n_tpts + 1])
 
 def reshape_behavioral_plot_summary(task: BehaviorModel, mod: bp.CompareDict, mappings: dict) -> pd.DataFrame:
 
@@ -316,57 +436,79 @@ def reshape_behavioral_plot_summary(task: BehaviorModel, mod: bp.CompareDict, ma
             .query("scope != 'covariates'")
     )
 
-def make_behavioral_plot(plot_summary: pd.DataFrame, hue_order: list=None) -> matplotlib.figure.Figure:
 
-    # sub = plot_summary[plot_summary['scope'].isin(hue_order)]
-    sub = plot_summary
-    groups = pd.unique(sub['grouping'])
+def make_behavioral_plot(summary: pd.DataFrame, mappings: dict):
 
-    n_groups = len(groups)
+    groups = mappings['behavioral']
+    group_map = {}
 
-    # gridspec_kw = {'height_ratios': [1, 2, 1]}
+    for k, v in groups.items():
 
+        for value in v.values():
 
-    # fig, axs = plt.subplots(n_groups, 1, figsize=(6, 10), sharex=True, gridspec_kw=gridspec_kw)
-    fig, axs = plt.subplots(n_groups, 1, figsize=(6, 10), sharex=True)
+            group_map[value] = k
 
-    for (i,group), ax in zip(enumerate(groups), axs):
-        sub_group = sub[sub['grouping'] == group]
+    group_map['cbcl_dp_sum'] = 'cbcl_dp'
+    group_map['cbcl_dp_pc1'] = 'cbcl_dp'
 
-        if i == int(statistics.median(range(n_groups))):
-            legend = True
-        else:
-            legend = False
-
-        sns.pointplot(data=sub_group, 
-                    y='target', 
-                    x='mean_scores_r2', 
-                    hue='scope', 
-                    markers=['o', 's', 'D', 'X', '^', 'v'],
-                    orient='h', 
-                    palette="Set2",
-                    linestyles='',
-                    markersize=4,
-                    # hue_order=hue_order,
-                    legend=legend,
-                    ax=ax)
-        ax.set_ylabel('')
-        ax.yaxis.grid(True)
-        ax.set_xlabel(r'Mean CV $R^2$ (validation sets)')
-        ax.axvline(x=0, linestyle='dashed', color='lightgrey', alpha=0.5)
-
-        if legend:
-            # sns.move_legend(ax, "upper right")
-            leg_handles = ax.get_legend_handles_labels()[0]
-            # ax.legend(leg_handles, hue_order, loc='upper right',  title='', fontsize=8)
-    sns.despine(left=True, bottom=True)
-
-    return fig
-
-def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: str, mappings: dict):
-
-    mod = task.model_results[timepoint][contrast]
-    (
-        reshape_behavioral_plot_summary(task, mod, mappings)
-            .pipe(make_behavioral_plot)
+    query_list = ['contrast_rois', 'nsig_diff']
+    summary = (summary
+        .query('scope in @query_list')
+        .assign(
+                grouping=lambda x: pd.Categorical(
+                    x['dep_var'].replace(group_map),
+                    categories=set(group_map.values())
+                )
+            )
     )
+    
+    groups = pd.unique(summary['grouping'])
+
+    fig, axs = plt.subplots(nrows=len(groups), sharex=True, figsize=(5, 16))
+
+    for group, ax in zip(groups, axs):
+
+        sub_group = summary[summary['grouping'] == group]
+
+        sns.violinplot(
+            data=sub_group.query("scope == 'contrast_rois'"),
+            y='dep_var',
+            x='coef',
+            inner=None,
+            split=True,
+            ax=ax
+        )
+
+        nsig_df = sub_group.query("scope == 'nsig_diff'")
+        sns.pointplot(
+            data=nsig_df,
+            y='dep_var',
+            x='coef',
+            linestyles='none',
+            markersize=4,
+            color='tomato',
+            ax=ax
+        )
+
+        x_positions = range(len(nsig_df))
+        error_low = abs(nsig_df['ci_low'])
+        error_high = abs(nsig_df['ci_high'])
+
+        ax.errorbar(
+            nsig_df['coef'], 
+            x_positions, 
+            xerr=[error_low, error_high],
+            fmt='none', color='black', capsize=3, elinewidth=.5)
+
+        ax.axvline(x=0, linestyle='dashed', color='lightgrey')
+
+        ax.set_ylabel('')
+        ax.set_xlabel('Standardized Regression Coefficient')
+
+        sns.despine()
+
+def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: str, 
+                                mappings: dict):
+
+    mod = task.model_summary[timepoint][contrast]
+    make_behavioral_plot(mod, mappings)

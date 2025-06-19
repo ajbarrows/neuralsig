@@ -3,9 +3,9 @@
 #SBATCH --partition=general
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
-#SBATCH --time=2:00:00
-#SBATCH --mem=128G
+#SBATCH --cpus-per-task=2
+#SBATCH --time=3:00:00
+#SBATCH --mem=64G
 #SBATCH --job-name=plot_nsig
 #SBATCH --output=logs/nsigplot_%j.out
 #SBATCH --error=logs/nsigplot_%j.err

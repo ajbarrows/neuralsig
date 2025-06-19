@@ -437,9 +437,16 @@ def reshape_behavioral_plot_summary(task: BehaviorModel, mod: bp.CompareDict, ma
     )
 
 
-def make_behavioral_plot(summary: pd.DataFrame, mappings: dict):
+def make_behavioral_plot(model: BehaviorModel, summary: pd.DataFrame, mappings: dict):
 
     groups = mappings['behavioral']
+
+    # look for task-specific behavioral
+    task_groups = mappings['task_specific_behavioral']
+    if model.task_name in task_groups.keys():
+
+        groups['task_behavior'] = task_groups[model.task_name]
+   
     group_map = {}
 
     for k, v in groups.items():
@@ -448,8 +455,7 @@ def make_behavioral_plot(summary: pd.DataFrame, mappings: dict):
 
             group_map[value] = k
 
-    group_map['cbcl_dp_sum'] = 'cbcl_dp'
-    group_map['cbcl_dp_pc1'] = 'cbcl_dp'
+    group_map['cbcl_dp_sum'] = 'cbcl'
 
     query_list = ['contrast_rois', 'nsig_diff']
     summary = (summary
@@ -460,13 +466,33 @@ def make_behavioral_plot(summary: pd.DataFrame, mappings: dict):
                     categories=set(group_map.values())
                 )
             )
+        .dropna()
     )
     
     groups = pd.unique(summary['grouping'])
+    n_groups = len(groups)
 
-    fig, axs = plt.subplots(nrows=len(groups), sharex=True, figsize=(5, 16))
+    n_rows = int(np.ceil(n_groups/2))
+    n_cols = 2
 
-    for group, ax in zip(groups, axs):
+    fig, axs = plt.subplots(nrows=n_rows, ncols=n_cols, sharex=True, figsize=(13, 12))
+    
+    # handle uneven numbers of groups
+
+    axs = axs.flatten()
+    n_panels = n_rows * n_cols
+
+    if n_groups < n_panels:
+
+        remainder = n_panels - n_groups
+
+        for ax in axs[-remainder:]:
+            ax.set_visible(False)
+
+        axs = axs[:-remainder]
+
+    
+    for (i, group), ax in zip(enumerate(groups), axs):
 
         sub_group = summary[summary['grouping'] == group]
 
@@ -501,9 +527,30 @@ def make_behavioral_plot(summary: pd.DataFrame, mappings: dict):
             fmt='none', color='black', capsize=3, elinewidth=.5)
 
         ax.axvline(x=0, linestyle='dashed', color='lightgrey')
-
         ax.set_ylabel('')
-        ax.set_xlabel('Standardized Regression Coefficient')
+        
+        # make right-hand column have yaxis ticks on the right
+        if i % 2 > 0:
+            ax.yaxis.tick_right()
+
+        # make sure the bottom-most plots have labels and ticks
+        bottom_axes = []
+
+        for col in range(n_cols):
+            col_axes = [ax for i, ax in enumerate(axs) if i % n_cols == col]
+            if col_axes: 
+                bottom_axes.append(col_axes[-1])
+
+        for i, ax in enumerate(axs):
+            if ax in bottom_axes:
+                # This is a bottom axis - show x-axis elements
+                ax.tick_params(axis='x', labelbottom=True)
+                ax.set_xlabel('Standardized Regression Coefficient')
+
+            else:
+                # This is not a bottom axis - hide x-axis elements
+                ax.tick_params(axis='x', labelbottom=False)
+                ax.set_xlabel('')
 
         sns.despine()
 
@@ -511,4 +558,4 @@ def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: s
                                 mappings: dict):
 
     mod = task.model_summary[timepoint][contrast]
-    make_behavioral_plot(mod, mappings)
+    make_behavioral_plot(task, mod, mappings)

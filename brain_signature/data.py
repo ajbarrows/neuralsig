@@ -457,28 +457,55 @@ def load_tabular(fpath_in: str, fpath_out:str,
             .to_parquet(fpath_out)
     )
 
-def compute_behavioral(df: pd.DataFrame, mappings: dict):
+# def compute_behavioral(df: pd.DataFrame, mappings: dict):
 
-    pca = PCA(n_components=1)
+#     pca = PCA(n_components=1)
 
-    for key, columns in mappings.items():
+#     for key, columns in mappings.items():
         
-        key_sum = key.replace('pc1', 'sum')
+#         key_sum = key.replace('pc1', 'sum')
 
-        df = (
-            df
-            .filter(items=columns)
-            .dropna()
-            .apply(zscore)
-            .assign(**{
-                key: lambda x: pca.fit_transform(x),
-                key_sum: lambda x: x[columns].agg('sum', axis=1)
-                })
-            .drop(columns=columns)
-            .join(df)
-        )
+#         df = (
+#             df
+#             .filter(items=columns)
+#             .dropna()
+#             .apply(zscore)
+#             .assign(**{
+#                 key: lambda x: pca.fit_transform(x),
+#                 key_sum: lambda x: x[columns].agg('sum', axis=1)
+#                 })
+#             .drop(columns=columns)
+#             .join(df)
+#         )
     
-    return df
+#     return df
+
+def compute_behavioral(df: pd.DataFrame, keys: dict, key: str='cbcl_dp_sum') -> pd.DataFrame:
+    """Create CBCL-DP scale.
+
+    Divide each component scale by its total number of response items,
+    sum across items.
+
+    Args:
+        df (pd.DataFrame): behavioral data
+        keys (dict): column_name: {scale_name1: n_items1, scale_name2: n_items2, etc.}
+        key (str): resulting column name
+
+    Returns:
+        pd.DataFrame: behavioral data with calculated colum n
+    """
+
+    # make mapping
+    compute_map = {column: lambda x: x[column] / normalizer 
+                for column, normalizer in keys[key].items()}
+    return (
+        df
+        .filter(items=keys[key])
+        .assign(**compute_map)
+        .assign(**{key: lambda x: x.sum(axis=1)})
+        .drop(columns=keys[key])
+        .join(df)
+    )
 
             
 
@@ -520,13 +547,13 @@ if __name__ == "__main__":
     #     )
 
     # # behavioral
-    # load_tabular(filepaths['abcd6'],
-    #             filepaths['behavioral'],
-    #             mappings['behavioral'],
-    #             mappings['session_map'],
-    #             pipe_fn=compute_behavioral,
-    #             pipe_fn_arg=mappings['computed_behavioral']
-    #         )
+    load_tabular(filepaths['abcd6'],
+                filepaths['behavioral'],
+                mappings['behavioral'],
+                mappings['session_map'],
+                pipe_fn=compute_behavioral,
+                pipe_fn_arg=mappings['computed_behavioral']
+            )
 
     # # task-specific behavioral
     # load_tabular(filepaths['abcd6'],
@@ -536,7 +563,7 @@ if __name__ == "__main__":
 
 
     # sst QC
-    load_tabular(filepaths['abcd6'],
-                filepaths['sst_qc'],
-                mappings['sst_imgincl'],
-                mappings['session_map'])
+    # load_tabular(filepaths['abcd6'],
+    #             filepaths['sst_qc'],
+    #             mappings['sst_imgincl'],
+    #             mappings['session_map'])

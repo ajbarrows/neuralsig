@@ -45,42 +45,36 @@ def process_task_contrast_brainmaps(task_name, task_data, contrast, filepaths, p
 
 def process_task_contrast(task_name, task_data, contrast, filepaths, parameters):
     """Process a single task-contrast combination"""
-    try:
-        # ROC collage
-        plot_roc_collage(task_data['nsig'], contrast)
-        save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
-                 fpath=filepaths['figure_path'])
-        
-        plt.close()
-        # # Probability collage
-        plot_probability_collage(task_data['nsig'], contrast)
-        save_plot("probability_collage", task_data['nsig'].task_name, contrast,
-                 fpath=filepaths['figure_path'])
-        
-        
-        plt.close()
-        # Long feature lines
-        plot_long_feature_lines(task_data['long'], contrast)
-        save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
-                 fpath=filepaths['figure_path'])
-        
-        plt.close()
 
-        # Long diff collage
-        plot_long_diff_collage(task_data['long'], contrast, parameters)
-        save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
-                 fpath=filepaths['figure_path'])
+    # ROC collage
+    plot_roc_collage(task_data['nsig'], contrast)
+    save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
+                fpath=filepaths['figure_path'])
+    
+    plt.close()
+    # # Probability collage
+    plot_probability_collage(task_data['nsig'], contrast)
+    save_plot("probability_collage", task_data['nsig'].task_name, contrast,
+                fpath=filepaths['figure_path'])
+    
+    
+    plt.close()
+    # Long feature lines
+    plot_long_feature_lines(task_data['long'], contrast)
+    save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
+                fpath=filepaths['figure_path'])
+    
+    plt.close()
 
-        plt.close()
+    # Long diff collage
+    plot_long_diff_collage(task_data['long'], contrast, parameters)
+    save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
+                fpath=filepaths['figure_path'])
+
+    plt.close()
         
-        return f"Completed: {task_name} - {contrast}"
-    except Exception as e:
-        return f"Error in {task_name} - {contrast}: {str(e)}"
-
 def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, filepaths, parameters):
 
-    # try:
-    # Behavioral performance
     plot_behavioral_performance(task_data['behavior'], contrast, timepoint, mappings)
     save_plot(
         "behavioral_performance",
@@ -92,18 +86,14 @@ def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, f
 
     plt.close()
 
-    #     return f"Completed: {task_name} - {contrast} - {timepoint}"
-    # except Exception as exc:
-    #     return f"Error in {task_name} - {contrast} - {timepoint}: {str(exc)}"
-
 def run_linear_processing():
 
     for name, task in tasks.items():
          
          for contrast in task['nsig'].contrasts:
 
-            process_task_contrast_brainmaps(name, task, contrast, filepaths, parameters)
-            process_task_contrast(name, task, contrast, filepaths, parameters)
+            # process_task_contrast_brainmaps(name, task, contrast, filepaths, parameters)
+            # process_task_contrast(name, task, contrast, filepaths, parameters)
             
             for timepoint in task['nsig'].timepoints:
 

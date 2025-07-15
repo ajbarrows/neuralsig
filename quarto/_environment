@@ -1,0 +1,2 @@
+QUARTO_PYTHON=~/miniforge3/envs/brain_signature/bin/python
+QUARTO_PRINT_STACK=true

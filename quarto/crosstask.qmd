@@ -1,0 +1,22 @@
+---
+jupyter:
+    kernelspec:
+        name: "python3"
+        language: "python"
+        display_name: "Python 3.10.18"
+---
+
+## Cross-Task Correlations
+
+```{python}
+from display_functions import *
+```
+
+
+**Question:** Do neural signature individual difference predictions correlate across tasks and contrasts?
+
+```{python}
+#| output: asis
+produce_timepoint_notask_group(display_crosstask_correlation, parameters, plot_path)
+```
+

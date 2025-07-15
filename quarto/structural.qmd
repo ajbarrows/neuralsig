@@ -1,0 +1,29 @@
+---
+jupyter:
+    kernelspec:
+        name: "python3"
+        language: "python"
+        display_name: "Python 3.10.18"
+---
+## Correlations with sMRI
+
+
+```{python}
+from display_functions import *
+```
+
+
+**Question:** Does cortical structure relate to individual differences in neural signature predictions?
+
+Mass-univariate linear regressions (OLS):
+
+- *Covariates:* Age, sex, site, and intracranial volume
+- *Independent variable:* Cortical thickness or surface area
+- *Dependent variable:* Neural signature prediction (i.e., difference score)
+
+
+```{python}
+#| output: asis
+produce_tab_group(display_structural_correlation, tasks, 'nsig', parameters, plot_path)
+```
+

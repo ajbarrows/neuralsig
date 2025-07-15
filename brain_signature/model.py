@@ -1,5 +1,7 @@
-import pickle
+import warnings
+warnings.simplefilter(action='ignore', category=FutureWarning)
 
+import pickle
 from itertools import product
 from pathlib import Path
 from typing import Tuple, Union, List, Optional
@@ -11,20 +13,19 @@ import numpy as np
 import pandas as pd
 
 import BPt as bp
-
 from BPt.extensions import LinearResidualizer
-from sklearn.preprocessing import OneHotEncoder
 
-import warnings
-warnings.simplefilter(action='ignore', category=FutureWarning)
+from sklearn.preprocessing import OneHotEncoder
 
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
 from scipy.stats import zscore
+from pyrelimri.icc import sumsq_icc
 
 from abcd_tools.image.transform import haufe_transform
 
+from brain_signature.data import strip_names
 
 class BaseTask:
     def __init__(
@@ -33,6 +34,7 @@ class BaseTask:
         timepoints: list = None,
         contrasts: list = None,
         filepaths: dict = None,
+        complete_cases: bool=False
     ):
         self.task_name = task_name
         self.timepoints = []
@@ -40,18 +42,20 @@ class BaseTask:
         self.data = {}
         self.model_results = {}  # {timepoint: {contrast: results}}
         self.neural_signature = {}
+        self.icc = {}
+        self.complete_cases = complete_cases
 
         [self.add_timepoint(tpt) for tpt in timepoints]
         [self.add_contrast(ctst) for ctst in contrasts]
 
-        self._load_data(filepaths)
+        self._load_data(filepaths, self.complete_cases)
 
     @classmethod
     def load(cls, file):
         return pickle.load(open(file, "rb"))
 
-    def save(self, filepaths):
-        fname = f"{filepaths['nsig_model_path']}{self.task_name}.pkl"
+    def save(self, filepaths, append: str=""):
+        fname = f"{filepaths['nsig_model_path']}{self.task_name}{append}.pkl"
 
         with open(fname, "wb") as handle:
             pickle.dump(self, handle)
@@ -104,24 +108,71 @@ class BaseTask:
 
         ds.ordinalize(["scanner", "site"], inplace=True)
 
-        ds = ds.set_test_split(0.2, random_state=42)
-
         return {'dataset': ds.dropna(), 'scopes': scopes}
+    
 
-    def _load_data(self, filepaths):
+    def find_complete_cases(self):
+        ids = {}
+        for contrast in self.contrasts.keys():
+            print(f"Processing contrast: {contrast}")
+            for timepoint in self.timepoints:
+                ds = self.data[timepoint][contrast]['dataset']
+                subjects = set(ds.index.get_level_values("src_subject_id"))
+                print(f"  Timepoint {timepoint}: {len(subjects)} subjects")
+                try:
+                    ids[contrast] = ids[contrast].intersection(subjects)
+                    print(f"  After intersection: {len(ids[contrast])} subjects")
+                except KeyError:
+                    ids[contrast] = subjects
+                    print(f"  First timepoint, setting to: {len(subjects)} subjects")
+        self.ids = ids
+
+    
+    def set_test_split(self, test_prop=0.2, random_state=42):
+
+        for timepoint in self.timepoints:
+
+            for contrast in self.contrasts.keys():
+
+                print(f'Splitting {timepoint}/{contrast}')
+
+                self.data[timepoint][contrast]['dataset'].set_test_split(
+                    test_prop,
+                    random_state=random_state,
+                    inplace=True
+                )
+
+    def _load(self, timepoint, condition, filepaths):
+
+        return (
+            pd.read_parquet(filepaths[condition])
+                .assign(cond=condition)
+                .query("eventname == @timepoint")
+        )
+    
+        
+    def _filter_complete(self):
+
+        for contrast in self.contrasts.keys():
+
+            subjects = self.ids[contrast]
+
+            for timepoint in self.timepoints:
+
+                ds = self.data[timepoint][contrast]['dataset']
+
+                self.data[timepoint][contrast]['dataset'] = ds.query(
+                    "src_subject_id in @subjects"
+                    )
+
+
+    def _load_data(self, filepaths, complete_cases=False):
         covars = self._load_covars(filepaths)
     
         image = f'include_{self.task_name}_image'
         behavior = f'include_{self.task_name}_behavior'
+    
 
-        def load(filepath, timepoint, condition):
-     
-            return (
-                pd.read_parquet(filepaths[condition])
-                    .assign(cond=condition)
-                    .query("eventname == @timepoint")
-            )
-        
         # join covars, filter for recommended image inclusion
         def prep(df, covars, include_image, include_behavior):
             return (
@@ -131,6 +182,28 @@ class BaseTask:
                     .drop(columns=[include_image, include_behavior])
             )
         
+        def ensure_unique(df, cond1, cond0):
+            subject = 'src_subject_id'
+
+            def get_unique_subs(df, condition):
+            
+                return set(
+                    df
+                    .query("cond == @condition")
+                    .index.get_level_values('src_subject_id')
+                )
+
+            cond0_subs = get_unique_subs(df, cond0)
+            cond1_subs = get_unique_subs(df, cond1)
+
+            unique_subs = cond0_subs.intersection(cond1_subs)
+
+            return (
+                df
+                .query("src_subject_id in @unique_subs")
+            )
+
+
         # binarize condition (predictably)
         def binarize(df, cond1, cond0):
             mapping = {cond1: 1, cond0: 0}
@@ -139,6 +212,7 @@ class BaseTask:
                     condition=lambda x: (x['cond'].replace(mapping)).astype('category')
                 )
             )
+
 
         for timepoint in self.timepoints:
             self.data[timepoint] = {}
@@ -150,16 +224,23 @@ class BaseTask:
                 df = (
                     pd.concat(
                         [
-                            load(filepaths[cond1], timepoint, cond1),
-                            load(filepaths[cond0], timepoint, cond0)
+                            self._load(timepoint, cond1, filepaths),
+                            self._load(timepoint, cond0, filepaths)
                         ]
-                    )
+                    )   
                         .pipe(prep, covars, image, behavior)
+                        .pipe(ensure_unique, cond1, cond0)
                         .pipe(binarize, cond1, cond0)
-
                 )
 
                 self.data[timepoint][key] = self._prepare_data(df, covars)
+
+        
+        if complete_cases:
+            self.find_complete_cases()
+            self._filter_complete()
+
+        self.set_test_split()
 
 
     def _define_regression_pipeline(self, ds: bp.Dataset, scopes: dict) -> bp.Pipeline:
@@ -245,13 +326,15 @@ class BaseTask:
         
         print(f"Saved model to {fname}")
 
-    def fit_all_models(self, filepaths, n_jobs=8):
+    def fit_all_models(self, filepaths, n_jobs=8, save_intermediate=False):
         tasks = list(product(self.timepoints, self.contrasts))
         
         for (timepoint, contrast) in tasks:
             result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
             self.model_results[timepoint][contrast] = result
-            self._save_model(timepoint, contrast, filepaths)
+            
+            if save_intermediate:
+                self._save_model(timepoint, contrast, filepaths)
 
     def strip_index_names(self, 
                     data: Union[pd.DataFrame, pd.Series], 
@@ -452,6 +535,154 @@ class BaseTask:
 
                 for key, value in res.items():
                     value.to_csv(fstem.joinpath(f'{key}.csv'))
+
+    def get_avg_activation(self, timepoint: str, contrast: str,
+                       scope='both', return_avg=True) -> pd.Series:
+    
+        # Define scope mappings
+        scopes = {
+            'both': 'all_',
+            'run1': 'run1_',
+            'run2': 'run2_'
+        }
+
+        contrasts = self.contrasts[contrast]
+        cond1 = f'{self.task_name}_{contrasts[0]}'
+        cond0 = f'{self.task_name}_{contrasts[1]}'
+        df = self.data[timepoint][contrast]['dataset'][scope]
+
+        def subset_condition(df, cond: str):
+            return (
+                df
+                .reset_index()
+                .query("cond == @cond")
+                .drop(columns=['cond'])
+                .set_index(['src_subject_id', 'eventname'])
+                
+            )
+
+        def cohen_d(df):
+            return df.mean() / df.std()
+        
+        df1, df2 = (
+            df
+            .pipe(subset_condition, cond1)
+            .align(df.pipe(subset_condition, cond0))
+        )
+
+        contrast = (
+            df1
+            .subtract(df2)
+            .pipe(strip_names, [scopes[scope]], set_index=False, reset_index=False)
+        )
+
+        if return_avg:
+            return(
+                contrast.pipe(cohen_d)
+            )
+        else:
+            return contrast
+        
+    def _get_icc(self, timepoint: str, contrast: str):
+
+        def sumsq_single(df: pd.DataFrame):
+            return(
+                sumsq_icc(
+                    df,
+                    sub_var='src_subject_id',
+                    sess_var='run',
+                    value_var='value'
+                )[0]
+            )
+
+        tag = self.contrasts[contrast]
+        condition_0 = f'{self.task_name}_{tag[1]}'
+        condition_1 = f'{self.task_name}_{tag[0]}'
+
+        ns_df = pd.DataFrame()
+        brain_df = pd.DataFrame()
+
+        idx = ['src_subject_id', 'eventname']
+
+        for run in ['run1', 'run2']:
+
+            _, _, predictions = self.get_neural_signature(
+                scope=run,
+                res=self.model_results[timepoint][contrast][run],
+                condition_1=condition_1,
+                condition_0=condition_0
+            )
+
+            ns_df = pd.concat([
+                ns_df,
+                (predictions
+                    .reset_index()
+                    .melt(id_vars=idx, value_vars='diff')
+                    .assign(run=run)
+                )
+            ])
+
+            brain_df = pd.concat([
+                brain_df,
+                (
+                    self.get_avg_activation(
+                        timepoint,
+                        contrast,
+                        run,
+                        return_avg=False
+                    )
+                    .reset_index()
+                    .melt(id_vars=idx)
+                    .assign(run=run)
+                )
+            ])
+
+        icc, lower, upper, _, _, _ = sumsq_icc(
+            ns_df,
+            sub_var='src_subject_id',
+            sess_var='run',
+            value_var='value'
+        )
+
+        ns_icc = (
+            pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0])
+            .assign(
+                timepoint=timepoint,
+                contrast=contrast
+                )
+        )
+        brain_icc = (
+            brain_df
+            .groupby('variable')
+            .apply(sumsq_single)
+            .pipe(pd.DataFrame)
+            .set_axis(['icc'], axis=1)
+            .assign(
+                timepoint=timepoint,
+                contrast=contrast
+            )
+        )
+
+        return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
+
+    def compute_iccs(self):
+
+        ns_iccs = pd.DataFrame()
+        brain_iccs = pd.DataFrame()
+
+        for timepoint in self.timepoints:
+
+            for contrast in self.contrasts:
+
+                iccs = self._get_icc(timepoint, contrast)
+
+                ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
+                brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
+
+        self.icc['ns_iccs'] = ns_iccs
+        self.icc['brain_iccs'] = brain_iccs
+
+
             
 
 class BehaviorModel:

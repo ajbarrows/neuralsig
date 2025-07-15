@@ -6,7 +6,7 @@ from brain_signature.model import BaseTask
 from abcd_tools.utils.ConfigLoader import load_yaml
 
 def fit_model(task_name: str, timepoints: list, contrasts: list, 
-                filepaths: dict, n_cores: int=-1) -> None:
+                filepaths: dict, n_cores: int=-1, complete_cases: bool=False) -> None:
     
     if n_cores < 0:
         try:
@@ -21,12 +21,20 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
         task_name,
         timepoints=timepoints,
         contrasts=contrasts,
-        filepaths=filepaths
+        filepaths=filepaths,
+        complete_cases=complete_cases
     )
 
     task.fit_all_models(filepaths, n_jobs)
     task.compute_neural_signature()
-    task.save(filepaths)
+    task.compute_iccs()
+
+    if complete_cases:
+        append = "_complete_cases"
+    else:
+        append = ""
+
+    task.save(filepaths, append=append)
 
 
 def main():
@@ -41,6 +49,7 @@ def main():
     parser.add_argument("--contrasts", type=list, default=None)
     parser.add_argument("--filepaths", type=dict, default=filepaths)
     parser.add_argument("--n_cores", type=int, default=-1, help="Default: all")
+    parser.add_argument("--complete_cases", type=bool, default=False)
 
     args = parser.parse_args()
 
@@ -49,13 +58,13 @@ def main():
     else:
         contrasts = args.contrasts
 
-
     fit_model(
         args.task_name,
         timepoints=args.timepoints,
         contrasts=contrasts,
         filepaths=args.filepaths,
-        n_cores=args.n_cores
+        n_cores=args.n_cores,
+        complete_cases=args.complete_cases
     )
 
 

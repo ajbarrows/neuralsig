@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 
 import matplotlib.pyplot as plt
+import seaborn as sns
 from abcd_tools.utils.ConfigLoader import load_yaml
 
 from brain_signature.model import BaseTask, BehaviorModel, LongModel
@@ -9,7 +10,6 @@ from brain_signature.plot import *
 
 from pathlib import Path
 import os
-
 
 def save_plot(name: str, task_name: str, contrast: str, timepoint= None,
     fpath=None):
@@ -26,54 +26,65 @@ def save_plot(name: str, task_name: str, contrast: str, timepoint= None,
 
     plt.savefig(fname, format='png', dpi=300, bbox_inches='tight')
 
-def process_task_contrast_brainmaps(task_name, task_data, contrast, filepaths, parameters):
+def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path, parameters):
     try:
 
         plot_neuralsig_features(task_data['nsig'], contrast, parameters)
         save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
-                 fpath=filepaths['figure_path'])
+                 fpath=figure_path)
         plt.close()
 
         plot_long_feature_collage(task_data['long'], contrast, parameters)
         save_plot("long_features", task_data['nsig'].task_name, contrast,
-                fpath=filepaths['figure_path'])
+                fpath=figure_path)
         plt.close()
         return f"Completed: {task_name} - {contrast}"
     except Exception as e:
         return f"Error in {task_name} - {contrast}: {str(e)}"
 
 
-def process_task_contrast(task_name, task_data, contrast, filepaths, parameters):
+def process_task_contrast(task_name, task_data, contrast, figure_path, parameters):
     """Process a single task-contrast combination"""
 
     # ROC collage
     plot_roc_collage(task_data['nsig'], contrast)
     save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
-                fpath=filepaths['figure_path'])
+                fpath=figure_path)
     
     plt.close()
+
+    # ICCs
+    if not task_data['nsig'].icc:
+        task_data['nsig'].icc = {}
+        task_data['nsig'].compute_iccs()
+    
+    plot_iccs(task_data['nsig'], contrast, parameters)
+    save_plot("icc", task_data['nsig'].task_name, contrast,
+              fpath=figure_path)
+    plt.close()
+
     # # Probability collage
     plot_probability_collage(task_data['nsig'], contrast)
     save_plot("probability_collage", task_data['nsig'].task_name, contrast,
-                fpath=filepaths['figure_path'])
+                fpath=figure_path)
     
     
     plt.close()
     # Long feature lines
     plot_long_feature_lines(task_data['long'], contrast)
     save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
-                fpath=filepaths['figure_path'])
+                fpath=figure_path)
     
     plt.close()
 
     # Long diff collage
     plot_long_diff_collage(task_data['long'], contrast, parameters)
     save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
-                fpath=filepaths['figure_path'])
+                fpath=figure_path)
 
     plt.close()
         
-def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, filepaths, parameters):
+def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, figure_path, parameters):
 
     plot_behavioral_performance(task_data['behavior'], contrast, timepoint, mappings)
     save_plot(
@@ -81,30 +92,61 @@ def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, f
         task_data['nsig'].task_name,
         contrast,
         timepoint,
-        fpath=filepaths['figure_path']
+        fpath=figure_path
     )
 
     plt.close()
 
-def run_linear_processing():
+
+def plot_crosstask_correlations(tasks, figure_path):
+
+    nback = tasks['N-Back']['nsig']
+    sst = tasks['SST']['nsig']
+    mid = tasks['MID']['nsig']
+
+    contrasts = {
+        "mid": ['ra-na', 'rpf-npf', 'la-na', 'lnf-nnf'],
+        "sst": sst.contrasts.keys(),
+        "nback": nback.contrasts.keys()
+    }
+
+    predictions = assemble_task_predictions(nback, sst, mid, contrasts)
+
+    for timepoint in nback.timepoints:
+
+        plot_neuralsig_correlations(predictions, timepoint)
+        save_plot(
+            "crosstask",
+            task_name="general",
+            contrast="correlation",
+            timepoint=timepoint,
+            fpath=figure_path
+        )
+        plt.close()
+    
+
+
+def run_linear_processing(figure_path):
 
     for name, task in tasks.items():
          
          for contrast in task['nsig'].contrasts:
 
-            # process_task_contrast_brainmaps(name, task, contrast, filepaths, parameters)
-            # process_task_contrast(name, task, contrast, filepaths, parameters)
+            process_task_contrast_brainmaps(name, task, contrast, figure_path, parameters)
+            process_task_contrast(name, task, contrast, figure_path, parameters)
             
             for timepoint in task['nsig'].timepoints:
 
                 process_task_timepoint_contrast(name, task, contrast, timepoint, 
-                    filepaths, parameters)
+                    figure_path, parameters)
 
             print(f"finished task {name} - {contrast}")
 
+    plot_crosstask_correlations(tasks, figure_path)
 
 if __name__ == "__main__":
 
+    sns.set_context("talk")
 
     filepaths = load_yaml("../conf/filepaths.yaml")
     parameters = load_yaml("../conf/parameters.yaml")
@@ -132,3 +174,4 @@ if __name__ == "__main__":
     }
 
     run_linear_processing()
+

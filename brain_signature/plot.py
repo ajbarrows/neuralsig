@@ -309,22 +309,33 @@ def get_global_minmax(model: BaseTask, contrast: str, featureset: str):
         'activation': (-activation_absmax, activation_absmax)
     }
 
-def make_colorbar(vmin, vmax, fig, ax, cmap='cold_white_hot'):
+def make_colorbar(vmin, vmax, fig, ax, cmap='cold_white_hot', 
+                  fraction=0.75, ticklocation='left', label=None):
 
     norm = Normalize(vmin=vmin, vmax=vmax)
     proxy_mappable = ScalarMappable(norm=norm, cmap=cmap)
     ticks = np.linspace(vmin, vmax, 5)
+    
+    try:
+        ax.set_axis_off()
+    except AttributeError: 
+        for a in ax:
+            a.set_axis_off()
 
-    ax.set_axis_off()
-    cax, kw = make_axes(ax, fraction=.75, shrink=0.75)
+    cax, kw = make_axes(ax, fraction=fraction, shrink=0.75)
     cbar = fig.colorbar(
         proxy_mappable,
         cax=cax,
         ticks=ticks,
         orientation="vertical",
         format="%.2g",
-        ticklocation="left",
+        ticklocation=ticklocation,
     )
+
+    if label is not None:
+        cax.set_ylabel(label)
+
+
 
 def plot_neuralsig_features(model: BaseTask, contrast: str,
         parameters: dict, featureset='haufe_features'):
@@ -536,7 +547,10 @@ def plot_iccs(task, contrast: str, parameters: dict):
 
     fig, ax = plt.subplots()
 
-    ax.errorbar(ns['icc'], ns['timepoint'] , xerr=ns[['lower', 'upper']].T, fmt='o', color="black")
+    try:
+        ax.errorbar(ns['icc'], ns['timepoint'] , xerr=ns[['lower', 'upper']].T, fmt='o', color="black")
+    except ValueError:
+        pass
 
     sns.violinplot(
         data=brain,
@@ -612,3 +626,70 @@ def plot_neuralsig_correlations(predictions: pd.DataFrame, timepoint: str):
         corner=True)
     
     g.map_lower(corrfunc)
+
+
+def plot_structural_correlation(model: BaseTask, contrast: str, structure: str, 
+                                filepath: str="../models/structural/"):
+
+    timepoints = model.timepoints
+    n_tpts = len(timepoints)
+
+    def load_model(fstem, timepoint, contrast):
+        return (
+            pd.read_pickle(f'{fstem}_{timepoint}_{contrast}.pkl')
+            .assign(timepoint=timepoint)
+        )
+
+    fstem = f"{filepath}{structure}/{model.task_name}"
+
+    correlation = pd.concat([
+        load_model(fstem, timepoint, contrast) for timepoint in timepoints
+    ])
+
+    absmax = max([correlation['coef'].min(), correlation['coef'].max()], key=abs)
+
+
+    gridspec_kw = {'width_ratios': [0.5] + list(np.repeat(1, n_tpts)) + [.5]}
+
+    fig, axs = plt.subplots(ncols=n_tpts + 2, nrows=2, figsize=(13, 3.5),
+                            gridspec_kw=gridspec_kw)
+    
+    # pad timepoints for plotting
+    timepoints = [""] + timepoints
+    for i, timepoint in enumerate(timepoints):
+        
+        if i == 0:
+
+            axs[0, i].text(0.5, 0.5, 'Unthresholded', ha='center', va='center')
+            axs[0, i].set_axis_off()
+
+            axs[1, i].text(0.5, 0.5, f"FDR\nCorrected", ha='center', va='center')
+            axs[1, i].set_axis_off()
+
+        else:
+            df = correlation.query("timepoint == @timepoint")
+            
+            unthresholded = df['coef']
+            p_fdr_mask = df.where(df['p_fdr'] < .05)['coef']
+
+
+            ntp.plot(
+                unthresholded,
+                threshold=0,
+                vmin=-absmax,
+                vmax=absmax,
+                colorbar=False,
+                ax=axs[0, i]
+            )
+
+            ntp.plot(
+                p_fdr_mask,
+                threshold=0,
+                vmin=-absmax,
+                vmax=absmax,
+                colorbar=False,
+                ax=axs[1, i]
+            )
+    
+    make_colorbar(-absmax, absmax, fig, axs[:, n_tpts + 1], ticklocation='right',
+                  label='Standardized Beta')

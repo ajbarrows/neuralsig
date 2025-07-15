@@ -93,7 +93,9 @@ icv: ../data/processed/icv.parquet
 nsig_model_path: ../models/neuralsig/
 behavioral_model_path: ../models/behavioral/
 longitudinal_model_path: ../models/longitudinal/
+structural_model_path: ../models/structural/
 
 
 ### REPORTS ###
 figure_path: ../reports/figures/
+complete_case_figure_path: ../reports/complete_cases/

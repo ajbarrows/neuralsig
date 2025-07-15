@@ -26,21 +26,28 @@ def save_plot(name: str, task_name: str, contrast: str, timepoint= None,
 
     plt.savefig(fname, format='png', dpi=300, bbox_inches='tight')
 
-def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path, parameters):
-    try:
+def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path, 
+                                    parameters):
 
-        plot_neuralsig_features(task_data['nsig'], contrast, parameters)
-        save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
-                 fpath=figure_path)
-        plt.close()
+    # plot_neuralsig_features(task_data['nsig'], contrast, parameters)
+    # save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
+    #             fpath=figure_path)
+    # plt.close()
 
-        plot_long_feature_collage(task_data['long'], contrast, parameters)
-        save_plot("long_features", task_data['nsig'].task_name, contrast,
-                fpath=figure_path)
-        plt.close()
-        return f"Completed: {task_name} - {contrast}"
-    except Exception as e:
-        return f"Error in {task_name} - {contrast}: {str(e)}"
+    # plot_long_feature_collage(task_data['long'], contrast, parameters)
+    # save_plot("long_features", task_data['nsig'].task_name, contrast,
+    #         fpath=figure_path)
+    # plt.close()
+
+    plot_structural_correlation(task_data['nsig'], contrast, 'area')
+    save_plot("surface_area_correlation", task_data['nsig'].task_name, contrast,
+              fpath=figure_path)
+    plt.close()
+
+    plot_structural_correlation(task_data['nsig'], contrast, 'thickness')
+    save_plot("cortical_thickness_correlation", task_data['nsig'].task_name, contrast,
+              fpath=figure_path)
+    plt.close()
 
 
 def process_task_contrast(task_name, task_data, contrast, figure_path, parameters):
@@ -133,45 +140,102 @@ def run_linear_processing(figure_path):
          for contrast in task['nsig'].contrasts:
 
             process_task_contrast_brainmaps(name, task, contrast, figure_path, parameters)
-            process_task_contrast(name, task, contrast, figure_path, parameters)
+            # process_task_contrast(name, task, contrast, figure_path, parameters)
             
-            for timepoint in task['nsig'].timepoints:
+            # for timepoint in task['nsig'].timepoints:
 
-                process_task_timepoint_contrast(name, task, contrast, timepoint, 
-                    figure_path, parameters)
+                # process_task_timepoint_contrast(name, task, contrast, timepoint, 
+                #     figure_path, parameters)
 
-            print(f"finished task {name} - {contrast}")
+            # print(f"finished task {name} - {contrast}")
 
-    plot_crosstask_correlations(tasks, figure_path)
+    # plot_crosstask_correlations(tasks, figure_path)
+
+def run_complete_plots(figure_path):
+
+    for name, task_data in tasks.items():
+
+        for contrast in task_data['nsig'].contrasts:
+
+            # ROC collage
+            plot_roc_collage(task_data['nsig'], contrast)
+            save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
+                        fpath=figure_path)
+            
+            plt.close()
+
+            # ICCs
+            if not task_data['nsig'].icc:
+                task_data['nsig'].icc = {}
+                task_data['nsig'].compute_iccs()
+            
+            plot_iccs(task_data['nsig'], contrast, parameters)
+            save_plot("icc", task_data['nsig'].task_name, contrast,
+                    fpath=figure_path)
+            plt.close()
+
+            # # Probability collage
+            plot_probability_collage(task_data['nsig'], contrast)
+            save_plot("probability_collage", task_data['nsig'].task_name, contrast,
+                        fpath=figure_path)
+            plt.close()
+
+            plot_neuralsig_features(task_data['nsig'], contrast, parameters)
+            save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
+                        fpath=figure_path)
+            plt.close()
+
+
+
+
+
 
 if __name__ == "__main__":
 
-    sns.set_context("talk")
+    sns.set_context("paper")
 
     filepaths = load_yaml("../conf/filepaths.yaml")
     parameters = load_yaml("../conf/parameters.yaml")
     mappings = load_yaml("../conf/mappings.yaml")
 
     # load task objects
-    mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
-    nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
-    sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
+    # mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
+    # nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
+    # sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
 
-    # # load behavioral objects
-    mid_behavior = BehaviorModel(mid).load(filepaths['behavioral_model_path'] + 'mid.pkl')
-    nback_behavior = BehaviorModel(nback).load(filepaths['behavioral_model_path'] + 'nback.pkl')
-    sst_behavior = BehaviorModel(sst).load(filepaths['behavioral_model_path'] + 'sst.pkl')
+    # # # load behavioral objects
+    # mid_behavior = BehaviorModel(mid).load(filepaths['behavioral_model_path'] + 'mid.pkl')
+    # nback_behavior = BehaviorModel(nback).load(filepaths['behavioral_model_path'] + 'nback.pkl')
+    # sst_behavior = BehaviorModel(sst).load(filepaths['behavioral_model_path'] + 'sst.pkl')
 
-    # load longitudinal objects
-    mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
-    nback_long = LongModel.load(filepaths['longitudinal_model_path'] + 'nback.pkl')
-    sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
+    # # load longitudinal objects
+    # mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
+    # nback_long = LongModel.load(filepaths['longitudinal_model_path'] + 'nback.pkl')
+    # sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
+
+    # tasks = {
+    #     'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
+    #     'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
+    #     'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
+    # }
+
+    # run_linear_processing(filepaths['figure_path'])
+
+    # load complete cases
+
+    mid_complete = BaseTask.load(filepaths['nsig_model_path'] + 'mid_complete_cases.pkl')
+    nback_complete = BaseTask.load(filepaths['nsig_model_path'] + 'nback_complete_cases.pkl')
+    sst_complete = BaseTask.load(filepaths['nsig_model_path'] + 'sst_complete_cases.pkl')
 
     tasks = {
-        'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
-        'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
-        'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
+        'N-Back': {'nsig': nback_complete},
+        'MID': {'nsig': mid_complete},
+        'SST': {'nsig': sst_complete}
     }
 
-    run_linear_processing()
+    run_complete_plots(filepaths['complete_case_figure_path'])
+
+
+
+
 

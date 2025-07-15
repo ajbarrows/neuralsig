@@ -1,5 +1,7 @@
 ## additions ##
 
+quarto/_site/
+
 # exclude scratch work
 notebooks/*
 

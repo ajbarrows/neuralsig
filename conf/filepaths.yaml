@@ -14,7 +14,6 @@ nback_r2_destrieux: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_tfnbr2bwdp101.c
 nback_r1_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr101.csv
 nback_r2_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr201.csv
 
-
 # sst
 sst_r1_dof: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr1bw01.csv
 sst_r2_dof: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr2bw01.csv
@@ -32,6 +31,12 @@ mid_r2_dof: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_midr1bwp102.csv
 vertex_vol_info: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/vol_info.parquet
 vertex_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
 avg_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
+
+# structural
+
+surface_area: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_mrisdp102.csv
+cortical_thickness: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_smrip102.csv
+
 
 ### PROCESSED ###
 
@@ -78,6 +83,11 @@ mid_srpf: "../data/processed/mid_srpf.parquet"
 'mid_ra_la': "../data/processed/mid_ra_la.parquet"
 'mid_rpf_lpf': "../data/processed/mid_rpf_lpf.parquet"
 'mid_rnf_lnf': "../data/processed/mid_rnf_lnf.parquet" 
+
+# structural
+area: ../data/processed/area_destrieux.parquet
+thickness: ../data/processed/thickness_destrieux.parquet
+icv: ../data/processed/icv.parquet
 
 ### MODELS ###
 nsig_model_path: ../models/neuralsig/

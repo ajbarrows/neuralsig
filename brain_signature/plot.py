@@ -4,6 +4,7 @@ import numpy as np
 import BPt as bp
 from sklearn.metrics import RocCurveDisplay
 import statistics
+from scipy.stats import pearsonr
 
 import matplotlib.pyplot as plt
 import matplotlib
@@ -282,39 +283,6 @@ def plot_features(features: pd.Series, threshold=0, title=None,
         title=title, 
         ax=ax)
 
-def get_avg_activation(model: BaseTask, timepoint: str, contrast: str) -> pd.Series:
-
-    contrasts = model.contrasts[contrast]
-    cond1 = f'{model.task_name}_{contrasts[0]}'
-    cond0 = f'{model.task_name}_{contrasts[1]}'
-    df = model.data[timepoint][contrast]['dataset']['both']
-
-    def subset_condition(df, cond: str):
-        return (
-            df
-            .reset_index()
-            .query("cond == @cond")
-            .drop(columns=['cond'])
-            .set_index(['src_subject_id', 'eventname'])
-            
-        )
-
-    def cohen_d(df):
-        return df.mean() / df.std()
-    
-    df1, df2 = (
-        df
-        .pipe(subset_condition, cond1)
-        .align(df.pipe(subset_condition, cond0))
-    )
-
-    return (
-        df1
-        .subtract(df2)
-        .pipe(strip_names, ['_all'], set_index=False, reset_index=False)
-        .pipe(cohen_d)
-    )
-
 
 def get_global_minmax(model: BaseTask, contrast: str, featureset: str):
     mod_vmins = []
@@ -325,7 +293,7 @@ def get_global_minmax(model: BaseTask, contrast: str, featureset: str):
 
     for timepoint in model.timepoints:
         mod = model.neural_signature[timepoint][contrast][featureset]
-        activation = get_avg_activation(model, timepoint, contrast)
+        activation = model.get_avg_activation(timepoint, contrast)
 
         mod_vmins.append(min(mod))
         mod_vmaxes.append(max(mod))
@@ -397,7 +365,7 @@ def plot_neuralsig_features(model: BaseTask, contrast: str,
             ) 
 
             plot_features(
-                get_avg_activation(model, timepoint, contrast),
+                model.get_avg_activation(timepoint, contrast),
                 vmin=activationmax[0],
                 vmax=activationmax[1],
                 colorbar=False,
@@ -559,3 +527,88 @@ def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: s
 
     mod = task.model_summary[timepoint][contrast]
     make_behavioral_plot(task, mod, mappings)
+
+
+def plot_iccs(task, contrast: str, parameters: dict):
+
+    brain = task.icc['brain_iccs'].query("contrast == @contrast")
+    ns = task.icc['ns_iccs'].query("contrast == @contrast")
+
+    fig, ax = plt.subplots()
+
+    ax.errorbar(ns['icc'], ns['timepoint'] , xerr=ns[['lower', 'upper']].T, fmt='o', color="black")
+
+    sns.violinplot(
+        data=brain,
+        x='icc',
+        y='timepoint',
+        inner=None,
+        palette='Set2',
+        split=True,
+        ax=ax
+    )
+
+
+# cross-task neuralsignature correlation
+def gather_predictions(task: BaseTask, contrasts: dict):
+
+    predictions = pd.DataFrame()
+
+    contrast_list = contrasts[task.task_name]
+
+    for timepoint in task.timepoints:
+
+        tpt = pd.DataFrame()
+
+        for contrast in contrast_list:
+
+            tmp = task.neural_signature[timepoint][contrast]['predictions']
+            tmp = (
+                tmp
+                .filter(items=['diff'])
+                .rename(
+                    columns={'diff': f'{task.task_name}_{contrast}'}
+                )
+            )
+            tpt = pd.concat([tpt, tmp], axis=1)
+            
+        predictions = pd.concat([predictions, tpt])
+
+    return predictions
+
+
+def assemble_task_predictions(nback, sst, mid, contrasts):
+    return (
+        gather_predictions(nback, contrasts)
+        .join(gather_predictions(sst, contrasts), how='left')
+        .join(gather_predictions(mid, contrasts), how='left')
+        .reset_index()
+        .set_index(['src_subject_id'])
+    )
+
+def corrfunc(x, y, ax=None, **kws):
+    """Plot the correlation coefficient in the bottom right hand corner of a plot."""
+    r, _ = pearsonr(x, y)
+    ax = ax or plt.gca()
+    ax.annotate(f'r = {r:.2f}', xy=(.1, .1), xycoords=ax.transAxes, fontsize=15)
+
+
+def plot_neuralsig_correlations(predictions: pd.DataFrame, timepoint: str):
+
+    df = (
+        predictions
+        .query("eventname == @timepoint")
+        .drop(columns=['eventname'])
+        .dropna()
+    )
+
+    g = sns.pairplot(
+        df, 
+        kind='reg', 
+        plot_kws={
+            'line_kws':{'color':'red'}, 
+            'scatter_kws': {'alpha': 0.25}
+            }, 
+        corner=True)
+    
+    g.map_lower(corrfunc)

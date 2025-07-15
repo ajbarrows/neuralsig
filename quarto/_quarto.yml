@@ -1,0 +1,36 @@
+project:
+  type: website
+
+jupyter:
+    kernelspec:
+        name: "python3"
+        language: "python"
+        display_name: "Python 3.10.18"
+
+website:
+  title: "ABCD Study Neural Signature"
+  sidebar:
+    style: "docked"
+    contents:
+      - text: "About"
+        href: index.qmd
+      - section: "Neural Signature"
+        contents:
+          - href: diagnostics.qmd
+          - href: behavioral.qmd
+          - href: longitudinal.qmd
+      - section: "Models"
+        contents:
+          - href: crosstask.qmd
+
+format:
+  html:
+    theme:
+      - cosmo
+      - brand
+    css: styles.css
+    toc: true
+    code-fold: true
+    page-layout: full
+    grid:
+        body-width: 1000px

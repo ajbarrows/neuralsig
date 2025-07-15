@@ -1,8 +1,0 @@
-project:
-  output-dir: reports
-  render:
-    - "notebooks/4.02-ajb-neuralsig-overview.qmd"
-
-format:
-  html:
-    embed-resources: true

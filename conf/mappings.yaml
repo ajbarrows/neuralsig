@@ -157,6 +157,26 @@ task_specific_behavioral:
     mr_y_tfmri__sst__beh__ssrt_intgr: 'issrt'
     mr_y_tfmri__sst__beh__go__crct_rt: "correct_go_mrt"
     mr_y_tfmri__sst__beh__go__crct_std: "correct_go_sdrt"
+  mid:
+    mr_y_tfmri__mid__beh__trial__loss_rt: "loss_mrt"
+    mr_y_tfmri__mid__beh__trial__loss_std: "loss_sdrt"
+    mr_y_tfmri__mid__beh__trial__neut_rt: "neutral_mrt"
+    mr_y_tfmri__mid__beh__trial__neut_std: "neutral_sdrt"
+    mr_y_tfmri__mid__beh__trial__rwrd_rt: "reward_mrt"
+    mr_y_tfmri__mid__beh__trial__rwrd_std: "reward_sdrt"
+    mr_y_tfmri__mid__beh__trial__loss__crct_rt: "loss_positive_mrt"
+    mr_y_tfmri__mid__beh__trial__loss__crct_std: "loss_positive_sdrt"
+    mr_y_tfmri__mid__beh__trial__loss__incrct_rt: "loss_negative_mrt"
+    mr_y_tfmri__mid__beh__trial__loss__incrct_std: "loss_negative_sdrt"
+    mr_y_tfmri__mid__beh__trial__rwrd__crct_rt: "reward_positive_mrt"
+    mr_y_tfmri__mid__beh__trial__rwrd__crct_std: "reward_positive_sdrt"
+    mr_y_tfmri__mid__beh__trial__rwrd__incrct_rt: "reward_negative_mrt"
+    mr_y_tfmri__mid__beh__trial__rwrd__incrct_std: "reward_negative_sdrt"
+  nback:
+    mr_y_tfmri__nback__beh__0b_rt: "0b_mrt"
+    mr_y_tfmri__nback__beh__0b_std: "0b_sdrt"
+    mr_y_tfmri__nback__beh__2b_rt: "2b_mrt"
+    mr_y_tfmri__nback__beh__2b_std: "2b_sdrt"
 
 
 computed_behavioral:
@@ -164,9 +184,6 @@ computed_behavioral:
     cbcl_anxdep_sum: 13
     cbcl_attnprob_sum: 10
     cbcl_aggr_sum: 18
-
-
-
 
 
 sst_imgincl:
@@ -184,9 +201,11 @@ sst_imgincl:
   mr_y_qc__post__aut__fmri__fov__cutoff__ventral_max: apqc_fmri_fov_cutoff_ventral
   mr_y_tfmri__sst__cgvfx__aseg__cwm__lh_beta: tfmri_sacgvf_bscs_cbwmlh
   mr_y_tfmri__sst__beh__go__trial_count: tfmri_sst_all_beh_go_numtrials
+  mr_y_tfmri__sst__beh__go__crct_count: 'tfmri_sst_all_beh_correctgo_numtrials'
+  mr_y_tfmri__sst__beh__go__incrct_count: 'tfmri_sst_all_beh_incorrectgo_numtrials'
   mr_y_tfmri__sst__beh__go__crct_prop: tfmri_sst_all_beh_correctgo_rate
   mr_y_tfmri__sst__beh__go__incrct_prop: tfmri_sst_all_beh_incorrectgo_rate
-  mr_y_tfmri__sst__beh__go__crct__late_prop: tfmri_sst_all_beh_correctlatego_rate
+  mr_y_tfmri__sst__beh__go__incrct__late_prop: tfmri_sst_all_beh_incorrect_correct_latego_rate
   mr_y_tfmri__sst__beh__go__unans_prop: tfmri_sst_all_beh_norespgo_rate
   mr_y_tfmri__sst__beh__go__crct_rt: tfmri_sst_all_beh_correctgo_meanrt
   mr_y_tfmri__sst__beh__stop__incrct_rt: tfmri_sst_all_beh_incorrectstop_meanrt

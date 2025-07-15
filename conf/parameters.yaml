@@ -60,7 +60,9 @@ contrast_names: {
     "llnf-nnf": "Large Loss Negative Feedback vs. Neutral Negative Feedback",
     "lnf-nnf": "Loss Negative Feedback vs. Neutral Negative Feedback",
     "lrpf-llnf": "Large Reward Positive Feedback vs. Large Loss Negative Feedback",
+    "lrpf-lrnf": "Large Reward Positive Feedback vs. Large Reward Negative Feedback",
     "rpf-lnf": "Reward Positive Feedback vs. Loss Negative Feedback",
+    "rpf-rnf": "Reward Positive Feedback vs. Reward Negative Feedback",
     "rpf_lpf-npf": "Reward & Loss Positive Feedback vs. Neutral Positive Feedback",
     "rpf_lpf-rnf_lnf": "Reward & Loss Positive Feedback vs. Reward & Loss Negative Feedback"
 }

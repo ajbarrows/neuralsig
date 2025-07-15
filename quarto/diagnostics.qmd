@@ -1,0 +1,27 @@
+---
+jupyter:
+    kernelspec:
+        name: "python3"
+        language: "python"
+        display_name: "Python 3.10.18"
+---
+
+## Model Diagnostics
+
+```{python}
+from display_functions import *
+
+```
+
+
+
+
+- Destrieux and ASEG subcortical ROIs
+- Filtered for recommended image inclusion
+- Residualized for scanner, site, age, and sex
+
+```{python}
+#| output: asis
+produce_tab_group(display_model_diag, tasks, 'nsig', parameters, plot_path)
+```
+

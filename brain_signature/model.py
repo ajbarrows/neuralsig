@@ -680,10 +680,7 @@ class BaseTask:
                 brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
 
         self.icc['ns_iccs'] = ns_iccs
-        self.icc['brain_iccs'] = brain_iccs
-
-
-            
+        self.icc['brain_iccs'] = brain_iccs   
 
 class BehaviorModel:
     def __init__(self, BaseTask, filepaths: dict=None, parameters: dict=None):
@@ -691,7 +688,6 @@ class BehaviorModel:
         self.model_results = {}
         self.model_summary = {}
 
-    
     @classmethod
     def load(cls, file):
         return pickle.load(open(file, "rb"))
@@ -716,9 +712,18 @@ class BehaviorModel:
         except KeyError:
             pass
 
-        # ensure numeric
-        self.model_data['behavioral'] = self.model_data['behavioral'].astype('float')
-        
+        def convert_binary_to_categorical(df):
+            numeric_cols = df.select_dtypes(include=['number']).columns
+            binary_cols = numeric_cols[(df[numeric_cols].min() == 0) & (df[numeric_cols].max() == 1)]
+            return df.assign(**{col: df[col].astype('category') for col in binary_cols})
+
+        # ensure numeric, categorical as scategorical
+        self.model_data['behavioral'] = (
+            self.model_data['behavioral']
+            .astype('float')
+            .pipe(convert_binary_to_categorical)
+        )
+
         self.data = {}
         for timepoint in self.timepoints:
             self.data[timepoint] = {}
@@ -844,12 +849,10 @@ class BehaviorModel:
     def fit_behavioral_models(self):
 
         for timepoint in self.timepoints:
-            print(timepoint)
 
             self.model_results[timepoint] = {}
 
             for contrast in self.contrasts:
-                print(contrast)
 
                 self.model_results[timepoint][contrast] = {}
 
@@ -892,7 +895,6 @@ class BehaviorModel:
         def fit_model(dep_var, X, groups, scope):
 
                 y = data_scopes['dependent_vars'][dep_var]
-                print(f'FITTING {y.name}, {scope}')
 
                 scope_vars = list(data_scopes[scope])
 

@@ -23,6 +23,7 @@ website:
         contents:
           - href: crosstask.qmd
           - href: structural.qmd
+          - href: psych.qmd
       - section: "Sensitivity Analyses"
         contents:
           - href: complete_cases.qmd

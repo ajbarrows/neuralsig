@@ -35,7 +35,7 @@ def display_model_diag(model: BaseTask, contrast: str, parameters: dict, plot_pa
     display(Markdown("  "))
 
     display(Markdown("### Run1-Run2 Reliability (ICC)"))
-    display(Markdown(f"![]({fstem}icc_{contrast}.png)"))
+    display(Markdown(f"![]({fstem}icc_{contrast}.png){{width=70%}}"))
 
 
 def display_behavioral_model(model: BehaviorModel, contrast: str, timepoint: str,
@@ -84,6 +84,10 @@ def display_structural_correlation(model: BaseTask, contrast: str, parameters: d
     display(Markdown("<br>"))
     display(Markdown("  "))
 
+def display_predictive_lm(model: BehaviorModel, contrast: str, parameters: dict, plot_path: str):
+
+    fstem = f'{plot_path}{model.task_name}/'
+    display(Markdown(f"![]({fstem}predictive_lm_{contrast}.png)"))
 
 
 def produce_timepoint_tab_group(fn, tasks: dict, key: str, parameters: dict, 

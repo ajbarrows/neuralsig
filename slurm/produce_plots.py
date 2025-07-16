@@ -29,15 +29,15 @@ def save_plot(name: str, task_name: str, contrast: str, timepoint= None,
 def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path, 
                                     parameters):
 
-    # plot_neuralsig_features(task_data['nsig'], contrast, parameters)
-    # save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
-    #             fpath=figure_path)
-    # plt.close()
+    plot_neuralsig_features(task_data['nsig'], contrast, parameters)
+    save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
+                fpath=figure_path)
+    plt.close()
 
-    # plot_long_feature_collage(task_data['long'], contrast, parameters)
-    # save_plot("long_features", task_data['nsig'].task_name, contrast,
-    #         fpath=figure_path)
-    # plt.close()
+    plot_long_feature_collage(task_data['long'], contrast, parameters)
+    save_plot("long_features", task_data['nsig'].task_name, contrast,
+            fpath=figure_path)
+    plt.close()
 
     plot_structural_correlation(task_data['nsig'], contrast, 'area')
     save_plot("surface_area_correlation", task_data['nsig'].task_name, contrast,
@@ -54,11 +54,11 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
     """Process a single task-contrast combination"""
 
     # ROC collage
-    plot_roc_collage(task_data['nsig'], contrast)
-    save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
-                fpath=figure_path)
+    # plot_roc_collage(task_data['nsig'], contrast)
+    # save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
+    #             fpath=figure_path)
     
-    plt.close()
+    # plt.close()
 
     # ICCs
     if not task_data['nsig'].icc:
@@ -71,25 +71,32 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
     plt.close()
 
     # # Probability collage
-    plot_probability_collage(task_data['nsig'], contrast)
-    save_plot("probability_collage", task_data['nsig'].task_name, contrast,
-                fpath=figure_path)
+    # plot_probability_collage(task_data['nsig'], contrast)
+    # save_plot("probability_collage", task_data['nsig'].task_name, contrast,
+    #             fpath=figure_path)
     
-    
-    plt.close()
-    # Long feature lines
-    plot_long_feature_lines(task_data['long'], contrast)
-    save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
-                fpath=figure_path)
-    
-    plt.close()
+    # plt.close()
 
-    # Long diff collage
-    plot_long_diff_collage(task_data['long'], contrast, parameters)
-    save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
-                fpath=figure_path)
+    # # Long feature lines
+    # plot_long_feature_collage(task_data['long'], contrast, parameters)
+    # save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
+    #             fpath=figure_path)
+    
+    # plt.close()
 
-    plt.close()
+    # # Long diff collage
+    # plot_long_diff_collage(task_data['long'], contrast, parameters)
+    # save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
+    #             fpath=figure_path)
+
+    # plt.close()
+
+    # # Psychopathology linear model
+    # plot_predictive_lm(task_data['behavior'], contrast, parameters)
+    # save_plot("predictive_lm", task_data['behavior'].task_name, contrast,
+    #           fpath=figure_path)
+    # plt.close()
+
         
 def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, figure_path, parameters):
 
@@ -139,15 +146,15 @@ def run_linear_processing(figure_path):
          
          for contrast in task['nsig'].contrasts:
 
-            process_task_contrast_brainmaps(name, task, contrast, figure_path, parameters)
-            # process_task_contrast(name, task, contrast, figure_path, parameters)
+            # process_task_contrast_brainmaps(name, task, contrast, figure_path, parameters)
+            process_task_contrast(name, task, contrast, figure_path, parameters)
             
             # for timepoint in task['nsig'].timepoints:
 
-                # process_task_timepoint_contrast(name, task, contrast, timepoint, 
-                #     figure_path, parameters)
+            #     process_task_timepoint_contrast(name, task, contrast, timepoint, 
+            #         figure_path, parameters)
 
-            # print(f"finished task {name} - {contrast}")
+            print(f"finished task {name} - {contrast}")
 
     # plot_crosstask_correlations(tasks, figure_path)
 
@@ -188,8 +195,6 @@ def run_complete_plots(figure_path):
 
 
 
-
-
 if __name__ == "__main__":
 
     sns.set_context("paper")
@@ -199,41 +204,41 @@ if __name__ == "__main__":
     mappings = load_yaml("../conf/mappings.yaml")
 
     # load task objects
-    # mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
-    # nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
-    # sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
+    mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
+    nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
+    sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
 
-    # # # load behavioral objects
-    # mid_behavior = BehaviorModel(mid).load(filepaths['behavioral_model_path'] + 'mid.pkl')
-    # nback_behavior = BehaviorModel(nback).load(filepaths['behavioral_model_path'] + 'nback.pkl')
-    # sst_behavior = BehaviorModel(sst).load(filepaths['behavioral_model_path'] + 'sst.pkl')
+    # # load behavioral objects
+    mid_behavior = BehaviorModel(mid).load(filepaths['behavioral_model_path'] + 'mid.pkl')
+    nback_behavior = BehaviorModel(nback).load(filepaths['behavioral_model_path'] + 'nback.pkl')
+    sst_behavior = BehaviorModel(sst).load(filepaths['behavioral_model_path'] + 'sst.pkl')
 
-    # # load longitudinal objects
-    # mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
-    # nback_long = LongModel.load(filepaths['longitudinal_model_path'] + 'nback.pkl')
-    # sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
+    # load longitudinal objects
+    mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
+    nback_long = LongModel.load(filepaths['longitudinal_model_path'] + 'nback.pkl')
+    sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
 
-    # tasks = {
-    #     'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
-    #     'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
-    #     'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
-    # }
+    tasks = {
+        'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
+        'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
+        'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
+    }
 
-    # run_linear_processing(filepaths['figure_path'])
+    run_linear_processing(filepaths['figure_path'])
 
     # load complete cases
 
-    mid_complete = BaseTask.load(filepaths['nsig_model_path'] + 'mid_complete_cases.pkl')
-    nback_complete = BaseTask.load(filepaths['nsig_model_path'] + 'nback_complete_cases.pkl')
-    sst_complete = BaseTask.load(filepaths['nsig_model_path'] + 'sst_complete_cases.pkl')
+    # mid_complete = BaseTask.load(filepaths['nsig_model_path'] + 'mid_complete_cases.pkl')
+    # nback_complete = BaseTask.load(filepaths['nsig_model_path'] + 'nback_complete_cases.pkl')
+    # sst_complete = BaseTask.load(filepaths['nsig_model_path'] + 'sst_complete_cases.pkl')
 
-    tasks = {
-        'N-Back': {'nsig': nback_complete},
-        'MID': {'nsig': mid_complete},
-        'SST': {'nsig': sst_complete}
-    }
+    # tasks = {
+    #     'N-Back': {'nsig': nback_complete},
+    #     'MID': {'nsig': mid_complete},
+    #     'SST': {'nsig': sst_complete}
+    # }
 
-    run_complete_plots(filepaths['complete_case_figure_path'])
+    # run_complete_plots(filepaths['complete_case_figure_path'])
 
 
 

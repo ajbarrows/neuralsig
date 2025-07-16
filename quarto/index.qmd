@@ -8,5 +8,8 @@ title: "About"
 - Transitioned to Quarto Website
 - Added remaining MID contrasts (lrpf vs lrnf, rpf vs rnf)
 - Added cross-task NS diff score correrlations
+- Added NS diff score correlation with sMRI
+- Added run1-run2 reliability (ICC)
+
 
 :::

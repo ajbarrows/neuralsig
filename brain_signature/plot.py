@@ -693,3 +693,114 @@ def plot_structural_correlation(model: BaseTask, contrast: str, structure: str,
     
     make_colorbar(-absmax, absmax, fig, axs[:, n_tpts + 1], ticklocation='right',
                   label='Standardized Beta')
+
+
+# diff score association with subsequent psychopathology
+def make_predictive_lm_plot(mod_results: pd.DataFrame, parameters: dict):
+
+    sns.set_theme(style="whitegrid")
+
+    df = mod_results.replace(parameters['timepoint_names'])
+
+    # Sort by mean coefficient value (equivalent to sorting by "total" in original)
+    var_means = df.groupby('var')['coef'].mean().sort_values(ascending=False)
+    df['var'] = pd.Categorical(df['var'], categories=var_means.index, ordered=True)
+    df = df.sort_values('var')
+
+    # Get unique timepoints for the grid
+    timepoints_unique = df['timepoint'].sort_values().unique()
+
+    significant_vars = df[df['pvalue'] < 0.05]['var'].unique()
+
+    # Make the PairGrid
+    g = sns.PairGrid(df, 
+                    x_vars=timepoints_unique, 
+                    y_vars=["var"],
+                    height=10, aspect=.5)
+
+    # Custom function to draw points with error bars
+    def draw_errorbar_strip(x, y, **kwargs):
+        # Get the current subplot data
+        ax = plt.gca()
+        
+        # Get the timepoint for this subplot (from the column name)
+        timepoint = ax.get_xlabel() if ax.get_xlabel() else x.name
+        
+        # Filter data for this timepoint
+        plot_data = df[df['timepoint'] == timepoint]
+        
+        # Calculate error bar values
+        lower_err = plot_data['coef'] - plot_data['lower']
+        upper_err = plot_data['upper'] - plot_data['coef']
+        
+        # Create stripplot
+        sns.stripplot(x=plot_data['coef'], y=plot_data['var'], 
+                    size=10, orient="h", jitter=False,
+                    palette="flare_r", linewidth=1, edgecolor="w", ax=ax)
+        
+        # Add error bars
+        ax.errorbar(plot_data['coef'], range(len(plot_data)), 
+                    xerr=[lower_err, upper_err], 
+                    fmt='none', capsize=3, alpha=0.7, color='black')
+
+    # Apply the custom function to each subplot
+    for i, timepoint in enumerate(timepoints_unique):
+        tp_data = df[df['timepoint'] == timepoint]
+        ax = g.axes[0, i]
+        
+        # Draw stripplot
+        sns.stripplot(x=tp_data['coef'], y=tp_data['var'], 
+                    size=8, orient="h", jitter=False,
+                    palette="flare_r", linewidth=1, edgecolor="w", ax=ax)
+        
+        # Add error bars
+        lower_err = tp_data['coef'] - tp_data['lower']
+        upper_err = tp_data['upper'] - tp_data['coef']
+        
+        ax.errorbar(tp_data['coef'], range(len(tp_data)), 
+                    xerr=[lower_err, upper_err], 
+                    fmt='none', capsize=3, alpha=0.7, color='black')
+        
+           # Add asterisks for significant points
+        asterisk_x = -4  # Fixed x-position for all asterisks
+        for j, (idx, row) in enumerate(tp_data.iterrows()):
+            if row['pvalue'] < 0.05:
+                ax.text(asterisk_x, j, '*', ha='center', va='center_baseline', 
+                    fontsize=16, fontweight='bold', color='red')
+
+        
+        ax.axvline(x=0, linestyle='dashed')
+
+    # Use the same x axis limits on all columns and add better labels
+    g.set(xlim=(-5, 5), xlabel="", ylabel="")
+
+    for ax, timepoint in zip(g.axes.flat, timepoints_unique):
+        ax.set_title(timepoint)
+        # Make the grid horizontal instead of vertical
+        ax.xaxis.grid(False)
+        ax.yaxis.grid(True)
+
+        # Bold the y-axis labels for variables with significant p-values
+        yticklabels = ax.get_yticklabels()
+        for label in yticklabels:
+            if label.get_text() in significant_vars:
+                label.set_weight('bold')
+
+    sns.despine(left=True, bottom=True)
+
+    plt.tight_layout()
+
+    plt.subplots_adjust(bottom=0.1)
+    g.fig.text(0.65, 0.02, 'Standardized Beta', ha='center', va='bottom', fontsize=12)
+
+    sns.reset_defaults()
+
+def plot_predictive_lm(task: BehaviorModel, contrast: str, parameters: dict):
+
+    fstem = "../models/auxiliary/predictive_lm/"
+    mod_results = (
+        pd.read_pickle(f'{fstem}{task.task_name}.pkl')
+        .query("contrast == @contrast")
+    )
+
+    make_predictive_lm_plot(mod_results, parameters)

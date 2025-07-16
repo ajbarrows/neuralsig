@@ -94,6 +94,7 @@ nsig_model_path: ../models/neuralsig/
 behavioral_model_path: ../models/behavioral/
 longitudinal_model_path: ../models/longitudinal/
 structural_model_path: ../models/structural/
+predictive_lm_model_path: ../models/auxiliary/predictive_lm/
 
 
 ### REPORTS ###

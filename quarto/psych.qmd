@@ -1,0 +1,31 @@
+---
+jupyter:
+    kernelspec:
+        name: "python3"
+        language: "python"
+        display_name: "Python 3.10.18"
+---
+
+## Psychopathology Associations
+
+```{python}
+from display_functions import *
+```
+
+
+### NS Linear Model
+
+**Question:** Do baseline neural signature difference scores predict subsequent psychopathology?
+
+Linear regressions (OLS):
+
+- *Covariates:* Age (at follow-up point), sex, site, and baseline psychopathology
+- *Independent variable:* Baseline neural signature prediction (i.e., difference score)
+- *Dependent variable:* Follow-up psychopathology
+
+
+```{python}
+#| output: asis
+produce_tab_group(display_predictive_lm, tasks, 'nsig', parameters, plot_path)
+```
+

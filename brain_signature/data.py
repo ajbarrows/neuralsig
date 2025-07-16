@@ -443,6 +443,13 @@ def load_tabular(fpath_in: str, fpath_out:str,
         def pipe_fn(df, arg):
             return df
 
+    na_dict = {
+        888: np.NaN,
+        999: np.NaN,
+        '888': np.NaN,
+        '999': np.NaN
+    }
+
     # flatten if necessary
     if any(isinstance(v, dict) for v in variables.values()):
         variables = {k: v for d in variables.values() for k, v in d.items()}
@@ -454,6 +461,7 @@ def load_tabular(fpath_in: str, fpath_out:str,
                     x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
             .set_index(["src_subject_id", "eventname"])
             .pipe(pipe_fn, pipe_fn_arg)
+            .replace(na_dict)
             .to_parquet(fpath_out)
     )
 
@@ -554,13 +562,13 @@ if __name__ == "__main__":
     #     )
 
     # # behavioral
-    # load_tabular(filepaths['abcd6'],
-    #             filepaths['behavioral'],
-    #             mappings['behavioral'],
-    #             mappings['session_map'],
-    #             pipe_fn=compute_behavioral,
-    #             pipe_fn_arg=mappings['computed_behavioral']
-    #         )
+    load_tabular(filepaths['abcd6'],
+                filepaths['behavioral'],
+                mappings['behavioral'],
+                mappings['session_map'],
+                pipe_fn=compute_behavioral,
+                pipe_fn_arg=mappings['computed_behavioral']
+            )
 
     # # task-specific behavioral
     load_tabular(filepaths['abcd6'],
@@ -576,4 +584,4 @@ if __name__ == "__main__":
     #             mappings['session_map'])
 
     # structural MRI
-    load_structural_mri(filepaths)
+    # load_structural_mri(filepaths)

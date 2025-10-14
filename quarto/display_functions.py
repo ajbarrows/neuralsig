@@ -9,10 +9,10 @@ from IPython.display import display, Markdown
 from brain_signature.model import BaseTask, BehaviorModel, LongModel
 from brain_signature.plot import *
 
-def display_model_diag(model: BaseTask, contrast: str, parameters: dict, plot_path: str):
+def display_model_diag(task_name: str, contrast: str, parameters: dict, plot_path: str):
 
     # plot_roc_collage(model, contrast)
-    fstem = f'{plot_path}{model.task_name}/'
+    fstem = f'{plot_path}{task_name}/'
 
     display(Markdown("### Model Fit"))
     display(Markdown(f"![]({fstem}roc_collage_{contrast}.png)"))
@@ -38,21 +38,21 @@ def display_model_diag(model: BaseTask, contrast: str, parameters: dict, plot_pa
     display(Markdown(f"![]({fstem}icc_{contrast}.png){{width=70%}}"))
 
 
-def display_behavioral_model(model: BehaviorModel, contrast: str, timepoint: str,
+def display_behavioral_model(task_name:str, contrast: str, timepoint: str,
                             mappings: dict, plot_path: str):
-    fstem = f'{plot_path}{model.task_name}/'
+    fstem = f'{plot_path}{task_name}/'
     
     display(Markdown(f"![]({fstem}behavioral_performance_{timepoint}_{contrast}.png)"))
     display(Markdown("<br>"))
 
 
-def display_longitudinal_feature_results(model: LongModel, contrast: str, parameters: dict, plot_path: str):
-    fstem = f'{plot_path}{model.task_name}/'
+def display_longitudinal_feature_results(task_name, contrast: str, parameters: dict, plot_path: str):
+    fstem = f'{plot_path}{task_name}/'
 
     display(Markdown(f"![]({fstem}long_features_{contrast}.png)"))
 
-def display_longitudinal_diff_results(model: LongModel, contrast: str, paramters: dict, plot_path: str):
-    fstem = f'{plot_path}{model.task_name}/'
+def display_longitudinal_diff_results(task_name, contrast: str, paramters: dict, plot_path: str):
+    fstem = f'{plot_path}{task_name}/'
     
     display(Markdown("### Neural Signature Difference Scores Over Time"))
     display(Markdown(f"![]({fstem}long_diffcollage_{contrast}.png)"))
@@ -66,9 +66,9 @@ def display_crosstask_correlation(timepoint: str, parameters: dict, plot_path: s
     display(Markdown(f"![]({fstem}crosstask_{timepoint}_correlation.png)"))
     display(Markdown("<br>"))
 
-def display_structural_correlation(model: BaseTask, contrast: str, parameters: dict, plot_path: str):
+def display_structural_correlation(task_name, contrast: str, parameters: dict, plot_path: str):
 
-    fstem = f'{plot_path}{model.task_name}/'
+    fstem = f'{plot_path}{task_name}/'
 
     display(Markdown("### Cortical Thickness"))
     display(Markdown(f"![]({fstem}cortical_thickness_correlation_{contrast}.png)"))
@@ -84,9 +84,9 @@ def display_structural_correlation(model: BaseTask, contrast: str, parameters: d
     display(Markdown("<br>"))
     display(Markdown("  "))
 
-def display_predictive_lm(model: BehaviorModel, contrast: str, parameters: dict, plot_path: str):
+def display_predictive_lm(task_name, contrast: str, parameters: dict, plot_path: str):
 
-    fstem = f'{plot_path}{model.task_name}/'
+    fstem = f'{plot_path}{task_name}/'
     display(Markdown(f"![]({fstem}predictive_lm_{contrast}.png)"))
 
 
@@ -103,17 +103,19 @@ def produce_timepoint_tab_group(fn, tasks: dict, key: str, parameters: dict,
 
         display(Markdown(":::: {.panel-tabset group='contrast'}"))
 
-        for contrast in task['nsig'].contrasts:
+        # for contrast in task['nsig'].contrasts:
+        for contrast_key, contrast_value in contrast_names[task].items():
 
-            display(Markdown(f'## {contrast_names[contrast]}'))
+            display(Markdown(f'## {contrast_value}'))
 
             display(Markdown("::::: {.panel-tabset group='timepoint'}"))
 
-            for timepoint in task['nsig'].timepoints:
+            # for timepoint in task['nsig'].timepoints:
+            for timepoint_key, timepoint_value in timepoint_names.items():
 
-                display(Markdown(f'### {timepoint_names[timepoint]}'))
+                display(Markdown(f'### {timepoint_value}'))
 
-                fn(task[key], contrast, timepoint, mappings, plot_path)
+                fn(task, contrast_key, timepoint_key, mappings, plot_path)
                 
                 display(Markdown(f" "))
             
@@ -134,11 +136,12 @@ def produce_tab_group(fn, tasks: dict, key: str, parameters: dict, plot_path, nc
 
         display(Markdown(f":::: {{.panel-tabset group='contrast' layout-ncol={ncol}}}"))
 
-        for contrast in task['nsig'].contrasts:
+        # for contrast in task['nsig'].contrasts:
+        for contrast_key, contrast_value in contrast_names[task].items():
 
-            display(Markdown(f'## {contrast_names[contrast]}'))
+            display(Markdown(f'## {contrast_value}'))
 
-            fn(task[key], contrast, parameters, plot_path)
+            fn(task, contrast_key, parameters, plot_path)
             
             display(Markdown(f" "))
         
@@ -168,14 +171,17 @@ parameters = load_yaml("../conf/parameters.yaml")
 mappings = load_yaml("../conf/mappings.yaml")
 
 # # load task objects
-mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
-nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
-sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
+# mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
+# nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
+# sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
 
 plot_path = "/reports/figures/"
 
-tasks = {
-    'N-Back': {'nsig': nback},
-    'MID': {'nsig': mid},
-    'SST': {'nsig': sst}
-}
+
+# tasks = {
+#     'N-Back': {'nsig': nback},
+#     'MID': {'nsig': mid},
+#     'SST': {'nsig': sst}
+# }
+
+tasks = parameters['task_names']

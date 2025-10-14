@@ -3,6 +3,7 @@
 # misc
 abcd_dict: ../data/raw/abcd_5-1_dictionary.csv
 abcd6: "../data/raw/6.0.parquet"
+imgincl: "../data/external/abcd_imgincl_updated_SSTperf.csv"
 
 # nback
 nback_r1_dof: ../data/raw/abcd-sync/6.0/tabulated/img/nbackr101.csv

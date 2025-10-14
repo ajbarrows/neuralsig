@@ -67,6 +67,43 @@ contrast_names: {
     "rpf_lpf-rnf_lnf": "Reward & Loss Positive Feedback vs. Reward & Loss Negative Feedback"
 }
 
+contrast_names:
+  nback:
+    "2b-0b": "2-back vs. 0-back"
+    "face-place": "Faces vs. Places"
+  sst:
+    "cs-cg": "Correct Stop vs. Correct Go"
+    "is-cg": "Incorrect Stop vs. Correct Go"
+    "cs-is": "Correct Stop vs Incorrect Stop"
+  mid:
+    "lra-na": "Large Reward Anticipation vs. Neutral Anticipation"
+    "ra-na": "Reward Anticipation vs. Neutral Anticipation" 
+    "lla-na": "Large Loss Anticipation vs. Neutral Anticipation"
+    "la-na": "Loss Anticipation vs. Neutral Anticipation"
+    "lra_lla-na": "Large Reward & Large Loss Anticipation vs. Neutral Anticipation"
+    "ra_la-na": "Reward & Loss Anticipation vs. Neutral Anticipation"
+    "lra-lla": "Large Reward Anticipation vs. Large Loss Anticipation"
+    "ra-la": "Reward Anticipation vs. Loss Anticipation"
+    "lrpf-npf": "Large Reward Positive Feedback vs. Neutral Positive Feedback"
+    "rpf-npf": "Reward Positive Feedback vs. Neutral Positive Feedback"
+    "lrnf-nnf": "Large Reward Negative Feedback vs. Neutral Negative Feedback"
+    "rnf-nnf": "Reward Negative Feedback vs. Neutral Negative Feedback"
+    "llpf-npf": "Large Loss Positive Feedback vs. Neutral Positive Feedback"
+    "lpf-npf": "Loss Positive Feedback vs. Neutral Positive Feedback"
+    "llnf-nnf": "Large Loss Negative Feedback vs. Neutral Negative Feedback"
+    "lnf-nnf": "Loss Negative Feedback vs. Neutral Negative Feedback"
+    "lrpf-llnf": "Large Reward Positive Feedback vs. Large Loss Negative Feedback"
+    "lrpf-lrnf": "Large Reward Positive Feedback vs. Large Reward Negative Feedback"
+    "rpf-lnf": "Reward Positive Feedback vs. Loss Negative Feedback"
+    "rpf-rnf": "Reward Positive Feedback vs. Reward Negative Feedback"
+    "rpf_lpf-npf": "Reward & Loss Positive Feedback vs. Neutral Positive Feedback"
+    "rpf_lpf-rnf_lnf": "Reward & Loss Positive Feedback vs. Reward & Loss Negative Feedback"
+
+
+
+
+
+
 nback_contrasts:
   - ['2b', '0b']
   - ['face', 'place']
@@ -82,7 +119,6 @@ scopes: {
   'run2': '_run2_'
 }
 
-
 behavioral_covars:
   - 'age'
   - 'sex'
@@ -93,4 +129,8 @@ sst_behavioral_targets:
  - 'correct_go_mrt'
  - 'correct_go_sdrt'
 
-
+task_names:  {
+  'N-Back': 'nback',
+  'MID': 'mid',
+  'SST': 'sst'
+}

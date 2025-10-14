@@ -14,10 +14,9 @@ from display_functions import *
 ```
 
 
-
-
-- Destrieux and ASEG subcortical ROIs
+- Destrieux and ASEG subcortical ROIs were averaged across imaging runs weighted by degrees of freedom from the original GLM.
 - Filtered for recommended image inclusion
+- fMRI Beta weights averaged 
 - Residualized for scanner, site, age, and sex
 
 ```{python}
@@ -25,3 +24,4 @@ from display_functions import *
 produce_tab_group(display_model_diag, tasks, 'nsig', parameters, plot_path)
 ```
 
+    

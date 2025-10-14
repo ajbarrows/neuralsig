@@ -169,17 +169,19 @@ class BaseTask:
     def _load_data(self, filepaths, complete_cases=False):
         covars = self._load_covars(filepaths)
     
-        image = f'include_{self.task_name}_image'
-        behavior = f'include_{self.task_name}_behavior'
+        image = f'imgincl_{self.task_name}_include' # includes behavior
+        # behavior = f'include_{self.task_name}_behavior'
     
 
         # join covars, filter for recommended image inclusion
-        def prep(df, covars, include_image, include_behavior):
+        def prep(df, covars, include_image, include_behavior=None):
             return (
                 df
                     .join(covars)
-                    .query(f"{include_image} == 1 and {include_behavior} == 1")
-                    .drop(columns=[include_image, include_behavior])
+                    # .query(f"{include_image} == 1 and {include_behavior} == 1")
+                    .query(f"{include_image} == 1")
+                    # .drop(columns=[include_image, include_behavior])
+                    .drop(columns=include_image)
             )
         
         def ensure_unique(df, cond1, cond0):
@@ -228,7 +230,8 @@ class BaseTask:
                             self._load(timepoint, cond0, filepaths)
                         ]
                     )   
-                        .pipe(prep, covars, image, behavior)
+                        # .pipe(prep, covars, image, behavior)
+                        .pipe(prep, covars, image)
                         .pipe(ensure_unique, cond1, cond0)
                         .pipe(binarize, cond1, cond0)
                 )

@@ -28,6 +28,7 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
     task.fit_all_models(filepaths, n_jobs)
     task.compute_neural_signature()
     task.compute_iccs()
+    task.write_neural_signature()
 
     if complete_cases:
         append = "_complete_cases"
@@ -35,6 +36,7 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
         append = ""
 
     task.save(filepaths, append=append)
+
 
 
 def main():

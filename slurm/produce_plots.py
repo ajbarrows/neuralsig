@@ -54,11 +54,11 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
     """Process a single task-contrast combination"""
 
     # ROC collage
-    # plot_roc_collage(task_data['nsig'], contrast)
-    # save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
-    #             fpath=figure_path)
+    plot_roc_collage(task_data['nsig'], contrast)
+    save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
+                fpath=figure_path)
     
-    # plt.close()
+    plt.close()
 
     # ICCs
     if not task_data['nsig'].icc:
@@ -71,31 +71,31 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
     plt.close()
 
     # # Probability collage
-    # plot_probability_collage(task_data['nsig'], contrast)
-    # save_plot("probability_collage", task_data['nsig'].task_name, contrast,
-    #             fpath=figure_path)
+    plot_probability_collage(task_data['nsig'], contrast)
+    save_plot("probability_collage", task_data['nsig'].task_name, contrast,
+                fpath=figure_path)
     
-    # plt.close()
+    plt.close()
 
     # # Long feature lines
-    # plot_long_feature_collage(task_data['long'], contrast, parameters)
-    # save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
-    #             fpath=figure_path)
+    plot_long_feature_collage(task_data['long'], contrast, parameters)
+    save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
+                fpath=figure_path)
     
-    # plt.close()
+    plt.close()
 
     # # Long diff collage
-    # plot_long_diff_collage(task_data['long'], contrast, parameters)
-    # save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
-    #             fpath=figure_path)
+    plot_long_diff_collage(task_data['long'], contrast, parameters)
+    save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
+                fpath=figure_path)
 
-    # plt.close()
+    plt.close()
 
     # # Psychopathology linear model
-    # plot_predictive_lm(task_data['behavior'], contrast, parameters)
-    # save_plot("predictive_lm", task_data['behavior'].task_name, contrast,
-    #           fpath=figure_path)
-    # plt.close()
+    plot_predictive_lm(task_data['behavior'], contrast, parameters)
+    save_plot("predictive_lm", task_data['behavior'].task_name, contrast,
+              fpath=figure_path)
+    plt.close()
 
         
 def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, figure_path, parameters):
@@ -219,8 +219,8 @@ if __name__ == "__main__":
     sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
 
     tasks = {
-        'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
-        'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
+        # 'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
+        # 'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
         'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
     }
 

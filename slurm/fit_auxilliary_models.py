@@ -10,9 +10,6 @@ import statsmodels.api as sm
 
 
 
-
-
-
 if __name__ == "__main__":
 
     filepaths = load_yaml("../conf/filepaths.yaml")

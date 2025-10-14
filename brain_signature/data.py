@@ -522,6 +522,16 @@ def load_structural_mri(filepaths):
         .to_parquet(filepaths['icv'])
     )
 
+def join_imageincl(covars: pd.DataFrame, filepaths: dict):
+    return (
+        covars.join(
+            pd.read_csv(filepaths['imgincl'])
+            .set_index(['src_subject_id', 'eventname'])
+            .filter(regex='sst|mid|nback')
+        )
+    )
+
+
         
 
 
@@ -554,27 +564,29 @@ if __name__ == "__main__":
     # make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
 #    covariates
-    # load_tabular(
-    #     filepaths['abcd6'], 
-    #     filepaths['covariates'], 
-    #     mappings['covariates'],
-    #     mappings['session_map']
-    #     )
+    load_tabular(
+        filepaths['abcd6'], 
+        filepaths['covariates'], 
+        mappings['covariates'],
+        mappings['session_map'],
+        pipe_fn=join_imageincl,
+        pipe_fn_arg=filepaths
+        )
 
     # # behavioral
-    load_tabular(filepaths['abcd6'],
-                filepaths['behavioral'],
-                mappings['behavioral'],
-                mappings['session_map'],
-                pipe_fn=compute_behavioral,
-                pipe_fn_arg=mappings['computed_behavioral']
-            )
+    # load_tabular(filepaths['abcd6'],
+    #             filepaths['behavioral'],
+    #             mappings['behavioral'],
+    #             mappings['session_map'],
+    #             pipe_fn=compute_behavioral,
+    #             pipe_fn_arg=mappings['computed_behavioral']
+    #         )
 
     # # task-specific behavioral
-    load_tabular(filepaths['abcd6'],
-                filepaths['task_specific_behavioral'],
-                mappings['task_specific_behavioral'],
-                mappings['session_map'])
+    # load_tabular(filepaths['abcd6'],
+    #             filepaths['task_specific_behavioral'],
+    #             mappings['task_specific_behavioral'],
+    #             mappings['session_map'])
 
 
     # sst QC

@@ -284,7 +284,7 @@ def load_vertexwise(fpath, cond, vol_info, parc, task="mid"):
     def _load_hemi(fpath, mapping, labels, suffix):
         df = pd.read_parquet(fpath)
 
-        df.columns = df.columns.str.replace("tableData_", "")
+        df.columns = df.columns.str.replace("tableData", "")
         df = map_hemisphere(df, mapping, labels, prefix="", suffix=suffix)
         return df
 
@@ -545,33 +545,33 @@ if __name__ == "__main__":
     #     process_betas(task, filepaths, mappings)
 
     # for MID
-    # save_betas(
-    #     load_mid_betas(
-    #         vertex_vol_info=(
-    #             pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
-    #         ),
-    #         dest=fetch_atlas_surf_destrieux(),
-    #         dof=load_dof(
-    #             pd.read_csv(filepaths['mid_r1_dof']),
-    #             pd.read_csv(filepaths['mid_r2_dof'])
-    #         ),
-    #         conditions=mappings['mid_conditions'],
-    #         cols_to_drop=mappings['mid_aseg_drop_list']
-    #     ),
-    #     filepaths=filepaths
-    # )
+    save_betas(
+        load_mid_betas(
+            vertex_vol_info=(
+                pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
+            ),
+            dest=fetch_atlas_surf_destrieux(),
+            dof=load_dof(
+                pd.read_csv(filepaths['mid_r1_dof']),
+                pd.read_csv(filepaths['mid_r2_dof'])
+            ),
+            conditions=mappings['mid_conditions'],
+            cols_to_drop=mappings['mid_aseg_drop_list']
+        ),
+        filepaths=filepaths
+    )
 
-    # make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
+    make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
 #    covariates
-    load_tabular(
-        filepaths['abcd6'], 
-        filepaths['covariates'], 
-        mappings['covariates'],
-        mappings['session_map'],
-        pipe_fn=join_imageincl,
-        pipe_fn_arg=filepaths
-        )
+    # load_tabular(
+    #     filepaths['abcd6'], 
+    #     filepaths['covariates'], 
+    #     mappings['covariates'],
+    #     mappings['session_map'],
+    #     pipe_fn=join_imageincl,
+    #     pipe_fn_arg=filepaths
+    #     )
 
     # # behavioral
     # load_tabular(filepaths['abcd6'],

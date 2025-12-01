@@ -362,42 +362,31 @@ def map_hemisphere(
     suffix: str = None,
     decode_ascii: bool = True,
 ) -> pd.DataFrame:
-    """Map tabular vertexwise fMRI values to ROIs using nonzero average aggregation.
-
-    Args:
-        vertices (pd.DataFrame): Tabular vertexwise data (columns are vertices).
-        mapping (np.array): Array of ROI indices. Must be the same length as `vertices`.
-        labels (list): ROI labels for resulting averaged values.
-        prefix (str, optional): Prefix added to all column names. Defaults to None.
-        suffix (str, optional): Suffix added to all column names. Defaults to None.
-
-    Returns:
-        pd.DataFrame: Nonzero-averaged ROIs.
-    """
-
+    
     if decode_ascii:
         labels = [label.decode() for label in labels]
-
-    map_dict = {}
-
-    for idx in mapping:
-        vertex = vertices.values[:, idx]
-
-        if idx in map_dict:
-            joined = np.array([map_dict[idx], vertex])
-            masked = np.ma.masked_equal(joined, 0)  # only compute mean of nonzeros
-            map_dict[idx] = np.nanmean(masked, axis=0)
-        else:
-            map_dict[idx] = vertex
-
-    rois = pd.DataFrame(map_dict)
+    
+    # Get unique ROI indices
+    unique_rois = np.unique(mapping)
+    
+    roi_dict = {}
+    for roi_idx in unique_rois:
+        # Get all vertices belonging to this ROI
+        roi_mask = mapping == roi_idx
+        roi_vertices = vertices.loc[:, roi_mask]
+        
+        # Mask zeros and compute mean
+        masked = np.ma.masked_equal(roi_vertices.values, 0)
+        roi_dict[roi_idx] = np.nanmean(masked, axis=1)
+    
+    rois = pd.DataFrame(roi_dict)
     rois = rois.reindex(sorted(rois.columns), axis=1)
-
+    
     if len(labels) > rois.shape[1]:
         labels = labels[1:]
-
     labels = [prefix + str(label).lower() + suffix for label in labels]
     rois.columns = labels
+    
     return rois
 
 
@@ -556,7 +545,7 @@ if __name__ == "__main__":
                 pd.read_csv(filepaths['mid_r2_dof'])
             ),
             conditions=mappings['mid_conditions'],
-            cols_to_drop=mappings['mid_aseg_drop_list']
+            cols_to_drop=mappings['mid_drop_list']
         ),
         filepaths=filepaths
     )

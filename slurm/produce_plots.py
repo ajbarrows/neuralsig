@@ -220,8 +220,8 @@ if __name__ == "__main__":
 
     tasks = {
         # 'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
-        # 'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
-        'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
+        'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
+        # 'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
     }
 
     run_linear_processing(filepaths['figure_path'])

@@ -206,3 +206,7 @@ cython_debug/
 # PyPI configuration file
 .pypirc
 /.quarto/
+
+
+.claude
+CLAUDE.md

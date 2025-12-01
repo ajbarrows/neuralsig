@@ -23,7 +23,7 @@ import statsmodels.formula.api as smf
 from scipy.stats import zscore
 from pyrelimri.icc import sumsq_icc
 
-from abcd_tools.image.transform import haufe_transform
+# from abcd_tools.image.transform import haufe_transform
 
 from brain_signature.data import strip_names
 
@@ -303,7 +303,7 @@ class BaseTask:
         for key in scopes.keys():
             if key != "covariates":
                 compare_scopes.append(bp.Option(key))
-        compare_scopes = bp.Compare(scopes.keys())
+        compare_scopes = bp.Compare(compare_scopes)
 
         print(f"Fitting {self.task_name}/{timepoint}/{contrast} model with {n_jobs} cores")
         if dry_run:
@@ -393,23 +393,23 @@ class BaseTask:
         coef_cols = [c for c in coefs.columns if 'tfmri' in c]
         coefs_filtered = coefs[coef_cols]
         
-        # Apply Haufe transformation across folds
-        haufe_features = pd.Series(dtype='float64', name=-1)
+        # # Apply Haufe transformation across folds
+        # haufe_features = pd.Series(dtype='float64', name=-1)
         
-        for fold_idx in range(len(coefs_filtered)):
-            features = coefs_filtered.iloc[fold_idx]
-            fold_X = X[X.index.isin(train_subjects[fold_idx])]
+        # for fold_idx in range(len(coefs_filtered)):
+        #     features = coefs_filtered.iloc[fold_idx]
+        #     fold_X = X[X.index.isin(train_subjects[fold_idx])]
             
-            haufe = pd.Series(
-                haufe_transform(features, fold_X), 
-                index=fold_X.columns, 
-                name=fold_idx
-            )
-            haufe = self.strip_index_names(haufe, scopes_values)
-            haufe_features = pd.concat([haufe_features, haufe], axis=1)
+        #     haufe = pd.Series(
+        #         haufe_transform(features, fold_X), 
+        #         index=fold_X.columns, 
+        #         name=fold_idx
+        #     )
+        #     haufe = self.strip_index_names(haufe, scopes_values)
+        #     haufe_features = pd.concat([haufe_features, haufe], axis=1)
         
         # Remove the initial empty series
-        haufe_features = haufe_features.drop(columns=[-1])
+        # haufe_features = haufe_features.drop(columns=[-1])
 
         def _pivot_results(df: pd.DataFrame, 
                     idx: str = 'cv_fold', 
@@ -424,19 +424,21 @@ class BaseTask:
                     .set_index(['cv_fold', 'variable']))
         
         if return_avg:
-            haufe_avg = haufe_features.mean(axis=1)
+            # haufe_avg = haufe_features.mean(axis=1)
             coefs_avg = coefs_filtered.mean(axis=0)
             coefs_avg = self.strip_index_names(coefs_avg, scopes_values)
-            return coefs_avg, haufe_avg
+            # return coefs_avg, haufe_avg
+            return coefs_avg
         else:
             coefs_pivot = _pivot_results(coefs_filtered)
-            haufe_pivot = _pivot_results(
-                haufe_features, 
-                idx='variable', 
-                id_var='variable', 
-                var_name='cv_fold'
-            )
-        return coefs_pivot, haufe_pivot
+            # haufe_pivot = _pivot_results(
+            #     haufe_features, 
+            #     idx='variable', 
+            #     id_var='variable', 
+            #     var_name='cv_fold'
+            # )
+        # return coefs_pivot, haufe_pivot
+        return coefs_pivot
 
 
     def get_neural_signature(self, res,
@@ -477,12 +479,45 @@ class BaseTask:
         
         # Generate predictions
         predictions = self._get_predictions(best_model, X, y, condition_1, condition_0)
+
+        def haufe_transform(X, y_pred, chunk_size=10000):
+            """Ultra-fast chunked version for huge feature matrices"""
+            n = len(X)
+            X_mean = X.mean(axis=0)
+            y_mean = y_pred.mean()
+            y_centered = y_pred - y_mean
+
+            if chunk_size >= n:
+                X_centered = X - X_mean
+                return (X_centered.T @ y_centered) / len(X)
+            else:
+                result = np.zeros(X.shape[1])
+                for i in range(0, X.shape[1], chunk_size):
+                    end = min(i + chunk_size, X.shape[1])
+                    X_chunk = X[:, i:end] - X_mean[i:end]
+                    result[i:end] = X_chunk.T @ y_centered
+
+                return result / n
+   
+        
+        # best model Haufe-transformed FIS
+        y_pred = best_model.predict_proba(X)[:, 0]
+        haufe_features = haufe_transform(np.asarray(X), y_pred)
+        haufe_features = pd.Series(
+            haufe_features, 
+            index=[x.replace('_all', '') for x in X.columns]
+            )
         
         # Process feature importance
         coefs = res.get_fis()
-        processed_coefs, haufe_features = self._process_feature_importance(
+        # processed_coefs, haufe_features = self._process_feature_importance(
+        #     coefs, X, train_subjects, list(scopes.values()), return_avg
+        # )
+
+        processed_coefs = self._process_feature_importance(
             coefs, X, train_subjects, list(scopes.values()), return_avg
         )
+        
         
         return processed_coefs, haufe_features, predictions
 
@@ -639,6 +674,21 @@ class BaseTask:
                     .assign(run=run)
                 )
             ])
+
+        # Filter to subjects with data in BOTH runs for valid ICC calculation
+        subjects_run1 = ns_df[ns_df['run'] == 'run1']['src_subject_id'].unique()
+        subjects_run2 = ns_df[ns_df['run'] == 'run2']['src_subject_id'].unique()
+        complete_subjects = set(subjects_run1) & set(subjects_run2)
+
+        print(f"{timepoint}/{contrast}: {len(subjects_run1)} in run1, {len(subjects_run2)} in run2, {len(complete_subjects)} in both")
+
+        ns_df = ns_df[ns_df['src_subject_id'].isin(complete_subjects)]
+
+        # Do the same for brain_df
+        subjects_run1_brain = brain_df[brain_df['run'] == 'run1']['src_subject_id'].unique()
+        subjects_run2_brain = brain_df[brain_df['run'] == 'run2']['src_subject_id'].unique()
+        complete_subjects_brain = set(subjects_run1_brain) & set(subjects_run2_brain)
+        brain_df = brain_df[brain_df['src_subject_id'].isin(complete_subjects_brain)]
 
         icc, lower, upper, _, _, _ = sumsq_icc(
             ns_df,

@@ -547,11 +547,6 @@ def plot_iccs(task, contrast: str, parameters: dict):
 
     fig, ax = plt.subplots()
 
-    try:
-        ax.errorbar(ns['icc'], ns['timepoint'] , xerr=ns[['lower', 'upper']].T, fmt='o', color="black")
-    except ValueError:
-        pass
-
     sns.violinplot(
         data=brain,
         x='icc',
@@ -560,6 +555,23 @@ def plot_iccs(task, contrast: str, parameters: dict):
         palette='Set2',
         split=True,
         ax=ax
+    )
+
+    # Calculate error bar amounts (deltas from central value)
+    lower_err = ns['icc'] - ns['lower']
+    upper_err = ns['upper'] - ns['icc']
+
+    # Plot neural signature ICC with custom error bars
+    ax.errorbar(
+        x=ns['icc'],
+        y=ns['timepoint'],
+        xerr=[lower_err, upper_err],
+        fmt='o',
+        color='black',
+        capsize=5,
+        markersize=6,
+        linewidth=2,
+        zorder=10
     )
 
 

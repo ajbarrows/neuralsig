@@ -23,8 +23,8 @@ conda activate brain_signature
 
 tasks=(
     mid
-    sst
-    nback
+    # sst
+    # nback
 )
 
 for task in "${tasks[@]}"; do

@@ -21,7 +21,7 @@ aseg_drop_list: [
     '.aseg_brain.stem',
 ]
 
-mid_aseg_drop_list: [
+mid_drop_list: [
     '.aseg_3rd.ventricle',
     '.aseg_4th.ventricle',
     '.aseg_cerebellum.white.matter.lh',
@@ -42,8 +42,12 @@ mid_aseg_drop_list: [
     ".aseg_cc_mid_anterior",
     ".aseg_cc_mid_posterior",
     ".aseg_choroid.plexus.lh",
-    ".aseg_choroid.plexus.rh"
+    ".aseg_choroid.plexus.rh",
+    ".destrieux_medial_wall.lh",
+    ".destrieux_medial_wall.rh"
 ]
+
+
 
 sst_tabular_recovery:
   'sst_cs': ['correct.stop.vs.correct.go', 'correct.go.vs.fixation']

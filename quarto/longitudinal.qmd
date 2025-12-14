@@ -25,3 +25,9 @@ produce_tab_group(display_longitudinal_feature_results, tasks, 'nsig', parameter
 #| output: asis
 produce_tab_group(display_longitudinal_diff_results, tasks, 'nsig', parameters, plot_path)
 ```
+
+
+```{python}
+#| output: asis
+produce_tab_group(display_diff_by_age, tasks, 'nsig', parameters, plot_path)
+```

@@ -1,0 +1,30 @@
+---
+jupyter:
+    kernelspec:
+        name: "python3"
+        language: "python"
+        display_name: "Python 3.10.18"
+---
+
+## Cannabis Group Differences
+
+
+- For every initiator, take the same number (or more) most-highly-weighted controls
+- Perform two-tailed t-tests
+
+::: {.panel-tabset}
+
+## 1:1
+
+![](./reports/figures/other_projects/cannabis_differences/nsig_cannabis_diff_1_1.png)
+
+## 2:1
+
+![](./reports/figures/other_projects/cannabis_differences/nsig_cannabis_diff_2_1.png)
+
+## 3:1
+
+![](./reports/figures/other_projects/cannabis_differences/nsig_cannabis_diff_3_1.png)
+
+
+:::

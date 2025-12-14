@@ -5,10 +5,10 @@ timepoints:
   - "6_year_follow_up_y_arm_1"
 
 timepoint_names: {
-  "baseline_year_1_arm_1": 'baseline',
-  "2_year_follow_up_y_arm_1": 'year_2',
-  "4_year_follow_up_y_arm_1": 'year_4',
-  "6_year_follow_up_y_arm_1": 'year_6'
+  "baseline_year_1_arm_1": 'Baseline',
+  "2_year_follow_up_y_arm_1": 'Year 2',
+  "4_year_follow_up_y_arm_1": 'Year 4',
+  "6_year_follow_up_y_arm_1": 'Year 6'
 }
 
 mid_contrasts:

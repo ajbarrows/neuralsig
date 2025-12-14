@@ -51,12 +51,20 @@ def display_longitudinal_feature_results(task_name, contrast: str, parameters: d
 
     display(Markdown(f"![]({fstem}long_features_{contrast}.png)"))
 
-def display_longitudinal_diff_results(task_name, contrast: str, paramters: dict, plot_path: str):
+def display_longitudinal_diff_results(task_name, contrast: str, parameters: dict, plot_path: str):
     fstem = f'{plot_path}{task_name}/'
     
     display(Markdown("### Neural Signature Difference Scores Over Time"))
     display(Markdown(f"![]({fstem}long_diffcollage_{contrast}.png)"))
     display(Markdown("<br>"))
+
+def display_diff_by_age(task_name, contrast: str, parameters: dict, plot_path: str):
+    fstem = f'{plot_path}{task_name}/'
+
+    display(Markdown("### Neural Signature Difference Scores by Age"))
+    display(Markdown(f"![]({fstem}scores_age_{contrast}.png){{width=70%}}"))
+    display(Markdown("<br>"))
+
 
 def display_crosstask_correlation(timepoint: str, parameters: dict, plot_path: str):
 

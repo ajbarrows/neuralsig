@@ -9,38 +9,38 @@ jupyter:
 ## Complete Cases
 
 ```{python}
-from display_functions import *
-from tabulate import tabulate
+# from display_functions import *
+# from tabulate import tabulate
 
-def count_subjects(models: list, timepoint='baseline_year_1_arm_1'):
+# def count_subjects(models: list, timepoint='baseline_year_1_arm_1'):
 
-    table = []
-    for model in models:
-        contrast = list(model.contrasts)[0]
-        ds = model.data[timepoint][contrast]['dataset'].reset_index()
-        n_subjects = len(pd.unique(ds['src_subject_id']))
+#     table = []
+#     for model in models:
+#         contrast = list(model.contrasts)[0]
+#         ds = model.data[timepoint][contrast]['dataset'].reset_index()
+#         n_subjects = len(pd.unique(ds['src_subject_id']))
 
-        table.append([model.task_name, n_subjects])
+#         table.append([model.task_name, n_subjects])
 
-    print(tabulate(table, headers=['Task', 'Number of Subjects']))
-mid_complete = BaseTask.load(filepaths['nsig_model_path'] + 'mid_complete_cases.pkl')
-nback_complete = BaseTask.load(filepaths['nsig_model_path'] + 'nback_complete_cases.pkl')
-sst_complete = BaseTask.load(filepaths['nsig_model_path'] + 'sst_complete_cases.pkl')
+#     print(tabulate(table, headers=['Task', 'Number of Subjects']))
+# mid_complete = BaseTask.load(filepaths['nsig_model_path'] + 'mid_complete_cases.pkl')
+# nback_complete = BaseTask.load(filepaths['nsig_model_path'] + 'nback_complete_cases.pkl')
+# sst_complete = BaseTask.load(filepaths['nsig_model_path'] + 'sst_complete_cases.pkl')
 
-tasks = {
-    'N-Back': {'nsig': nback_complete},
-    'MID': {'nsig': mid_complete},
-    'SST': {'nsig': sst_complete}
-}
+# tasks = {
+#     'N-Back': {'nsig': nback_complete},
+#     'MID': {'nsig': mid_complete},
+#     'SST': {'nsig': sst_complete}
+# }
 
-plot_path = "/reports/complete_cases/"
+# plot_path = "/reports/complete_cases/"
 ```
 
 
 
 ```{python}
 #| output: asis
-count_subjects([mid_complete, nback_complete, sst_complete])
+# count_subjects([mid_complete, nback_complete, sst_complete])
 ```
 
 
@@ -48,7 +48,7 @@ count_subjects([mid_complete, nback_complete, sst_complete])
 
 ```{python}
 #| output: asis
-produce_tab_group(display_model_diag, tasks, 'nsig', parameters, plot_path)
+# produce_tab_group(display_model_diag, tasks, 'nsig', parameters, plot_path)
 ```
 
 

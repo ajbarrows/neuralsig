@@ -816,3 +816,55 @@ def plot_predictive_lm(task: BehaviorModel, contrast: str, parameters: dict):
     )
 
     make_predictive_lm_plot(mod_results, parameters)
+
+
+
+
+def plot_ns_scores_overtime(model: BaseTask, contrast: str, parameters):
+
+    def r(x, y):
+        return pearsonr(x, y)
+
+    timepoints = model.timepoints
+    diff = pd.DataFrame()
+    covars = pd.DataFrame()
+
+    for timepoint in timepoints: 
+        diff = pd.concat(
+            [
+                diff,
+                model.neural_signature[timepoint][contrast]['predictions']
+            ]
+            )
+        covars = pd.concat(
+            [
+                covars,
+                (
+                    model.data[timepoint][contrast]['dataset']
+                    .reset_index()
+                    .filter(items=['src_subject_id', 'eventname', 'age'])
+                    .drop_duplicates()
+                    .set_index(['src_subject_id', 'eventname'])
+                )
+            ]
+        )
+    diff = (
+        diff
+        .join(covars)
+        .reset_index()
+    )
+
+
+    corr, p = r(diff['age'], diff['diff'])
+
+
+    g = sns.jointplot(
+        data=diff,
+        x='age',
+        y='diff',
+        kind='reg',
+        scatter_kws={'alpha': 0.05}
+    )
+    g.ax_joint.text(9, 1, 'r={:.2f}, p={:.2g}'.format(corr, p))
+    g.set_axis_labels('Age', 'Neural Signature Score')
+    

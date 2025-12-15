@@ -147,14 +147,8 @@ behavioral:
     mh_y_bisbas__bis_sum: 'bisbas_bis_sum'
     mh_y_bisbas__bis_sum__v01: 'bisbas_bisv1_sum'
   ksads:
-    # mh_p_ksads__dep__anhed__past_sx: 'ksads_anhedonia_past_parent'
     mh_p_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_parent'
-    # mh_p_ksads__ptsd__anhed__past_sx: 'ksads_anhedonia_ptsd_past_parent'
-    # mh_p_ksads__ptsd__anhed__pres_sx: 'ksads_anhedonia_ptsd_pres_parent'
-    # mh_y_ksads__dep__anhed__past_sx: 'ksads_anhedonia_past_youth'
     mh_y_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_youth'
-    # mh_y_ksads__ptsd__anhed__past_sx: 'ksads_anhedonia_ptsd_past_youth'
-    # mh_y_ksads__ptsd__anhed__pres_sx: 'ksads_anhedonia_ptsd_pres_youth'
 
 task_specific_behavioral:
   sst:

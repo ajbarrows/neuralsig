@@ -5,7 +5,8 @@ from scipy.stats import zscore
 from sklearn.decomposition import PCA
 
 from abcd_tools.image.preprocess import compute_average_roi_betas
-from abcd_tools.utils.ConfigLoader import load_yaml
+# from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.config_loader import load_yaml
 from abcd_tools.utils.io import apply_nda_names, pd_query_parquet, parse_vol_info
 
 from nilearn.datasets import fetch_atlas_surf_destrieux

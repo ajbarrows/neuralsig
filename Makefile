@@ -4,7 +4,7 @@
 
 PROJECT_NAME = brain_signature
 PYTHON_VERSION = 3.10
-PYTHON_INTERPRETER = python
+PYTHON_INTERPRETER = uv run python
 
 #################################################################################
 # COMMANDS                                                                      #
@@ -14,8 +14,8 @@ PYTHON_INTERPRETER = python
 ## Install Python dependencies
 .PHONY: requirements
 requirements:
-	conda env update --name $(PROJECT_NAME) --file environment.yml --prune
-	
+	uv sync --all-groups
+
 
 
 
@@ -45,10 +45,25 @@ format:
 ## Set up Python interpreter environment
 .PHONY: create_environment
 create_environment:
-	conda env create --name $(PROJECT_NAME) -f environment.yml
-	
-	@echo ">>> conda env created. Activate with:\nconda activate $(PROJECT_NAME)"
-	
+	uv sync --all-groups
+	uv run python -m ipykernel install --user --name brain_signature --display-name "Brain Signature"
+	@echo ">>> uv environment created. Run commands with:\nuv run python ..."
+
+## Register the uv venv as a Jupyter kernel for Quarto
+.PHONY: register_kernel
+register_kernel:
+	uv run python -m ipykernel install --user --name brain_signature --display-name "Brain Signature"
+
+## Render the Quarto website using the uv venv
+.PHONY: render
+render:
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto/
+
+## Preview the Quarto website using the uv venv
+.PHONY: preview
+preview:
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview quarto/
+
 
 
 

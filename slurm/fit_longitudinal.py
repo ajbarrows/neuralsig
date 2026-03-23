@@ -2,7 +2,7 @@ import argparse
 
 from brain_signature.model import BaseTask, LongModel
 
-from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.config_loader import load_yaml
 
 def load_model(task_name: str, filepaths: dict):
     return BaseTask.load(f"{filepaths['nsig_model_path']}{task_name}.pkl")

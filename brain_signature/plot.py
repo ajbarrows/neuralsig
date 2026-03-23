@@ -805,7 +805,7 @@ def make_predictive_lm_plot(mod_results: pd.DataFrame, parameters: dict):
     plt.subplots_adjust(bottom=0.1)
     g.fig.text(0.65, 0.02, 'Standardized Beta', ha='center', va='bottom', fontsize=12)
 
-    sns.reset_defaults()
+    matplotlib.rcdefaults()
 
 def plot_predictive_lm(task: BehaviorModel, contrast: str, parameters: dict):
 

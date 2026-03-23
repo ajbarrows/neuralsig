@@ -1,9 +1,9 @@
 ---
 jupyter:
     kernelspec:
-        name: "python3"
+        name: "brain_signature"
         language: "python"
-        display_name: "Python 3.10.18"
+        display_name: "Brain Signature"
 ---
 
 ## Complete Cases

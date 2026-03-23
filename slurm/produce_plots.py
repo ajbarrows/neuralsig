@@ -3,7 +3,7 @@ import numpy as np
 
 import matplotlib.pyplot as plt
 import seaborn as sns
-from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.config_loader import load_yaml
 
 from brain_signature.model import BaseTask, BehaviorModel, LongModel
 from brain_signature.plot import *

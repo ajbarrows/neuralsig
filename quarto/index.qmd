@@ -1,15 +1,13 @@
 ---
-title: "About"
+title: "ABCD Neural Signatures"
+author: "Tony Barrows"
 ---
 
-::: {.callout-tip}
-## Changes from [v0.02](https://ajbarrow.w3.uvm.edu/assets/uvm_internal/4.02-ajb-neuralsig-overview.html)
+## About
 
-- Transitioned to Quarto Website
-- Added remaining MID contrasts (lrpf vs lrnf, rpf vs rnf)
-- Added cross-task NS diff score correrlations
-- Added NS diff score correlation with sMRI
-- Added run1-run2 reliability (ICC)
+## Sections
 
-
-:::
+- [**Progress**](progress/index.qmd) — Research updates, figures, and analyses
+- [**Presentations**](presentations/index.qmd) — Conference talks and seminar slides
+- [**Papers**](papers/index.qmd) — Journal articles and preprints
+- [**Abstracts**](abstracts/index.qmd) — Conference abstracts and extended abstracts

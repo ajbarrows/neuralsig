@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 
 import matplotlib.pyplot as plt
-from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.config_loader import load_yaml
 
 from IPython.display import display, Markdown
 
@@ -174,16 +174,16 @@ def produce_timepoint_notask_group(fn, parameters: dict, plot_path):
     
 
 
-filepaths = load_yaml("../conf/filepaths.yaml")
-parameters = load_yaml("../conf/parameters.yaml")
-mappings = load_yaml("../conf/mappings.yaml")
+filepaths = load_yaml("../../conf/filepaths.yaml")
+parameters = load_yaml("../../conf/parameters.yaml")
+mappings = load_yaml("../../conf/mappings.yaml")
 
 # # load task objects
 # mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
 # nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
 # sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
 
-plot_path = "/reports/figures/"
+plot_path = "../reports/figures/"
 
 
 # tasks = {

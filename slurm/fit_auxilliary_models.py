@@ -3,7 +3,7 @@ import numpy as np
 
 from brain_signature.model import BaseTask
 from brain_signature.auxiliary_models import *
-from abcd_tools.utils.ConfigLoader import load_yaml
+from abcd_tools.utils.config_loader import load_yaml
 
 from scipy.stats import zscore
 import statsmodels.api as sm

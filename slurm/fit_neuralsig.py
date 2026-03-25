@@ -11,7 +11,7 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
 
     if n_cores < 0:
         try:
-            n_jobs = os.environ("SLURM_CPUS_PER_TASK")
+            n_jobs = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count()))
         except:
             n_jobs = os.cpu_count()
     else:

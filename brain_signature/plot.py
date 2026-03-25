@@ -542,20 +542,18 @@ def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: s
 
 def plot_iccs(task, contrast: str, parameters: dict):
 
-    brain = task.icc['brain_iccs'].query("contrast == @contrast")
-    ns = task.icc['ns_iccs'].query("contrast == @contrast")
+    brain = (
+        task.icc['brain_iccs']
+        .query("contrast == @contrast")
+        .replace(parameters['timepoint_names'])
+    )
+    ns = (
+        task.icc['ns_iccs']
+        .query("contrast == @contrast")
+        .replace(parameters['timepoint_names'])
+    )
 
     fig, ax = plt.subplots()
-
-    sns.violinplot(
-        data=brain,
-        x='icc',
-        y='timepoint',
-        inner=None,
-        palette='Set2',
-        split=True,
-        ax=ax
-    )
 
     # Calculate error bar amounts (deltas from central value)
     lower_err = ns['icc'] - ns['lower']
@@ -573,6 +571,24 @@ def plot_iccs(task, contrast: str, parameters: dict):
         linewidth=2,
         zorder=10
     )
+
+    sns.violinplot(
+        data=brain,
+        x='icc',
+        y='timepoint',
+        inner=None,
+        palette='Set2',
+        split=True,
+        ax=ax
+    )
+
+    ax.set_xlabel('ICC')
+    ax.set_ylabel('')
+
+    ax.set_title("Run 1 - Run 2 ICC")
+    sns.despine()
+
+
 
 
 # cross-task neuralsignature correlation
@@ -816,8 +832,6 @@ def plot_predictive_lm(task: BehaviorModel, contrast: str, parameters: dict):
     )
 
     make_predictive_lm_plot(mod_results, parameters)
-
-
 
 
 def plot_ns_scores_overtime(model: BaseTask, contrast: str, parameters):

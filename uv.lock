@@ -11,7 +11,7 @@ overrides = [
 [[package]]
 name = "abcd-tools"
 version = "0.0.1"
-source = { git = "https://github.com/ajbarrows/abcd-tools.git#b70d1a08125f167c02c0dcd3f369d8a961b9ee36" }
+source = { git = "https://github.com/ajbarrows/abcd-tools.git#3eb8da152f2411fc1d0477140b262fed43a372eb" }
 dependencies = [
     { name = "glmnet" },
     { name = "h5py" },

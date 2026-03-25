@@ -1,22 +1,15 @@
----
-jupyter:
-    kernelspec:
-        name: "brain_signature"
-        language: "python"
-        display_name: "Brain Signature"
----
-
 ## Cross-Task Correlations
-
-```{python}
-from display_functions import *
-```
 
 
 **Question:** Do neural signature individual difference predictions correlate across tasks and contrasts?
 
-```{python}
-#| output: asis
-produce_timepoint_notask_group(display_crosstask_correlation, parameters, plot_path)
-```
+
+
+Correlation of subject-level neural signature scores averaged across timepoints
+
+![](../reports/figures/general/correlation_timeaveraged_nsig.png){width=80%}
+
+At each timepoint
+
+![](../reports/figures/general/correlation_eachtime_nsig.png)
 

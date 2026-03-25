@@ -5,9 +5,10 @@ from brain_signature.model import BaseTask
 
 from abcd_tools.utils.config_loader import load_yaml
 
-def fit_model(task_name: str, timepoints: list, contrasts: list, 
-                filepaths: dict, n_cores: int=-1, complete_cases: bool=False) -> None:
-    
+def fit_model(task_name: str, timepoints: list, contrasts: list,
+                filepaths: dict, n_cores: int=-1, complete_cases: bool=False,
+                pool_timepoints: bool=False) -> None:
+
     if n_cores < 0:
         try:
             n_jobs = os.environ("SLURM_CPUS_PER_TASK")
@@ -15,25 +16,28 @@ def fit_model(task_name: str, timepoints: list, contrasts: list,
             n_jobs = os.cpu_count()
     else:
         n_jobs = n_cores
-    
+
 
     task = BaseTask(
         task_name,
         timepoints=timepoints,
         contrasts=contrasts,
         filepaths=filepaths,
-        complete_cases=complete_cases
+        complete_cases=complete_cases,
+        pool_timepoints=pool_timepoints
     )
 
     task.fit_all_models(filepaths, n_jobs)
     task.compute_neural_signature()
-    task.compute_iccs()
+    if not pool_timepoints:
+        task.compute_iccs()
     task.write_neural_signature()
 
+    append = ""
     if complete_cases:
-        append = "_complete_cases"
-    else:
-        append = ""
+        append += "_complete_cases"
+    if pool_timepoints:
+        append += "_pooled"
 
     task.save(filepaths, append=append)
 
@@ -52,6 +56,12 @@ def main():
     parser.add_argument("--filepaths", type=dict, default=filepaths)
     parser.add_argument("--n_cores", type=int, default=-1, help="Default: all")
     parser.add_argument("--complete_cases", type=bool, default=False)
+    parser.add_argument(
+        "--pool_timepoints",
+        action="store_true",
+        default=False,
+        help="Concatenate all timepoints and fit a pooled model"
+    )
 
     args = parser.parse_args()
 
@@ -66,7 +76,8 @@ def main():
         contrasts=contrasts,
         filepaths=args.filepaths,
         n_cores=args.n_cores,
-        complete_cases=args.complete_cases
+        complete_cases=args.complete_cases,
+        pool_timepoints=args.pool_timepoints
     )
 
 

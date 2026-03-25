@@ -5,12 +5,13 @@ from brain_signature.model import BaseTask, BehaviorModel
 
 from abcd_tools.utils.config_loader import load_yaml
 
-def load_model(task_name: str, filepaths: dict):
-    return BaseTask.load(f"{filepaths['nsig_model_path']}{task_name}.pkl")
+def load_model(task_name: str, filepaths: dict, pool_timepoints: bool = False):
+    suffix = "_pooled" if pool_timepoints else ""
+    return BaseTask.load(f"{filepaths['nsig_model_path']}{task_name}{suffix}.pkl")
 
 def fit_model(task: BaseTask, filepaths: dict, timepoint: str, parameters: dict,
-             n_cores: int=-1) -> None:
-    
+             n_cores: int=-1, pool_timepoints: bool = False) -> None:
+
     if n_cores < 0:
         try:
             n_jobs = os.environ("SLURM_CPUS_PER_TASK")
@@ -18,7 +19,7 @@ def fit_model(task: BaseTask, filepaths: dict, timepoint: str, parameters: dict,
             n_jobs = os.cpu_count()
     else:
         n_jobs = n_cores
-    
+
 
     behavior_model = BehaviorModel(task)
     behavior_model._load_data(filepaths, parameters)
@@ -39,17 +40,24 @@ def main():
     parser.add_argument("--filepaths", type=dict, default=filepaths)
     parser.add_argument("--parameters", type=dict, default=parameters)
     parser.add_argument("--n_cores", type=int, default=-1, help="Default: all")
+    parser.add_argument(
+        "--pool_timepoints",
+        action="store_true",
+        default=False,
+        help="Load pooled neural signature model and relate to final-timepoint behavior"
+    )
 
     args = parser.parse_args()
 
-    model = load_model(args.task_name, args.filepaths)
+    model = load_model(args.task_name, args.filepaths, pool_timepoints=args.pool_timepoints)
 
     fit_model(
         model,
         filepaths=args.filepaths,
         timepoint=args.timepoint,
         parameters=args.parameters,
-        n_cores=args.n_cores
+        n_cores=args.n_cores,
+        pool_timepoints=args.pool_timepoints
     )
 
 

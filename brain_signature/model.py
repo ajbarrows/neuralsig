@@ -34,7 +34,8 @@ class BaseTask:
         timepoints: list = None,
         contrasts: list = None,
         filepaths: dict = None,
-        complete_cases: bool=False
+        complete_cases: bool=False,
+        pool_timepoints: bool=False
     ):
         self.task_name = task_name
         self.timepoints = []
@@ -44,11 +45,13 @@ class BaseTask:
         self.neural_signature = {}
         self.icc = {}
         self.complete_cases = complete_cases
+        self.pool_timepoints = pool_timepoints
 
-        [self.add_timepoint(tpt) for tpt in timepoints]
+        effective_timepoints = ["pooled"] if pool_timepoints else timepoints
+        [self.add_timepoint(tpt) for tpt in effective_timepoints]
         [self.add_contrast(ctst) for ctst in contrasts]
 
-        self._load_data(filepaths, self.complete_cases)
+        self._load_data(filepaths, self.complete_cases, self.pool_timepoints)
 
     @classmethod
     def load(cls, file):
@@ -142,13 +145,12 @@ class BaseTask:
                     inplace=True
                 )
 
-    def _load(self, timepoint, condition, filepaths):
+    def _load(self, condition, filepaths, timepoint=None):
 
-        return (
-            pd.read_parquet(filepaths[condition])
-                .assign(cond=condition)
-                .query("eventname == @timepoint")
-        )
+        df = pd.read_parquet(filepaths[condition]).assign(cond=condition)
+        if timepoint is not None:
+            df = df.query("eventname == @timepoint")
+        return df
     
         
     def _filter_complete(self):
@@ -166,7 +168,7 @@ class BaseTask:
                     )
 
 
-    def _load_data(self, filepaths, complete_cases=False):
+    def _load_data(self, filepaths, complete_cases=False, pool_timepoints=False):
         covars = self._load_covars(filepaths)
     
         image = f'imgincl_{self.task_name}_include' # includes behavior
@@ -216,32 +218,53 @@ class BaseTask:
             )
 
 
-        for timepoint in self.timepoints:
-            self.data[timepoint] = {}
+        if not pool_timepoints:
+            for timepoint in self.timepoints:
+                self.data[timepoint] = {}
 
+                for key, value in self.contrasts.items():
+                    cond1 = self.task_name + "_" + value[0]
+                    cond0 = self.task_name + "_" + value[1]
+
+                    df = (
+                        pd.concat(
+                            [
+                                self._load(cond1, filepaths, timepoint=timepoint),
+                                self._load(cond0, filepaths, timepoint=timepoint)
+                            ]
+                        )
+                            # .pipe(prep, covars, image, behavior)
+                            .pipe(prep, covars, image)
+                            .pipe(ensure_unique, cond1, cond0)
+                            .pipe(binarize, cond1, cond0)
+                    )
+
+                    self.data[timepoint][key] = self._prepare_data(df, covars)
+
+            if complete_cases:
+                self.find_complete_cases()
+                self._filter_complete()
+
+        if pool_timepoints:
+            if complete_cases:
+                raise ValueError("complete_cases and pool_timepoints cannot be used together")
+            self.data["pooled"] = {}
             for key, value in self.contrasts.items():
                 cond1 = self.task_name + "_" + value[0]
                 cond0 = self.task_name + "_" + value[1]
-
                 df = (
                     pd.concat(
                         [
-                            self._load(timepoint, cond1, filepaths),
-                            self._load(timepoint, cond0, filepaths)
+                            self._load(cond1, filepaths),
+                            self._load(cond0, filepaths)
                         ]
-                    )   
-                        # .pipe(prep, covars, image, behavior)
+                    )
                         .pipe(prep, covars, image)
                         .pipe(ensure_unique, cond1, cond0)
                         .pipe(binarize, cond1, cond0)
                 )
-
-                self.data[timepoint][key] = self._prepare_data(df, covars)
-
-        
-        if complete_cases:
-            self.find_complete_cases()
-            self._filter_complete()
+                self.data["pooled"][key] = self._prepare_data(df, covars)
+                self.model_results["pooled"][key] = None
 
         self.set_test_split()
 
@@ -331,11 +354,11 @@ class BaseTask:
 
     def fit_all_models(self, filepaths, n_jobs=8, save_intermediate=False):
         tasks = list(product(self.timepoints, self.contrasts))
-        
+
         for (timepoint, contrast) in tasks:
             result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
             self.model_results[timepoint][contrast] = result
-            
+
             if save_intermediate:
                 self._save_model(timepoint, contrast, filepaths)
 
@@ -746,7 +769,8 @@ class BehaviorModel:
         return pickle.load(open(file, "rb"))
 
     def save(self, filepaths):
-        fname = f"{filepaths['behavioral_model_path']}{self.task_name}.pkl"
+        suffix = "_pooled" if self.pool_timepoints else ""
+        fname = f"{filepaths['behavioral_model_path']}{self.task_name}{suffix}.pkl"
 
         with open(fname, "wb") as handle:
             pickle.dump(self, handle)
@@ -797,6 +821,10 @@ class BehaviorModel:
                 .set_index(['src_subject_id', 'eventname'])
             )
 
+        # For pooled models, brain data spans all timepoints; anchor behavioral
+        # outcomes and brain predictors to the final available timepoint.
+        behavioral_timepoint = parameters['timepoints'][-1] if timepoint == "pooled" else timepoint
+
         model_data = self.model_data[timepoint][contrast[0]]['dataset']
 
         # nuisance covariates
@@ -814,8 +842,16 @@ class BehaviorModel:
         # ROI Betas weighted by neural signature
         weighted_contrast_df = self._weight_rois(contrast_df, nsig_haufe_weights)
 
-        # behavioral targets
-        behavioral_df = self.model_data['behavioral'].pipe(filter_timepoint, timepoint)
+        # For pooled: filter all brain/neural DataFrames to behavioral_timepoint
+        # so each subject contributes exactly one row before joining with behavior.
+        if timepoint == "pooled":
+            covars_df            = filter_timepoint(covars_df, behavioral_timepoint)
+            contrast_df          = filter_timepoint(contrast_df, behavioral_timepoint)
+            weighted_contrast_df = filter_timepoint(weighted_contrast_df, behavioral_timepoint)
+            nsig_diff            = filter_timepoint(nsig_diff, behavioral_timepoint)
+
+        # behavioral targets (always from behavioral_timepoint)
+        behavioral_df = self.model_data['behavioral'].pipe(filter_timepoint, behavioral_timepoint)
 
         scopes = {
             'contrast_rois': list(contrast_df),

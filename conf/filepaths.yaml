@@ -29,9 +29,9 @@ sst_r2_aseg: ../data/raw/abcd-sync/6.0/tabulated/img/mrisstr2bw01.csv
 mid_r1_dof: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_midr1bwp102.csv
 mid_r2_dof: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_midr1bwp102.csv
 
-vertex_vol_info: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/vol_info.parquet
-vertex_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
-avg_fpath: ../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/
+vertex_vol_info: ../data/raw/imaging_concat/vertexwise/tfmri/parquet/vol_info.parquet
+vertex_fpath: ../data/raw/imaging_concat/vertexwise/tfmri/parquet/
+avg_fpath: ../data/raw/imaging_concat/voxelwise/tfmri/parc/
 
 # structural
 

@@ -396,8 +396,8 @@ def load_mid_betas(
     dof,
     conditions,
     cols_to_drop=False,
-    vertex_fpath="../data/raw/abcd-sync/6.0/imaging_concat/vertexwise/tfmri/parquet/",
-    avg_fpath="../data/raw/abcd-sync/6.0/imaging_concat/voxelwise/tfmri/parc/",
+    vertex_fpath=None,
+    avg_fpath=None,
 ):
     """
     Load the mid betas for all conditions.
@@ -545,7 +545,9 @@ if __name__ == "__main__":
                 pd.read_csv(filepaths['mid_r2_dof'])
             ),
             conditions=mappings['mid_conditions'],
-            cols_to_drop=mappings['mid_drop_list']
+            cols_to_drop=mappings['mid_drop_list'],
+            vertex_fpath=filepaths['vertex_fpath'],
+            avg_fpath=filepaths['avg_fpath']
         ),
         filepaths=filepaths
     )

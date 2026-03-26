@@ -43,7 +43,7 @@ dev = [
 [tool.uv]
 override-dependencies = [
     "matplotlib>=3.8",
-    "seaborn>=0.12.2",
+    "seaborn>=0.13.0",
 ]
 
 [tool.ruff]

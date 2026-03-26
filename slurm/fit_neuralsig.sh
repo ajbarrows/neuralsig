@@ -51,5 +51,5 @@ source ${HOME}/.bashrc
 
 # Submit pooled-timepoint jobs (increased memory/time for ~4x data)
 # submit_pooled_job "mid" "48:00:00" "64G" "16"
-submit_pooled_job "sst" "1:00:00" "64G" "16"
-submit_pooled_job "nback" "1:00:00" "32G" "8"
+submit_pooled_job "sst" "6:00:00" "64G" "16"
+# submit_pooled_job "nback" "1:00:00" "32G" "8"

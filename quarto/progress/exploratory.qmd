@@ -1,0 +1,55 @@
+## Exploratory analyses for developmental neuralsig models
+
+Start with the NBack 2b vs. 0b contrast
+
+
+Just examine linear correlation between age and neural signature (no regression):
+
+![](../reports/figures/nback/scores_age_2b-0b.png){width=50%}
+
+
+To account for covariates and allow for nonlienar effects, model neural signature score by age using a GAM:
+
+- age modeled using spline functions ($k=10$) with polynomial degree 3
+- motion, sex, and study site modeled as fixed effects
+- neural signature score is the dependent variable
+
+
+![](../reports/figures/exploratory/nback-2b0b-gam.png){width=60%}
+
+
+This isn't much different from the linear correlation, and there's a clear issue with using spline functions to non-uniform data (since neural signature scores are estimated at each study timepoint)
+
+
+A simpler approach might be to fit an LME:
+
+- timepoint modeled as a categorical variable (reference: baseline)
+- motion, sex, and baseline age modeled as fixed effects
+- subject modeled as a random effect
+    - note: I first tried modelling subject nested within site as a random effect, and site explained very little variance
+
+
+![](../reports/figures/exploratory/nback-2b0b-lme-repeated.png){width=50%}
+
+
+It's clear that there are big differences in neural signature scores by age. We could model post-hoc contrasts, but I'm not sure how important it is.
+
+
+
+### Stability
+
+As an aside, we've been focused on reliability, but there's also the notion of cross-timem stability. Here's the ICC of run1-run2 averaged ROIs, and neural signature scores fit using averaged Betas:
+
+![](../reports/figures/exploratory/nback-2b0b-stability.png){width=75%}
+
+This is kind of interesting.
+
+
+This is rough, but here's a look at the betas themselves. The heatmap is sorted by the difference in betas between the Year 6 and Baseline models:
+
+![](../reports/figures/exploratory/nback-2b0b-betas-bytime.png)
+
+
+and here's the overall correlation:
+
+![](../reports/figures/exploratory/nback-2b0b-feature-correlation.png){width=60%}

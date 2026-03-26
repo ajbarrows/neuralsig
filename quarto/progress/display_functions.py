@@ -35,7 +35,7 @@ def display_model_diag(task_name: str, contrast: str, parameters: dict, plot_pat
     display(Markdown("  "))
 
     display(Markdown("### Run1-Run2 Reliability (ICC)"))
-    display(Markdown(f"![]({fstem}icc_{contrast}.png){{width=70%}}"))
+    display(Markdown(f"![]({fstem}icc_{contrast}.png){{width=50%}}"))
 
 
 def display_behavioral_model(task_name:str, contrast: str, timepoint: str,

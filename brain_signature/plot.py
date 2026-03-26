@@ -132,13 +132,18 @@ def plot_probability_collage(model: BaseTask, contrast: str):
         
         # plt.show()
 
-def plot_long_feature_lines(model: LongModel, contrast: str, parameters, ax):
+def plot_long_feature_lines(model: LongModel, contrast: str, parameters=None, ax=None):
 
     df = (
         model.data[contrast]['group']
         .assign(eventname=lambda x: 
             x['eventname'].replace(parameters['timepoint_names']))
     )
+
+    if ax is not None:
+        ax = ax
+    else:
+        fig, ax = plt.subplots()
 
     sns.lineplot(
         data=df,
@@ -222,7 +227,7 @@ def plot_gee_coef(mod_extract: pd.DataFrame, ax):
         y='labels',
         hue='grouping',
         orient='h',
-        linestyle='',
+        linestyles='',
         palette="Set2",
         ax=ax
     )

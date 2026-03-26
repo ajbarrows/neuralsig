@@ -1,14 +1,14 @@
 #!/bin/bash
 
 source ${HOME}/.bashrc
-conda activate brain_signature
+# conda activate brain_signature
 
 tasks=(
     mid
     sst
-    # nback
+    nback
 )
 
 for task in "${tasks[@]}"; do
-    python fit_longitudinal.py "$task"
+    uv run python fit_longitudinal.py "$task"
 done

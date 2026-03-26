@@ -15,8 +15,9 @@
 # Toggle RUN_* flags below to enable/disable each stage.
 #
 # Usage:
-#   bash run_pipeline.sh            # dry-run (prints job IDs, no submission)
-#   bash run_pipeline.sh --submit   # actually submit jobs
+#   bash run_pipeline.sh                        # dry-run (prints job IDs, no submission)
+#   bash run_pipeline.sh --submit               # actually submit jobs
+#   bash run_pipeline.sh --submit --no-deps     # submit stages 3a/3b/4/5 without waiting on 1/2
 #
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -26,33 +27,37 @@ source "${HOME}/.bashrc" || true
 
 # ── Submission toggle ─────────────────────────────────────────────────────────
 DRY_RUN=true
-if [[ "${1:-}" == "--submit" ]]; then
-    DRY_RUN=false
-fi
+SKIP_DEPS=false
+for arg in "$@"; do
+    case "$arg" in
+        --submit)        DRY_RUN=false ;;
+        --no-deps)       SKIP_DEPS=true ;;
+    esac
+done
 
 # ── Stage toggles ─────────────────────────────────────────────────────────────
-RUN_DATA=true
-RUN_NEURALSIG_STANDARD=true   # per-timepoint models (required for longitudinal)
-RUN_NEURALSIG_POOLED=true      # pooled-timepoint models (required for pooled behavioral)
+RUN_DATA=false
+RUN_NEURALSIG_STANDARD=false   # per-timepoint models (required for longitudinal)
+RUN_NEURALSIG_POOLED=false      # pooled-timepoint models (required for pooled behavioral)
 RUN_BEHAVIORAL_STANDARD=false  # depends on RUN_NEURALSIG_STANDARD
 RUN_BEHAVIORAL_POOLED=true     # depends on RUN_NEURALSIG_POOLED
-RUN_LONGITUDINAL=false         # depends on RUN_NEURALSIG_STANDARD
+RUN_LONGITUDINAL=true         # depends on RUN_NEURALSIG_STANDARD
 RUN_PLOTS=true
 
 # ── Task lists ────────────────────────────────────────────────────────────────
 # NEURALSIG_STANDARD_TASKS=(mid sst nback)
 NEURALSIG_STANDARD_TASKS=(mid)
-NEURALSIG_POOLED_TASKS=(mid sst nback)
+NEURALSIG_POOLED_TASKS=(sst)
 BEHAVIORAL_STANDARD_TASKS=(mid sst nback)
-BEHAVIORAL_POOLED_TASKS=(mid sst)
-LONGITUDINAL_TASKS=(mid sst)
+BEHAVIORAL_POOLED_TASKS=(sst nback mid)
+LONGITUDINAL_TASKS=(mid sst nback)
 
 # ── Resource configs (time mem cpus) ─────────────────────────────────────────
 declare -A NSIG_STD_TIME=( [mid]="20:00:00" [sst]="6:00:00"  [nback]="3:00:00"  )
 declare -A NSIG_STD_MEM=(  [mid]="32G"       [sst]="32G"      [nback]="16G"      )
 declare -A NSIG_STD_CPUS=( [mid]="16"        [sst]="16"       [nback]="8"        )
 
-declare -A NSIG_POOL_TIME=( [mid]="48:00:00" [sst]="1:00:00"  [nback]="1:00:00"  )
+declare -A NSIG_POOL_TIME=( [mid]="6:00:00" [sst]="6:00:00"  [nback]="3:00:00"  )
 declare -A NSIG_POOL_MEM=(  [mid]="64G"      [sst]="64G"      [nback]="32G"      )
 declare -A NSIG_POOL_CPUS=( [mid]="16"       [sst]="16"       [nback]="8"        )
 
@@ -60,13 +65,13 @@ declare -A BEH_STD_TIME=(  [mid]="00:30:00"  [sst]="00:30:00" [nback]="00:30:00"
 declare -A BEH_STD_MEM=(   [mid]="32G"       [sst]="32G"      [nback]="32G"      )
 declare -A BEH_STD_CPUS=(  [mid]="8"         [sst]="8"        [nback]="8"        )
 
-declare -A BEH_POOL_TIME=( [mid]="00:30:00"  [sst]="00:30:00"                    )
-declare -A BEH_POOL_MEM=(  [mid]="32G"       [sst]="32G"                         )
-declare -A BEH_POOL_CPUS=( [mid]="8"         [sst]="8"                           )
+declare -A BEH_POOL_TIME=( [mid]="00:30:00"  [sst]="00:30:00" [nback]="00:30:00" )
+declare -A BEH_POOL_MEM=(  [mid]="32G"       [sst]="32G"      [nback]="32G"      )
+declare -A BEH_POOL_CPUS=( [mid]="8"         [sst]="8"        [nback]="8"        )
 
-declare -A LONG_TIME=(     [mid]="1:00:00"   [sst]="1:00:00"                     )
-declare -A LONG_MEM=(      [mid]="32G"       [sst]="32G"                         )
-declare -A LONG_CPUS=(     [mid]="8"         [sst]="8"                           )
+declare -A LONG_TIME=(     [mid]="1:00:00"   [sst]="1:00:00"  [nback]="1:00:00"  )
+declare -A LONG_MEM=(      [mid]="32G"       [sst]="32G"      [nback]="32G"      )
+declare -A LONG_CPUS=(     [mid]="8"         [sst]="8"        [nback]="8"        )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 submit() {
@@ -160,7 +165,7 @@ fi
 declare -A BEH_STD_JOB_IDS=()
 if $RUN_BEHAVIORAL_STANDARD; then
     for task in "${BEHAVIORAL_STANDARD_TASKS[@]}"; do
-        dep=$(dependency_flag ${NSIG_STD_JOB_IDS[$task]:+${NSIG_STD_JOB_IDS[$task]}})
+        $SKIP_DEPS && dep="" || dep=$(dependency_flag ${NSIG_STD_JOB_IDS[$task]:+${NSIG_STD_JOB_IDS[$task]}})
         log "Submitting: behavioral standard $task"
         jid=$(submit \
             $dep \
@@ -182,7 +187,7 @@ fi
 declare -A BEH_POOL_JOB_IDS=()
 if $RUN_BEHAVIORAL_POOLED; then
     for task in "${BEHAVIORAL_POOLED_TASKS[@]}"; do
-        dep=$(dependency_flag ${NSIG_POOL_JOB_IDS[$task]:+${NSIG_POOL_JOB_IDS[$task]}})
+        $SKIP_DEPS && dep="" || dep=$(dependency_flag ${NSIG_POOL_JOB_IDS[$task]:+${NSIG_POOL_JOB_IDS[$task]}})
         log "Submitting: behavioral pooled $task"
         jid=$(submit \
             $dep \
@@ -204,7 +209,7 @@ fi
 declare -A LONG_JOB_IDS=()
 if $RUN_LONGITUDINAL; then
     for task in "${LONGITUDINAL_TASKS[@]}"; do
-        dep=$(dependency_flag ${NSIG_STD_JOB_IDS[$task]:+${NSIG_STD_JOB_IDS[$task]}})
+        $SKIP_DEPS && dep="" || dep=$(dependency_flag ${NSIG_STD_JOB_IDS[$task]:+${NSIG_STD_JOB_IDS[$task]}})
         log "Submitting: longitudinal $task"
         jid=$(submit \
             $dep \
@@ -226,13 +231,15 @@ fi
 if $RUN_PLOTS; then
     # Collect all upstream job IDs as plot dependencies
     plot_deps=()
-    for jid in "${BEH_STD_JOB_IDS[@]}"  ; do plot_deps+=("$jid"); done
-    for jid in "${BEH_POOL_JOB_IDS[@]}" ; do plot_deps+=("$jid"); done
-    for jid in "${LONG_JOB_IDS[@]}"     ; do plot_deps+=("$jid"); done
-    # If no upstream jobs were submitted, plots still depend on any neuralsig jobs
-    if [[ ${#plot_deps[@]} -eq 0 ]]; then
-        for jid in "${NSIG_STD_JOB_IDS[@]}"  ; do plot_deps+=("$jid"); done
-        for jid in "${NSIG_POOL_JOB_IDS[@]}" ; do plot_deps+=("$jid"); done
+    if ! $SKIP_DEPS; then
+        for jid in "${BEH_STD_JOB_IDS[@]}"  ; do plot_deps+=("$jid"); done
+        for jid in "${BEH_POOL_JOB_IDS[@]}" ; do plot_deps+=("$jid"); done
+        for jid in "${LONG_JOB_IDS[@]}"     ; do plot_deps+=("$jid"); done
+        # If no upstream jobs were submitted, plots still depend on any neuralsig jobs
+        if [[ ${#plot_deps[@]} -eq 0 ]]; then
+            for jid in "${NSIG_STD_JOB_IDS[@]}"  ; do plot_deps+=("$jid"); done
+            for jid in "${NSIG_POOL_JOB_IDS[@]}" ; do plot_deps+=("$jid"); done
+        fi
     fi
 
     dep=$(dependency_flag "${plot_deps[@]}")

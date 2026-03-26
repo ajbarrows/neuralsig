@@ -77,11 +77,10 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
     
     plt.close()
 
-    # # Long feature lines
-    plot_long_feature_collage(task_data['long'], contrast, parameters)
+    # Longitudinal feature lines
+    plot_long_feature_lines(task_data['long'], contrast, parameters)
     save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
-                fpath=figure_path)
-    
+            fpath=figure_path)
     plt.close()
 
     # # Long diff collage

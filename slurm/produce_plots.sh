@@ -14,6 +14,6 @@
 # set -x
 
 source ${HOME}/.bashrc
-conda activate brain_signature
+# conda activate brain_signature
 
-python produce_plots.py
+uv run python produce_plots.py

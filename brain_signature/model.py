@@ -4,7 +4,7 @@ warnings.simplefilter(action='ignore', category=FutureWarning)
 import pickle
 from itertools import product
 from pathlib import Path
-from typing import Tuple, Union, List, Optional
+from typing import Tuple, Union, List, Literal
 
 from joblib import Parallel, delayed
 from multiprocessing import Pool
@@ -644,123 +644,188 @@ class BaseTask:
         else:
             return contrast
         
-    def _get_icc(self, timepoint: str, contrast: str):
+    # def _get_icc(self, timepoint: str, contrast: str):
 
+    #     def sumsq_single(df: pd.DataFrame):
+    #         return(
+    #             sumsq_icc(
+    #                 df,
+    #                 sub_var='src_subject_id',
+    #                 sess_var='run',
+    #                 value_var='value'
+    #             )[0]
+    #         )
+
+    #     tag = self.contrasts[contrast]
+    #     condition_0 = f'{self.task_name}_{tag[1]}'
+    #     condition_1 = f'{self.task_name}_{tag[0]}'
+
+    #     ns_df = pd.DataFrame()
+    #     brain_df = pd.DataFrame()
+
+    #     idx = ['src_subject_id', 'eventname']
+
+    #     for run in ['run1', 'run2']:
+
+    #         _, _, predictions = self.get_neural_signature(
+    #             scope=run,
+    #             res=self.model_results[timepoint][contrast][run],
+    #             condition_1=condition_1,
+    #             condition_0=condition_0
+    #         )
+
+    #         ns_df = pd.concat([
+    #             ns_df,
+    #             (predictions
+    #                 .reset_index()
+    #                 .melt(id_vars=idx, value_vars='diff')
+    #                 .assign(run=run)
+    #             )
+    #         ])
+
+    #         brain_df = pd.concat([
+    #             brain_df,
+    #             (
+    #                 self.get_avg_activation(
+    #                     timepoint,
+    #                     contrast,
+    #                     run,
+    #                     return_avg=False
+    #                 )
+    #                 .reset_index()
+    #                 .melt(id_vars=idx)
+    #                 .assign(run=run)
+    #             )
+    #         ])
+
+    #     # Filter to subjects with data in BOTH runs for valid ICC calculation
+    #     subjects_run1 = ns_df[ns_df['run'] == 'run1']['src_subject_id'].unique()
+    #     subjects_run2 = ns_df[ns_df['run'] == 'run2']['src_subject_id'].unique()
+    #     complete_subjects = set(subjects_run1) & set(subjects_run2)
+
+    #     print(f"{timepoint}/{contrast}: {len(subjects_run1)} in run1, {len(subjects_run2)} in run2, {len(complete_subjects)} in both")
+
+    #     ns_df = ns_df[ns_df['src_subject_id'].isin(complete_subjects)]
+
+    #     # Do the same for brain_df
+    #     subjects_run1_brain = brain_df[brain_df['run'] == 'run1']['src_subject_id'].unique()
+    #     subjects_run2_brain = brain_df[brain_df['run'] == 'run2']['src_subject_id'].unique()
+    #     complete_subjects_brain = set(subjects_run1_brain) & set(subjects_run2_brain)
+    #     brain_df = brain_df[brain_df['src_subject_id'].isin(complete_subjects_brain)]
+
+    #     icc, lower, upper, _, _, _ = sumsq_icc(
+    #         ns_df,
+    #         sub_var='src_subject_id',
+    #         sess_var='run',
+    #         value_var='value'
+    #     )
+
+    #     ns_icc = (
+    #         pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0])
+    #         .assign(
+    #             timepoint=timepoint,
+    #             contrast=contrast
+    #             )
+    #     )
+    #     brain_icc = (
+    #         brain_df
+    #         .groupby('variable')
+    #         .apply(sumsq_single)
+    #         .pipe(pd.DataFrame)
+    #         .set_axis(['icc'], axis=1)
+    #         .assign(
+    #             timepoint=timepoint,
+    #             contrast=contrast
+    #         )
+    #     )
+
+    #     return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
+    def _get_icc(
+        self,
+        contrast: str,
+        mode: Literal["run", "timepoint"] = "run",
+        timepoint: str | None = None,          # required if mode="run"
+        timepoints: tuple[str, ...] | list[str] = None,  # required if mode="timepoint"
+    ):
         def sumsq_single(df: pd.DataFrame):
-            return(
-                sumsq_icc(
-                    df,
-                    sub_var='src_subject_id',
-                    sess_var='run',
-                    value_var='value'
-                )[0]
-            )
+            return sumsq_icc(df, sub_var='src_subject_id', sess_var='session', value_var='value')[0]
 
         tag = self.contrasts[contrast]
         condition_0 = f'{self.task_name}_{tag[1]}'
         condition_1 = f'{self.task_name}_{tag[0]}'
 
-        ns_df = pd.DataFrame()
-        brain_df = pd.DataFrame()
+        # Define the two sessions to compare
+        if mode == "run":
+            sessions = [("run1", timepoint, "run1"), ("run2", timepoint, "run2")]
+            sess_label = "run"
+        else:
+            sessions = [(tp, tp, "both") for tp in timepoints]
+            sess_label = "eventname"
 
+        ns_df, brain_df = pd.DataFrame(), pd.DataFrame()
         idx = ['src_subject_id', 'eventname']
 
-        for run in ['run1', 'run2']:
-
+        for sess_id, tp, run in sessions:
             _, _, predictions = self.get_neural_signature(
                 scope=run,
-                res=self.model_results[timepoint][contrast][run],
+                res=self.model_results[tp][contrast][run],
                 condition_1=condition_1,
-                condition_0=condition_0
+                condition_0=condition_0,
             )
-
             ns_df = pd.concat([
                 ns_df,
-                (predictions
-                    .reset_index()
-                    .melt(id_vars=idx, value_vars='diff')
-                    .assign(run=run)
-                )
+                predictions.reset_index().melt(id_vars=idx, value_vars='diff').assign(session=sess_id)
             ])
-
             brain_df = pd.concat([
                 brain_df,
-                (
-                    self.get_avg_activation(
-                        timepoint,
-                        contrast,
-                        run,
-                        return_avg=False
-                    )
-                    .reset_index()
-                    .melt(id_vars=idx)
-                    .assign(run=run)
-                )
+                self.get_avg_activation(tp, contrast, run, return_avg=False)
+                    .reset_index().melt(id_vars=idx).assign(session=sess_id)
             ])
 
-        # Filter to subjects with data in BOTH runs for valid ICC calculation
-        subjects_run1 = ns_df[ns_df['run'] == 'run1']['src_subject_id'].unique()
-        subjects_run2 = ns_df[ns_df['run'] == 'run2']['src_subject_id'].unique()
-        complete_subjects = set(subjects_run1) & set(subjects_run2)
+        # Filter to complete pairs
+        for df_name, df in [("ns", ns_df), ("brain", brain_df)]:
+            s1 = set(df[df['session'] == sessions[0][0]]['src_subject_id'])
+            s2 = set(df[df['session'] == sessions[1][0]]['src_subject_id'])
+            complete = s1 & s2
+            if df_name == "ns":
+                ns_df = ns_df[ns_df['src_subject_id'].isin(complete)]
+            else:
+                brain_df = brain_df[brain_df['src_subject_id'].isin(complete)]
 
-        print(f"{timepoint}/{contrast}: {len(subjects_run1)} in run1, {len(subjects_run2)} in run2, {len(complete_subjects)} in both")
+        icc, lower, upper, *_ = sumsq_icc(ns_df, sub_var='src_subject_id', sess_var='session', value_var='value')
+        meta = dict(contrast=contrast, timepoint=timepoint or "all_timepoints")
 
-        ns_df = ns_df[ns_df['src_subject_id'].isin(complete_subjects)]
-
-        # Do the same for brain_df
-        subjects_run1_brain = brain_df[brain_df['run'] == 'run1']['src_subject_id'].unique()
-        subjects_run2_brain = brain_df[brain_df['run'] == 'run2']['src_subject_id'].unique()
-        complete_subjects_brain = set(subjects_run1_brain) & set(subjects_run2_brain)
-        brain_df = brain_df[brain_df['src_subject_id'].isin(complete_subjects_brain)]
-
-        icc, lower, upper, _, _, _ = sumsq_icc(
-            ns_df,
-            sub_var='src_subject_id',
-            sess_var='run',
-            value_var='value'
-        )
-
-        ns_icc = (
-            pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0])
-            .assign(
-                timepoint=timepoint,
-                contrast=contrast
-                )
-        )
+        ns_icc = pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0]).assign(**meta)
         brain_icc = (
-            brain_df
-            .groupby('variable')
-            .apply(sumsq_single)
-            .pipe(pd.DataFrame)
-            .set_axis(['icc'], axis=1)
-            .assign(
-                timepoint=timepoint,
-                contrast=contrast
-            )
+            brain_df.groupby('variable').apply(sumsq_single)
+            .pipe(pd.DataFrame).set_axis(['icc'], axis=1).assign(**meta)
         )
-
         return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
 
-    def compute_iccs(self):
+    def compute_iccs(self, mode: Literal["run", "timepoint"] = "run"):
 
         ns_iccs = pd.DataFrame()
         brain_iccs = pd.DataFrame()
 
-        for timepoint in self.timepoints:
-
+        if mode == "run":
+            for timepoint in self.timepoints:
+                for contrast in self.contrasts:
+                    iccs = self._get_icc(contrast=contrast, mode="run", timepoint=timepoint)
+                    ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
+                    brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
+        else:
             for contrast in self.contrasts:
-
-                iccs = self._get_icc(timepoint, contrast)
-
+                iccs = self._get_icc(contrast=contrast, mode="timepoint", timepoints=self.timepoints)
                 ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
                 brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
 
         self.icc['ns_iccs'] = ns_iccs
-        self.icc['brain_iccs'] = brain_iccs   
+        self.icc['brain_iccs'] = brain_iccs
 
 class BehaviorModel:
     def __init__(self, BaseTask, filepaths: dict=None, parameters: dict=None):
         self.__dict__.update(vars(BaseTask))
+        self.pool_timepoints = getattr(self, 'pool_timepoints', False)
         self.model_results = {}
         self.model_summary = {}
 
@@ -1105,36 +1170,47 @@ class LongModel:
     
     def fit_all_models(self):
         for contrast in self.contrasts:
-            self.fit_ind_gee(contrast)
+            self.fit_ind_lme(contrast)
             self.fit_group_slope_model(contrast)
 
-    def fit_ind_gee(self, contrast:str, tpt_ref='baseline_year_1_arm_1',
-            sex_ref=1, nested=False):
+    def fit_ind_lme(self, contrast: str, tpt_ref='baseline_year_1_arm_1',
+            sex_ref=1, re_struct='subject'):
+        """
+        re_struct: 'subject' | 'nested' | 'slopes'
+        """
+        def _define_baseline_age(df):
+            df = df.set_index('src_subject_id')
+            return (
+                df
+                .query("eventname == 'baseline_year_1_arm_1'")
+                .filter(['age'])
+                .rename(columns={'age': 'baseline_age'})
+                .join(df)
+                .reset_index()
+            )
 
-        df = self.data[contrast]['ind']
+        df = self.data[contrast]['ind'].pipe(_define_baseline_age)
 
         sex_var = f"C(sex, Treatment(reference='{sex_ref}'))"
         tpt_var = f"C(eventname, Treatment(reference='{tpt_ref}'))"
+        motion_var = f"{self.task_name}_motion"
 
-        fm = f"diff ~ {tpt_var} + {sex_var} + {tpt_var}:{sex_var}"
+        fm = f"diff ~ {tpt_var} + {sex_var} + {motion_var}"
 
-        if nested:
-            cs = sm.cov_struct.Nested()
-            mod = smf.gee(fm,
-                        data=df,
-                        groups='site',
-                        cov_struct=cs,
-                        dep_data='src_subject_id'
-            )
-        else:
-            exch = sm.cov_struct.Exchangeable()
-            mod = smf.gee(fm,
-                        data=df,
-                        groups='src_subject_id',
-                        cov_struct=exch
-            )
+        if re_struct == 'subject':
+            mod = smf.mixedlm(fm, data=df, groups='src_subject_id', re_formula="1")
 
-        self.long_individual_models[contrast] = mod.fit()
+        elif re_struct == 'nested':
+            # site-level random intercepts, subject nested within
+            mod = smf.mixedlm(fm, data=df, groups='site', re_formula="1",
+                            vc_formula={'src_subject_id': '0+C(src_subject_id)'})
+
+        elif re_struct == 'slopes':
+            mod = smf.mixedlm(fm, data=df, groups='src_subject_id',
+                            vc_formula={'src_subject_id': '0+C(src_subject_id)'},
+                            re_formula='~eventname')
+
+        self.long_individual_models[contrast] = mod.fit(reml=False)
 
     def fit_group_slope_model(self, contrast: str):
 
@@ -1155,4 +1231,3 @@ class LongModel:
                     # p_slope=lambda x: x['models'].apply(lambda m: m.pvalues[-1])
                 )
         )
-                

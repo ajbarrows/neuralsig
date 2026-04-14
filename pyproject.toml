@@ -5,7 +5,7 @@ build-backend = "flit_core.buildapi"
 [project]
 name = "brain_signature"
 version = "0.0.1"
-description = "Neural \"signature\" classificaiton project."
+description = "Neural \"signature\" classification project."
 authors = [
   { name = "Tony Barrows" },
 ]
@@ -23,7 +23,7 @@ dependencies = [
     "brain-pred-toolbox @ git+https://github.com/ajbarrows/BPt.git@tony/fix-residualizer",
     "scikit-learn>=1.1.0,<1.1.4",
     "numpy>=1.21,<1.24",
-    "bp-neurotools",
+    "bp-neurotools @ git+https://github.com/ajbarrows/neurotools",
     "nbformat>=5.10.4",
     "nbclient>=0.10.4",
     "abcd-tools @ git+https://github.com/ajbarrows/abcd-tools.git",

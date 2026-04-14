@@ -740,16 +740,15 @@ class BaseTask:
     #     )
 
     #     return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
-    def _get_icc(
+    def _get_icc_data(
         self,
         contrast: str,
         mode: Literal["run", "timepoint"] = "run",
         timepoint: str | None = None,          # required if mode="run"
         timepoints: tuple[str, ...] | list[str] = None,  # required if mode="timepoint"
-    ):
-        def sumsq_single(df: pd.DataFrame):
-            return sumsq_icc(df, sub_var='src_subject_id', sess_var='session', value_var='value')[0]
-
+        subjects: list[str] | None = None,     # optional: restrict to a subset of subjects
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Build the long-form ns_df and brain_df DataFrames used for ICC computation."""
         tag = self.contrasts[contrast]
         condition_0 = f'{self.task_name}_{tag[1]}'
         condition_1 = f'{self.task_name}_{tag[0]}'
@@ -757,10 +756,8 @@ class BaseTask:
         # Define the two sessions to compare
         if mode == "run":
             sessions = [("run1", timepoint, "run1"), ("run2", timepoint, "run2")]
-            sess_label = "run"
         else:
             sessions = [(tp, tp, "both") for tp in timepoints]
-            sess_label = "eventname"
 
         ns_df, brain_df = pd.DataFrame(), pd.DataFrame()
         idx = ['src_subject_id', 'eventname']
@@ -782,15 +779,41 @@ class BaseTask:
                     .reset_index().melt(id_vars=idx).assign(session=sess_id)
             ])
 
-        # Filter to complete pairs
+        if subjects is not None:
+            ns_df = ns_df[ns_df['src_subject_id'].isin(subjects)]
+            brain_df = brain_df[brain_df['src_subject_id'].isin(subjects)]
+
+        # Filter to subjects with complete data across all sessions
+        session_ids = [s[0] for s in sessions]
         for df_name, df in [("ns", ns_df), ("brain", brain_df)]:
-            s1 = set(df[df['session'] == sessions[0][0]]['src_subject_id'])
-            s2 = set(df[df['session'] == sessions[1][0]]['src_subject_id'])
-            complete = s1 & s2
+            complete = set.intersection(*[
+                set(df[df['session'] == s]['src_subject_id']) for s in session_ids
+            ])
             if df_name == "ns":
                 ns_df = ns_df[ns_df['src_subject_id'].isin(complete)]
             else:
                 brain_df = brain_df[brain_df['src_subject_id'].isin(complete)]
+
+        return ns_df, brain_df
+
+    def _get_icc(
+        self,
+        contrast: str,
+        mode: Literal["run", "timepoint"] = "run",
+        timepoint: str | None = None,          # required if mode="run"
+        timepoints: tuple[str, ...] | list[str] = None,  # required if mode="timepoint"
+        subjects: list[str] | None = None,     # optional: restrict to a subset of subjects
+    ):
+        def sumsq_single(df: pd.DataFrame):
+            return sumsq_icc(df, sub_var='src_subject_id', sess_var='session', value_var='value')[0]
+
+        ns_df, brain_df = self._get_icc_data(
+            contrast=contrast,
+            mode=mode,
+            timepoint=timepoint,
+            timepoints=timepoints,
+            subjects=subjects,
+        )
 
         icc, lower, upper, *_ = sumsq_icc(ns_df, sub_var='src_subject_id', sess_var='session', value_var='value')
         meta = dict(contrast=contrast, timepoint=timepoint or "all_timepoints")
@@ -802,7 +825,8 @@ class BaseTask:
         )
         return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
 
-    def compute_iccs(self, mode: Literal["run", "timepoint"] = "run"):
+    def compute_iccs(self, mode: Literal["run", "timepoint"] = "run",
+                     subjects: list[str] | None = None):
 
         ns_iccs = pd.DataFrame()
         brain_iccs = pd.DataFrame()
@@ -810,12 +834,14 @@ class BaseTask:
         if mode == "run":
             for timepoint in self.timepoints:
                 for contrast in self.contrasts:
-                    iccs = self._get_icc(contrast=contrast, mode="run", timepoint=timepoint)
+                    iccs = self._get_icc(contrast=contrast, mode="run", timepoint=timepoint,
+                                         subjects=subjects)
                     ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
                     brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
         else:
             for contrast in self.contrasts:
-                iccs = self._get_icc(contrast=contrast, mode="timepoint", timepoints=self.timepoints)
+                iccs = self._get_icc(contrast=contrast, mode="timepoint", timepoints=self.timepoints,
+                                     subjects=subjects)
                 ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
                 brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
 

@@ -49,9 +49,9 @@ tasks=(
 # done
 
 pooled_tasks=(
-    mid
-    sst
-    # nback
+    # mid
+    # sst
+    nback
 )
 
 for task in "${pooled_tasks[@]}"; do

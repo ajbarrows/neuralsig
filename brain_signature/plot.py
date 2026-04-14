@@ -82,17 +82,21 @@ def plot_roc_collage(model: BaseTask, contrast: str):
 
     n_tpts = len(model.timepoints)
 
-    fig, axs = plt.subplots(ncols=n_tpts, figsize=(13, 4), sharey=True)
+    fig, axs = plt.subplots(ncols=n_tpts, figsize=(n_tpts*3, 4), sharey=True)
 
-    for ax, timepoint in zip(axs, model.timepoints): 
+    if n_tpts > 1:
 
-        mod = model.model_results[timepoint][contrast]['both']
+        for ax, timepoint in zip(axs, model.timepoints): 
 
-        plot_rocs(mod, ax=ax)
-        ax.set_title('_'.join(timepoint.split("_")[:2]))
-        ax.set_aspect('equal', 'box')
+            mod = model.model_results[timepoint][contrast]['both']
+
+            ax.set_title('_'.join(timepoint.split("_")[:2]))
+    else:
+        ax = axs
+        mod = model.model_results['pooled'][contrast]['both']
     
-    # plt.show()
+    plot_rocs(mod, ax=ax)
+    ax.set_aspect('equal', 'box')
 
 def plot_prediction_probability(df, ax_top, ax_bottom, legend_off=False):
     
@@ -119,18 +123,21 @@ def plot_prediction_probability(df, ax_top, ax_bottom, legend_off=False):
 
 def plot_probability_collage(model: BaseTask, contrast: str):
 
-        n_tpts = len(model.timepoints)
-        
-        fig, axs = plt.subplots(ncols=n_tpts, nrows=2, figsize=(13, 4), sharey=True, sharex=True)
+    n_tpts = len(model.timepoints)
 
-        for i, timepoint in enumerate(model.timepoints):
-            mod = model.neural_signature[timepoint][contrast]['predictions']
-            axs[0, i].set_title('_'.join(timepoint.split("_")[:2]))
+    fig, axs = plt.subplots(ncols=n_tpts, nrows=2, figsize=(n_tpts*3, 4), 
+        sharey=True, sharex=True)
 
-            legend_off = False if i == 0 else True
-            plot_prediction_probability(mod, axs[0, i], axs[1, i], legend_off)
+    for i, timepoint in enumerate(model.timepoints):
+        top = axs[0] if n_tpts == 1 else axs[0, i]
+        bottom = axs[1] if n_tpts == 1 else axs[1, i]
+
+        mod = model.neural_signature[timepoint][contrast]['predictions']
+        top.set_title('_'.join(timepoint.split("_")[:2]))
+
+        legend_off = False if i == 0 else True
+        plot_prediction_probability(mod, top, bottom, legend_off)
         
-        # plt.show()
 
 def plot_long_feature_lines(model: LongModel, contrast: str, parameters=None, ax=None):
 

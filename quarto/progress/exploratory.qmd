@@ -45,6 +45,11 @@ As an aside, we've been focused on reliability, but there's also the notion of c
 This is kind of interesting.
 
 
+![](../reports/figures/exploratory/nback-2b0b-trajectories.png){width=75%}
+
+
+
+
 This is rough, but here's a look at the betas themselves. The heatmap is sorted by the difference in betas between the Year 6 and Baseline models:
 
 ![](../reports/figures/exploratory/nback-2b0b-betas-bytime.png)

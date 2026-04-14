@@ -69,7 +69,7 @@ wheels = [
 [[package]]
 name = "bp-neurotools"
 version = "0.24"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/ajbarrows/neurotools#d88964a47182cefc11d176db3608c1618a2d2033" }
 dependencies = [
     { name = "joblib" },
     { name = "matplotlib" },
@@ -82,10 +82,6 @@ dependencies = [
     { name = "scipy" },
     { name = "seaborn" },
     { name = "statsmodels" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/64/cc/418302c69666a4ed7936fcd216bd872cfc5839c257b56680c7c7ee104da0/bp-neurotools-0.24.tar.gz", hash = "sha256:0381ab360ac36ae2786a6effa32ef7b4e768f69533c9254286b9e098a022f5d4", size = 110381, upload-time = "2022-06-06T16:36:21.952Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/75/e9/c049b57013c7380c77b7da93236c756e7e727a632f66ae668436a62ea8a0/bp_neurotools-0.24-py3-none-any.whl", hash = "sha256:7a6a22ff2bcd8a31747f76ede901dcfbd9f47cc546360ec320822cbfae7926b1", size = 130280, upload-time = "2022-06-06T16:36:19.985Z" },
 ]
 
 [[package]]
@@ -137,7 +133,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "abcd-tools", git = "https://github.com/ajbarrows/abcd-tools.git" },
-    { name = "bp-neurotools" },
+    { name = "bp-neurotools", git = "https://github.com/ajbarrows/neurotools" },
     { name = "brain-pred-toolbox", git = "https://github.com/ajbarrows/BPt.git?rev=tony%2Ffix-residualizer" },
     { name = "ipykernel", specifier = ">=7.2.0" },
     { name = "matplotlib", specifier = ">=3.8" },

@@ -643,103 +643,7 @@ class BaseTask:
             )
         else:
             return contrast
-        
-    # def _get_icc(self, timepoint: str, contrast: str):
-
-    #     def sumsq_single(df: pd.DataFrame):
-    #         return(
-    #             sumsq_icc(
-    #                 df,
-    #                 sub_var='src_subject_id',
-    #                 sess_var='run',
-    #                 value_var='value'
-    #             )[0]
-    #         )
-
-    #     tag = self.contrasts[contrast]
-    #     condition_0 = f'{self.task_name}_{tag[1]}'
-    #     condition_1 = f'{self.task_name}_{tag[0]}'
-
-    #     ns_df = pd.DataFrame()
-    #     brain_df = pd.DataFrame()
-
-    #     idx = ['src_subject_id', 'eventname']
-
-    #     for run in ['run1', 'run2']:
-
-    #         _, _, predictions = self.get_neural_signature(
-    #             scope=run,
-    #             res=self.model_results[timepoint][contrast][run],
-    #             condition_1=condition_1,
-    #             condition_0=condition_0
-    #         )
-
-    #         ns_df = pd.concat([
-    #             ns_df,
-    #             (predictions
-    #                 .reset_index()
-    #                 .melt(id_vars=idx, value_vars='diff')
-    #                 .assign(run=run)
-    #             )
-    #         ])
-
-    #         brain_df = pd.concat([
-    #             brain_df,
-    #             (
-    #                 self.get_avg_activation(
-    #                     timepoint,
-    #                     contrast,
-    #                     run,
-    #                     return_avg=False
-    #                 )
-    #                 .reset_index()
-    #                 .melt(id_vars=idx)
-    #                 .assign(run=run)
-    #             )
-    #         ])
-
-    #     # Filter to subjects with data in BOTH runs for valid ICC calculation
-    #     subjects_run1 = ns_df[ns_df['run'] == 'run1']['src_subject_id'].unique()
-    #     subjects_run2 = ns_df[ns_df['run'] == 'run2']['src_subject_id'].unique()
-    #     complete_subjects = set(subjects_run1) & set(subjects_run2)
-
-    #     print(f"{timepoint}/{contrast}: {len(subjects_run1)} in run1, {len(subjects_run2)} in run2, {len(complete_subjects)} in both")
-
-    #     ns_df = ns_df[ns_df['src_subject_id'].isin(complete_subjects)]
-
-    #     # Do the same for brain_df
-    #     subjects_run1_brain = brain_df[brain_df['run'] == 'run1']['src_subject_id'].unique()
-    #     subjects_run2_brain = brain_df[brain_df['run'] == 'run2']['src_subject_id'].unique()
-    #     complete_subjects_brain = set(subjects_run1_brain) & set(subjects_run2_brain)
-    #     brain_df = brain_df[brain_df['src_subject_id'].isin(complete_subjects_brain)]
-
-    #     icc, lower, upper, _, _, _ = sumsq_icc(
-    #         ns_df,
-    #         sub_var='src_subject_id',
-    #         sess_var='run',
-    #         value_var='value'
-    #     )
-
-    #     ns_icc = (
-    #         pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0])
-    #         .assign(
-    #             timepoint=timepoint,
-    #             contrast=contrast
-    #             )
-    #     )
-    #     brain_icc = (
-    #         brain_df
-    #         .groupby('variable')
-    #         .apply(sumsq_single)
-    #         .pipe(pd.DataFrame)
-    #         .set_axis(['icc'], axis=1)
-    #         .assign(
-    #             timepoint=timepoint,
-    #             contrast=contrast
-    #         )
-    #     )
-
-    #     return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
+            
     def _get_icc_data(
         self,
         contrast: str,
@@ -870,15 +774,21 @@ class BehaviorModel:
         self.model_data = self.data.copy()
         self.model_data['behavioral'] = pd.read_parquet(filepaths['behavioral'])
 
-        try:
-            task_targets = parameters[f'{self.task_name}_behavioral_targets']
-            self.model_data['behavioral'] = (
-                self.model_data['behavioral']
-                    .join(pd.read_parquet(filepaths['task_specific_behavioral'])
-                )
-            )
-        except KeyError:
-            pass
+        # add task-related behavior
+        task_targets = parameters[f'{self.task_name}_behavioral_targets']
+        task_specific_behavioral = (
+            pd.read_parquet(filepaths['task_specific_behavioral'])
+            .filter(task_targets)
+            .reset_index()
+        )
+
+        idx = ['src_subject_id', 'eventname']
+        self.model_data['behavioral'] = (
+            self.model_data['behavioral']
+            .reset_index()
+            .merge(task_specific_behavioral, on=idx, how='right') # limit to pts with task-related data
+            .set_index(idx)
+        )
 
         def convert_binary_to_categorical(df):
             numeric_cols = df.select_dtypes(include=['number']).columns
@@ -903,7 +813,7 @@ class BehaviorModel:
         
         self.model_data = {}
 
-    def _prepare_data(self, timepoint, contrast, parameters, na_thresh=0.95):
+    def _prepare_data(self, timepoint, contrast, parameters, na_thresh=0.85):
 
         def filter_timepoint(df, timepoint):
             return (df
@@ -951,11 +861,6 @@ class BehaviorModel:
             'covariates': list(covars_df),
             'dependent_vars': list(behavioral_df)
         }
-
-
-        # apply missing threshold just to behavioral data
-        min_rows = na_thresh * len(behavioral_df)
-        behavioral_df = behavioral_df.dropna(thresh=min_rows, axis=1)
 
 
         return (
@@ -1036,17 +941,17 @@ class BehaviorModel:
 
                 self.model_results[timepoint][contrast] = {}
 
-                self.fit_gee(timepoint, contrast)
-        
+                self.fit_lme(timepoint, contrast)
+
         _ = self.get_model_summary()
 
-    def fit_gee(self, timepoint: str, contrast: str, n_jobs=-1):
+    def fit_lme(self, timepoint: str, contrast: str, n_jobs=-1):
 
         data_scopes = self.data[timepoint][contrast]
 
         def prepare_predictors(data_scopes: dict, scope: str):
-            
-            is_num = pd.api.types.is_numeric_dtype #alias
+
+            is_num = pd.api.types.is_numeric_dtype
 
             return (
                 data_scopes['covariates']
@@ -1055,65 +960,63 @@ class BehaviorModel:
                     .pipe(pd.get_dummies, drop_first=True)
                 )
 
-
         def extract_relevant_coefficients(mod, scope_vars, dep_var, scope):
+            fe_params = mod.fe_params.index
+            params = mod.params.loc[fe_params]
+            pvalues = mod.pvalues.loc[fe_params]
+            ci = mod.conf_int().loc[fe_params]
+
             return (pd.DataFrame()
                         .assign(
-                            coef=mod.params,
-                            pvalue=mod.pvalues,
+                            coef=params,
+                            pvalue=pvalues,
                             aic=mod.aic,
                             bic=mod.bic,
-                            pseudo_r2=mod.pseudo_rsquared(),
                             dep_var=dep_var,
                             scope=scope
                             )
-                        .join(mod.conf_int().set_axis(['ci_low', 'ci_high'], axis=1))
+                        .join(ci.set_axis(['ci_low', 'ci_high'], axis=1))
                         .reset_index(names='predictor')
                         .query("predictor in @scope_vars")
                     )
 
         def fit_model(dep_var, X, groups, scope):
 
-                y = data_scopes['dependent_vars'][dep_var]
+            y = data_scopes['dependent_vars'][dep_var]
 
-                scope_vars = list(data_scopes[scope])
+            scope_vars = list(data_scopes[scope])
 
-                if pd.api.types.is_categorical_dtype(y):
-                    family = sm.families.Binomial()
-                else:
-                    family = sm.families.Gaussian()
-                    y = zscore(y)
-                
-                mod = sm.GEE(
-                    endog=y,
-                    exog=X,
-                    groups=groups,
-                    family=family,
-                    cov_struct=sm.cov_struct.Exchangeable()
-                )
+            if pd.api.types.is_categorical_dtype(y):
+                y = y.cat.codes.astype(float)
+            else:
+                y = zscore(y)
 
-                mod = mod.fit()
+            X_const = sm.add_constant(X, has_constant='add')
 
-                coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+            mod = sm.MixedLM(
+                endog=y,
+                exog=X_const,
+                groups=groups,
+            ).fit(reml=False)
 
-                # return {'coefs': coefs, 'mod': mod}
-                return {'coefs': coefs}
+            coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+
+            return {'coefs': coefs}
 
         groups = data_scopes['covariates'].reset_index()['src_subject_id']
         dep_vars = list(data_scopes['dependent_vars'])
 
         for scope, data in data_scopes.items():
-            
+
             if not scope in ['covariates', 'dependent_vars']:
 
                 X = prepare_predictors(data_scopes, scope)
 
                 res = Parallel(n_jobs=n_jobs)(
-                    delayed(fit_model)(y, X, groups, scope) 
+                    delayed(fit_model)(y, X, groups, scope)
                     for y in dep_vars
                 )
-        
-                # res = [fit_model(y, X, groups, scope) for y in dep_vars]
+
                 self.model_results[timepoint][contrast][scope] = res
         
     def get_model_summary(self):

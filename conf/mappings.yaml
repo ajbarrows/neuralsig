@@ -211,6 +211,56 @@ sst_imgincl:
   
 
 
+phenotype_maps:
+ 'cbcl_dp_sum': "CBCL Dysregulation Profile"
+ 'upps_neg_urgency': "UPPS Negative Urgency"
+ 'upps_lack_perserverence': "UPPS Lacks Perserverence"
+ 'upps_lack_planning': "UPPS Lacks Planning"
+ 'upps_positive_urgency': "UPPS Positive Urgency"
+ 'upps_sensation_seeking': "UPPS Sensation Seeking"
+ 'cbcl_aggr_sum': "CBCL Aggressive Beh."
+ 'cbcl_anxdep_sum': "CBCL Anxious/Depressed"
+ 'cbcl_attnprob_sum': "CBCL Attention Problems"
+ 'cbcl_external_sum': "CBCL Externalizing"
+ 'cbcl_internal_sum': "CBCL Internalizing"
+ 'cbcl_othpr_sum': "CBCL Other Problems"
+ 'cbcl_rulebreak_sum': "CBCL Rulebreaking Beh."
+ 'cbcl_social_sum': "CBCL Social Problems"
+ 'cbcl_somatic_sum': "CBCL Somatic Symptoms"
+ 'cbcl_thought_sum': "CBCL Thought Problems"
+ 'cbcl_withdep_sum': "CBCL Withdrawn/Depressed"
+ 'bisbas_drive_sum': "BIS/BAS Drive"
+ 'bisbas_funseek_sum': "BIS/BAS Fun Seeking"
+ 'bisbas_rewresp_sum': "BIS/BAS Reward Responsiveness"
+ 'bisbas_rewrespv1_sum': "BIS/BAS Rew. Resp. Alternate"
+ 'bisbas_bis_sum': "BIS Sum"
+ 'bisbas_bisv1_sum': BIS Sum Alternate
+ 'ksads_anhedonia_pres_parent': "KSADS Anhedonia (Parent)"
+ 'ksads_anhedonia_pres_youth': "KSADS Anhedonia (Youth)"
+ 'issrt': "SST SSRT (Integration Method)"
+ 'correct_go_mrt': "Correct Go Mean RT"
+ 'correct_go_sdrt': "Correct Go RT Var."
+ '0b_mrt': '0-Back Mean RT'
+ '0b_sdrt': '0-Back RT Var.'
+ '2b_mrt': '2-Back Mean RT'
+ '2b_sdrt': '2-Back RT Var.'
+ 'loss_mrt': 'MID Loss Mean RT'
+ 'loss_sdrt': 'MID Loss RT Var.'
+ 'neutral_mrt': 'MID Neutral Mean RT'
+ 'neutral_sdrt': 'MID Neutral RT Var.'
+ 'reward_mrt': 'MID Reward Mean RT'
+ 'reward_sdrt': 'MID Reward RT Var.'
+ 'nihtbx_cryst_uncor': "NIH ToolBox Crystalized"
+ 'nihtbx_fluid_uncor': "NIH ToolBox Fluid"
+ 'nihtbx_tot_uncor': "NIH ToolBox Total"
+ 'nihtbx_cardsortuncor': "NIH ToolBox Cardsort"
+ 'nihtbx_flanker_uncor': "NIH ToolBox Flanker"
+ 'nihtbx_list_uncor': "NIH ToolBox Listsort"
+ 'nihtbx_picseq_uncor': "NIH ToolBox Picture Sequence"
+ 'nihtbx_picvcb_uncor': "NIH ToolBox Picture Vocab."
+ 'nihtbx_pattern_uncor': 'NIH ToolBox Pattern Rec.'
+ 'nihtbx_oralrec_uncor': "NIH ToolBox Oral Rec."
+
 
 
 

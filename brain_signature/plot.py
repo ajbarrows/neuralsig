@@ -457,6 +457,7 @@ def make_behavioral_plot(model: BehaviorModel, summary: pd.DataFrame, mappings: 
                     categories=set(group_map.values())
                 )
             )
+        .replace(mappings['phenotype_maps'])
         .dropna()
     )
     
@@ -466,7 +467,9 @@ def make_behavioral_plot(model: BehaviorModel, summary: pd.DataFrame, mappings: 
     n_rows = int(np.ceil(n_groups/2))
     n_cols = 2
 
-    fig, axs = plt.subplots(nrows=n_rows, ncols=n_cols, sharex=True, figsize=(13, 12))
+    fig, axs = plt.subplots(nrows=n_rows, ncols=n_cols, 
+            sharex=True, figsize=(13, 8),
+            tight_layout=True)
     
     # handle uneven numbers of groups
 
@@ -536,7 +539,7 @@ def make_behavioral_plot(model: BehaviorModel, summary: pd.DataFrame, mappings: 
             if ax in bottom_axes:
                 # This is a bottom axis - show x-axis elements
                 ax.tick_params(axis='x', labelbottom=True)
-                ax.set_xlabel('Standardized Regression Coefficient')
+                ax.set_xlabel('Standardized Beta')
 
             else:
                 # This is not a bottom axis - hide x-axis elements

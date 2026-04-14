@@ -534,25 +534,25 @@ if __name__ == "__main__":
     #     process_betas(task, filepaths, mappings)
 
     # for MID
-    save_betas(
-        load_mid_betas(
-            vertex_vol_info=(
-                pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
-            ),
-            dest=fetch_atlas_surf_destrieux(),
-            dof=load_dof(
-                pd.read_csv(filepaths['mid_r1_dof']),
-                pd.read_csv(filepaths['mid_r2_dof'])
-            ),
-            conditions=mappings['mid_conditions'],
-            cols_to_drop=mappings['mid_drop_list'],
-            vertex_fpath=filepaths['vertex_fpath'],
-            avg_fpath=filepaths['avg_fpath']
-        ),
-        filepaths=filepaths
-    )
+    # save_betas(
+    #     load_mid_betas(
+    #         vertex_vol_info=(
+    #             pd.read_parquet(filepaths['vertex_vol_info']).pipe(parse_vol_info)
+    #         ),
+    #         dest=fetch_atlas_surf_destrieux(),
+    #         dof=load_dof(
+    #             pd.read_csv(filepaths['mid_r1_dof']),
+    #             pd.read_csv(filepaths['mid_r2_dof'])
+    #         ),
+    #         conditions=mappings['mid_conditions'],
+    #         cols_to_drop=mappings['mid_drop_list'],
+    #         vertex_fpath=filepaths['vertex_fpath'],
+    #         avg_fpath=filepaths['avg_fpath']
+    #     ),
+    #     filepaths=filepaths
+    # )
 
-    make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
+    # make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
 #    covariates
     # load_tabular(
@@ -574,10 +574,10 @@ if __name__ == "__main__":
     #         )
 
     # # task-specific behavioral
-    # load_tabular(filepaths['abcd6'],
-    #             filepaths['task_specific_behavioral'],
-    #             mappings['task_specific_behavioral'],
-    #             mappings['session_map'])
+    load_tabular(filepaths['abcd6'],
+                filepaths['task_specific_behavioral'],
+                mappings['task_specific_behavioral'],
+                mappings['session_map'])
 
 
     # sst QC

@@ -38,19 +38,19 @@ source ${HOME}/.bashrc
 
 
 tasks=(
-    # mid
-    # sst
-    # nback
+    mid
+    sst
+    nback
 )
 
-# for task in "${tasks[@]}"; do
-#     submit_job "$task" "00:30:00" "32G" "8"
-#     sleep 1
-# done
+for task in "${tasks[@]}"; do
+    submit_job "$task" "00:30:00" "32G" "8"
+    sleep 1
+done
 
 pooled_tasks=(
-    # mid
-    # sst
+    mid
+    sst
     nback
 )
 

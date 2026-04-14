@@ -113,6 +113,20 @@ sst_behavioral_targets:
  - 'correct_go_mrt'
  - 'correct_go_sdrt'
 
+nback_behavioral_targets:
+  - '0b_mrt'
+  - '0b_sdrt'
+  - '2b_mrt'
+  - '2b_sdrt'
+
+mid_behavioral_targets:
+  - 'loss_mrt'
+  - 'loss_sdrt'
+  - 'neutral_mrt'
+  - 'neutral_sdrt'
+  - 'reward_mrt'
+  - 'reward_sdrt'
+  
 task_names:  {
   'N-Back': 'nback',
   'MID': 'mid',

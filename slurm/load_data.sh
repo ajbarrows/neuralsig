@@ -16,7 +16,6 @@
 # set -x
 
 source ${HOME}/.bashrc
-conda activate brain_signature
 
 cd ../brain_signature
-python data.py
+uv run python data.py

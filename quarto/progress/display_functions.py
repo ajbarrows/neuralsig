@@ -9,33 +9,108 @@ from IPython.display import display, Markdown
 from brain_signature.model import BaseTask, BehaviorModel, LongModel
 from brain_signature.plot import *
 
-def display_model_diag(task_name: str, contrast: str, parameters: dict, plot_path: str):
 
-    # plot_roc_collage(model, contrast)
+def display_collage(task_name: str, contrast: str, parameters:dict, plot_path: str):
+    """Show the combined ROC and probability collage (all timepoints + pooled)."""
     fstem = f'{plot_path}{task_name}/'
 
-    display(Markdown("### Model Fit"))
+    display(Markdown("#### Model Fit"))
     display(Markdown(f"![]({fstem}roc_collage_{contrast}.png)"))
-    display(Markdown("<br>"))
-    display(Markdown("<br>"))
     display(Markdown("<br>"))
     display(Markdown("  "))
 
     display(Markdown(f"![]({fstem}probability_collage_{contrast}.png)"))
     display(Markdown("<br>"))
-    display(Markdown("<br>"))
-    display(Markdown("<br>"))
     display(Markdown("  "))
 
-    display(Markdown("### Haufe-Transformed Feature Importance"))
+    display(Markdown("#### Haufe-Transformed Feature Importance"))
     display(Markdown(f"![]({fstem}neuralsig_features_{contrast}.png)"))
     display(Markdown("<br>"))
     display(Markdown("<br>"))
     display(Markdown("<br>"))
     display(Markdown("  "))
 
-    display(Markdown("### Run1-Run2 Reliability (ICC)"))
+    display(Markdown("#### Run1-Run2 Reliability (ICC)"))
     display(Markdown(f"![]({fstem}icc_{contrast}.png){{width=50%}}"))
+    display(Markdown("<br>"))
+    display(Markdown("  "))
+
+    display(Markdown("#### Neural Signature Difference Scores Over Time"))
+    display(Markdown(f"![]({fstem}long_diffcollage_{contrast}.png)"))
+    display(Markdown("<br>"))
+    display(Markdown("  "))
+
+    display(Markdown("#### Neural Signature Feature Weights Over Time"))
+    display(Markdown(f"![]({fstem}long_features_{contrast}.png)"))
+    display(Markdown("<br>"))
+    display(Markdown("  "))
+
+    display(Markdown("#### Associations with Behavior"))
+    display(Markdown(f"![]({fstem}behavioral_performance_combined_{contrast}.png)"))
+    display(Markdown("<br>"))
+    display(Markdown("  "))
+
+
+def display_model_diag(task_name: str, contrast: str, timepoint: str = None, 
+                    parameters: dict = None, plot_path: str = None):
+
+    prefix = f'{timepoint}_' if timepoint else ''
+    fstem = f'{plot_path}{task_name}/'
+
+    display(Markdown("#### Haufe-Transformed Feature Importance"))
+    display(Markdown(f"![]({fstem}neuralsig_features_{prefix}{contrast}.png)"))
+    display(Markdown("<br>"))
+    display(Markdown("<br>"))
+    display(Markdown("<br>"))
+    display(Markdown("  "))
+
+    if timepoint != 'pooled':
+        display(Markdown("#### Run1-Run2 Reliability (ICC)"))
+        display(Markdown(f"![]({fstem}icc_{prefix}{contrast}.png){{width=50%}}"))
+        display(Markdown("<br>"))
+        display(Markdown("  "))
+
+def produce_model_diagnostic(tasks: dict, parameters: dict, plot_path: str):
+
+    display(Markdown("::: {.panel-tabset group='task'}"))
+    contrast_names = parameters['contrast_names']
+    timepoint_names = parameters['timepoint_names']
+
+    for name, task in tasks.items():
+
+        display(Markdown(f'# {name}'))
+
+        display(Markdown(":::: {.panel-tabset group='contrast'}"))
+
+        for contrast_key, contrast_value in contrast_names[task].items():
+
+            display(Markdown(f'## {contrast_value}'))
+
+            display_collage(task, contrast_key, parameters, plot_path)
+        
+        display(Markdown("::::"))
+
+    display(Markdown(":::"))
+
+
+def produce_model_diagnostic_supplement(tasks: dict, parameters: dict, plot_path: str):
+
+    contrast_names = parameters['contrast_names']
+
+    for name, task in tasks.items():
+
+        display(Markdown(f'## {name}'))
+
+        for contrast_key, contrast_value in contrast_names[task].items():
+
+            display(Markdown(f'### {contrast_value}'))
+
+            display_collage(task, contrast_key, parameters, plot_path)
+
+      
+
+
+
 
 
 def display_behavioral_model(task_name:str, contrast: str, timepoint: str,
@@ -156,6 +231,45 @@ def produce_tab_group(fn, tasks: dict, key: str, parameters: dict, plot_path, nc
         display(Markdown("::::"))
 
     display(Markdown(":::"))
+
+# def produce_tab_group_with_timepoints(fn, tasks: dict, key: str, parameters: dict,
+#                                       plot_path):
+#     """Like produce_tab_group but adds a timepoint tab level (including Pooled)."""
+
+#     contrast_names = parameters['contrast_names']
+#     timepoint_names = parameters['timepoint_names']
+#     all_timepoints = parameters['timepoints'] + ['pooled']
+
+#     display(Markdown("::: {.panel-tabset group='task'}"))
+
+#     for name, task in tasks.items():
+
+#         display(Markdown(f'# {name}'))
+
+#         display(Markdown(":::: {.panel-tabset group='contrast'}"))
+
+#         for contrast_key, contrast_value in contrast_names[task].items():
+
+#             display(Markdown(f'## {contrast_value}'))
+
+#             display_collage(task, contrast_key, plot_path)
+
+#             display(Markdown("::::: {.panel-tabset group='timepoint'}"))
+
+#             for tpt in all_timepoints:
+
+#                 display(Markdown(f'### {timepoint_names[tpt]}'))
+
+#                 fn(task, contrast_key, parameters, plot_path, timepoint=tpt)
+
+#                 display(Markdown(' '))
+
+#             display(Markdown(':::::'))
+
+#         display(Markdown('::::'))
+
+#     display(Markdown(':::'))
+
 
 def produce_timepoint_notask_group(fn, parameters: dict, plot_path):
     timepoint_names = parameters['timepoint_names']

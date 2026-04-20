@@ -872,6 +872,7 @@ class BehaviorModel:
                 .pipe(pd.DataFrame) # may still be bp.Dataset object
                 .apply(self.clean_categorical)
                 .pipe(self._drop_duplicates)
+                .pipe(lambda df: df.loc[:, df.notna().mean() >= na_thresh])
                 .dropna()
                 .pipe(self._assemble_predictors, scopes)
         )
@@ -993,13 +994,19 @@ class BehaviorModel:
 
             X_const = sm.add_constant(X, has_constant='add')
 
-            mod = sm.MixedLM(
-                endog=y,
-                exog=X_const,
-                groups=groups,
-            ).fit(reml=False)
-
-            coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+            try:
+                mod = sm.MixedLM(
+                    endog=y,
+                    exog=X_const,
+                    groups=groups,
+                ).fit(reml=False)
+                coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+            except np.linalg.LinAlgError as e:
+                print(
+                    f"WARNING: skipping LME fit "
+                    f"[{timepoint} / {contrast} / {scope} / {dep_var}]: {e}"
+                )
+                coefs = pd.DataFrame()
 
             return {'coefs': coefs}
 

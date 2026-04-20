@@ -1,0 +1,20 @@
+---
+title: "Paper Supplement"
+jupyter:
+    kernelspec:
+        name: "brain_signature"
+        language: "python"
+        display_name: "Brain Signature"
+---
+
+
+```{python}
+from display_functions import *
+```
+
+
+```{python}
+#| output: asis
+produce_model_diagnostic_supplement(tasks, parameters, plot_path)
+```
+

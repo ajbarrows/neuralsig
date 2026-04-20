@@ -12,9 +12,9 @@ jupyter:
 from display_functions import *
 ```
 
-- GEE models:
+- LME models:
     - Age, sex, site as covariates
-    - Subject as a grouping variable
+    - Subject as random intercept
 
 ```{python}
 #| output: asis

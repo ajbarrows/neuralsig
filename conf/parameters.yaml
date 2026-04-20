@@ -115,3 +115,26 @@ task_names:  {
   'MID': 'mid',
   'SST': 'sst'
 }
+
+condition_names:
+  mid:
+    lla: "Large Loss Anticipation"
+    lra: "Large Reward Anticipation"
+    la: "Loss Anticipation"
+    ra: "Reward Anticipation"
+    sla: "Small Loss Anticipation"
+    sra: "Small Reward Anticipation"
+    na: "Neutral Anticipation"
+    lpf: "Loss Positive Feedback"
+    lnf: "Loss Negative Feedback"
+    rpf: "Reward Positive Feedback"
+    rnf: "Reward Negative Feedback"
+  sst:
+    cs: "Correct Stop"
+    cg: "Correct Go"
+    is: "Incorrect Stop"
+  nback:
+    "2b": "2-Back"
+    "0b": "0-Back"
+    face: "Faces"
+    place: "Places"

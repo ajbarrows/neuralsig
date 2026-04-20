@@ -49,7 +49,7 @@ def _combined_with_pooled_view(model, pooled_model):
     return view
 
 
-def process_combined_collages(task_name, task_data, contrast, figure_path,
+def process_combined_collages(task_name, task_data, contrast, figure_path, parameters,
                                pooled_nsig=None):
     """Generate ROC and probability collages across all timepoints.
 
@@ -60,11 +60,11 @@ def process_combined_collages(task_name, task_data, contrast, figure_path,
             if pooled_nsig is not None else task_data['nsig'])
     suffix = "_pooled" if pooled_nsig is not None else ""
 
-    plot_roc_collage(nsig, contrast)
+    plot_roc_collage(nsig, contrast, parameters)
     save_plot(f"roc_collage{suffix}", nsig.task_name, contrast, fpath=figure_path)
     plt.close()
 
-    plot_probability_collage(nsig, contrast)
+    plot_probability_collage(nsig, contrast, parameters)
     save_plot(f"probability_collage{suffix}", nsig.task_name, contrast, fpath=figure_path)
     plt.close()
 
@@ -121,7 +121,8 @@ def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path,
     # plt.close()
 
 
-def process_task_contrast(task_name, task_data, contrast, figure_path, parameters):
+def process_task_contrast(task_name, task_data, contrast, figure_path, parameters,
+                          pooled_nsig=None):
     """Process a single task-contrast combination"""
 
     # ICCs
@@ -129,9 +130,12 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
         task_data['nsig'].icc = {}
         task_data['nsig'].compute_iccs()
 
-    plot_iccs(task_data['nsig'], contrast, parameters)
-    save_plot("icc", task_data['nsig'].task_name, contrast,
-              fpath=figure_path)
+    if pooled_nsig is not None:
+        plot_icc_collage(task_data['nsig'], pooled_nsig, contrast, parameters)
+        save_plot("icc_collage", task_data['nsig'].task_name, contrast, fpath=figure_path)
+    else:
+        plot_iccs(task_data['nsig'], contrast, parameters)
+        save_plot("icc", task_data['nsig'].task_name, contrast, fpath=figure_path)
     plt.close()
 
     # Longitudinal feature lines
@@ -227,11 +231,11 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
 
         for contrast in task['nsig'].contrasts:
             jobs.append((process_combined_collages,
-                         (name, task, contrast, figure_path),
+                         (name, task, contrast, figure_path, parameters),
                          {'pooled_nsig': pooled_nsig}))
             jobs.append((process_task_contrast,
                          (name, task, contrast, figure_path, parameters),
-                         {}))
+                         {'pooled_nsig': pooled_nsig}))
             if pooled_task is not None:
                 jobs.append((process_combined_behavioral,
                              (name, task, pooled_task, contrast,
@@ -304,7 +308,7 @@ def run_complete_plots(tasks, figure_path, parameters):
         for contrast in task_data['nsig'].contrasts:
 
             # ROC collage
-            plot_roc_collage(task_data['nsig'], contrast)
+            plot_roc_collage(task_data['nsig'], contrast, parameters)
             save_plot("roc_collage", task_data['nsig'].task_name, contrast, 
                         fpath=figure_path)
             
@@ -361,41 +365,40 @@ if __name__ == "__main__":
     mappings = load_yaml("../conf/mappings.yaml")
 
     # load task objects
-    # mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
+    mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
     nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
-    # sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
+    sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
 
     # load behavioral objects
-    # mid_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'mid.pkl')
+    mid_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'mid.pkl')
     nback_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'nback.pkl')
-    # sst_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'sst.pkl')
+    sst_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'sst.pkl')
 
     # load longitudinal objects
-    # mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
+    mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
     nback_long = LongModel.load(filepaths['longitudinal_model_path'] + 'nback.pkl')
-    # sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
+    sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
 
     # load pooled neural signature models
-    # mid_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'mid_pooled.pkl')
+    mid_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'mid_pooled.pkl')
     nback_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'nback_pooled.pkl')
-    # sst_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'sst_pooled.pkl')
+    sst_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'sst_pooled.pkl')
 
     # load pooled behavioral models
-    # mid_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'mid_pooled.pkl')
+    mid_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'mid_pooled.pkl')
     nback_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'nback_pooled.pkl')
-    # sst_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'sst_pooled.pkl')
+    sst_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'sst_pooled.pkl')
 
-    # DIAGNOSTIC: N-Back only
     tasks = {
         'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
-        # 'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
-        # 'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
+        'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
+        'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
     }
 
     pooled_tasks = {
         'N-Back': {'nsig': nback_pooled, 'behavior': nback_behavior_pooled},
-        # 'MID': {'nsig': mid_pooled, 'behavior': mid_behavior_pooled},
-        # 'SST': {'nsig': sst_pooled, 'behavior': sst_behavior_pooled},
+        'MID': {'nsig': mid_pooled, 'behavior': mid_behavior_pooled},
+        'SST': {'nsig': sst_pooled, 'behavior': sst_behavior_pooled},
     }
 
     run_linear_processing(tasks, filepaths['figure_path'], parameters, mappings,

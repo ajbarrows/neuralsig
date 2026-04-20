@@ -2,7 +2,8 @@ import pandas as pd
 import numpy as np
 
 import BPt as bp
-from sklearn.metrics import RocCurveDisplay
+from sklearn.metrics import RocCurveDisplay, auc, roc_curve
+from pyrelimri.icc import sumsq_icc
 import statistics
 from scipy.stats import pearsonr, gaussian_kde
 
@@ -60,25 +61,42 @@ def plot_rocs(mod: bp.EvalResults, ax=None):
     if ax is None:
         fig, ax = plt.subplots()
 
-    dfs = mod.get_preds_dfs()
-    for i, df in enumerate(dfs):
+    mean_fpr = np.linspace(0, 1, 200)
 
-        # label = f'CV Fold {i}'
-        label = f''
-        RocCurveDisplay.from_predictions(
-            df['y_true'], df['predict_proba_1'],
-            name=label,
-            ax=ax)
-        
+    # interpolate each fold's TPR onto the shared FPR grid
+    tprs = []
+    aucs = []
+    for df in mod.get_preds_dfs():
+        fpr, tpr, _ = roc_curve(df['y_true'], df['predict_proba_1'])
+        tprs.append(np.interp(mean_fpr, fpr, tpr))
+        tprs[-1][0] = 0.0
+        aucs.append(auc(fpr, tpr))
+
+    mean_tpr = np.mean(tprs, axis=0)
+    mean_tpr[-1] = 1.0
+    std_tpr = np.std(tprs, axis=0)
+    mean_auc = np.mean(aucs)
+    std_auc = np.std(aucs)
+
+    ax.plot(mean_fpr, mean_tpr, color='steelblue',
+            label=f'CV Mean (AUC = {mean_auc:.2f} ± {std_auc:.2f})', lw=1.5)
+    ax.fill_between(mean_fpr, mean_tpr - std_tpr, mean_tpr + std_tpr,
+                    color='steelblue', alpha=0.2, label='± 1 SD')
+
     RocCurveDisplay.from_predictions(
         *test_predict_best_cv(mod, 'both'),
         name='Test',
-        ax=ax
+        ax=ax,
+        color='tomato',
     )
+
+    ax.set_xlabel("False Pos. Rate")
+    ax.set_ylabel("True Pos. Rate")
+    ax.legend(fontsize=7, loc='lower right')
 
     sns.despine()
 
-def plot_roc_collage(model: BaseTask, contrast: str):
+def plot_roc_collage(model: BaseTask, contrast: str, parameters: dict):
 
     n_tpts = len(model.timepoints)
 
@@ -87,7 +105,8 @@ def plot_roc_collage(model: BaseTask, contrast: str):
     if n_tpts > 1:
         for ax, timepoint in zip(axs, model.timepoints):
             mod = model.model_results[timepoint][contrast]['both']
-            ax.set_title('_'.join(timepoint.split("_")[:2]))
+            # ax.set_title('_'.join(timepoint.split("_")[:2]))
+            ax.set_title(parameters['timepoint_names'][timepoint])
             plot_rocs(mod, ax=ax)
             ax.set_aspect('equal', 'box')
     else:
@@ -100,27 +119,37 @@ def plot_roc_collage(model: BaseTask, contrast: str):
 def plot_prediction_probability(df, ax_top, ax_bottom, legend_off=False):
     
     sns.histplot(
-        data=df.drop(columns='diff').melt(),
+        data=df.drop(columns='Neural Sig. Score').melt(),
         x='value',
         hue='cond',
         ax=ax_top
     )
     sns.histplot(
-        data=df.filter(items=['diff']).melt(),
+        data=df.filter(items=['Neural Sig. Score']).melt(),
         x='value',
         hue='cond',
         palette='Set2',
         ax=ax_bottom
     )
-
+    
     ax_bottom.set_xlabel("Prediction Probability")
     sns.despine()
+
+    for ax in (ax_top, ax_bottom):
+        legend = ax.get_legend()
+        if legend is not None:
+            legend.set_title(None)
 
     if legend_off:
         ax_top.get_legend().remove()
         ax_bottom.get_legend().remove()
 
-def plot_probability_collage(model: BaseTask, contrast: str):
+
+def plot_probability_collage(model: BaseTask, contrast: str, parameters: dict):
+
+    rename_map = parameters['condition_names'][model.task_name]
+    rename_map = {f'{model.task_name}_{k}':v for k, v in rename_map.items()}
+    rename_map['diff'] = 'Neural Sig. Score'
 
     n_tpts = len(model.timepoints)
 
@@ -131,8 +160,11 @@ def plot_probability_collage(model: BaseTask, contrast: str):
         top = axs[0] if n_tpts == 1 else axs[0, i]
         bottom = axs[1] if n_tpts == 1 else axs[1, i]
 
-        mod = model.neural_signature[timepoint][contrast]['predictions']
-        top.set_title('_'.join(timepoint.split("_")[:2]))
+        mod = (
+            model.neural_signature[timepoint][contrast]['predictions']
+            .rename(columns=rename_map)
+        )
+        top.set_title(parameters['timepoint_names'][timepoint])
 
         legend_off = False if i == 0 else True
         plot_prediction_probability(mod, top, bottom, legend_off)
@@ -233,6 +265,8 @@ def plot_gee_coef(mod_extract: pd.DataFrame, ax):
 
     # fig, ax = plt.subplots()
 
+    mod_extract = mod_extract.query("labels.str.contains('Year')")
+    
     sns.pointplot(
         data=mod_extract,
         x='coef',
@@ -252,7 +286,8 @@ def plot_gee_coef(mod_extract: pd.DataFrame, ax):
     ax.set_ylabel("")
     ax.set_xlabel("Coefficient (95% CI)")
     ax.yaxis.tick_right()
-    ax.set_title("LME Group-by-Time Model")
+    ax.set_title("Longitudinal Linear Mixed-Effects Model")
+
 
 def plot_long_diff_collage(model: LongModel, contrast: str, parameters: dict):
 
@@ -270,6 +305,8 @@ def plot_long_diff_collage(model: LongModel, contrast: str, parameters: dict):
 
     extract_diff_lme(model, contrast).pipe(plot_gee_coef, ax=axs[1])
     axs[1].get_legend().remove()
+
+    sns.despine()
 
 
 def plot_features(features: pd.Series, threshold=0, title=None, 
@@ -587,6 +624,19 @@ def make_behavioral_plot_combined(model: BehaviorModel, pooled_model: BehaviorMo
     n_groups = len(behavioral_groups)
     n_cols = len(timepoints)
 
+    # build the canonical dep_var order per group (from the most-complete timepoint)
+    # so pointplot and errorbar use consistent y positions even when a timepoint is missing vars
+    group_dep_var_order = {}
+    for group in behavioral_groups:
+        best_order: list = []
+        for s in summaries.values():
+            if s.empty or 'grouping' not in s.columns:
+                continue
+            rows = s.loc[(s['grouping'] == group) & (s['scope'] == 'nsig_diff'), 'dep_var']
+            if len(rows) > len(best_order):
+                best_order = list(rows)
+        group_dep_var_order[group] = best_order
+
     if n_groups == 0:
         return
 
@@ -627,15 +677,21 @@ def make_behavioral_plot_combined(model: BehaviorModel, pooled_model: BehaviorMo
                 )
 
             if not nsig_df.empty:
+                dep_var_order = group_dep_var_order.get(group, [])
                 sns.pointplot(
                     data=nsig_df,
                     y='dep_var', x='coef',
+                    order=dep_var_order if dep_var_order else None,
                     linestyles='none', markersize=4,
                     color='tomato', ax=ax,
                 )
+                # y position = index in the canonical order so errorbars align with points
+                pos_map = {v: i for i, v in enumerate(dep_var_order)}
+                y_pos = [pos_map[d] for d in nsig_df['dep_var'] if d in pos_map]
+                present = nsig_df[nsig_df['dep_var'].isin(pos_map)]
                 ax.errorbar(
-                    nsig_df['coef'], range(len(nsig_df)),
-                    xerr=[abs(nsig_df['ci_low']), abs(nsig_df['ci_high'])],
+                    present['coef'], y_pos,
+                    xerr=[abs(present['ci_low']), abs(present['ci_high'])],
                     fmt='none', color='black', capsize=3, elinewidth=.5,
                 )
 
@@ -714,7 +770,7 @@ def plot_behavioral_performance(task: BehaviorModel, contrast: str, timepoint: s
 #     sns.despine()
 
 
-def plot_iccs(task, contrast: str, parameters: dict):
+def plot_iccs(task, contrast: str, parameters: dict, ax=None, palette='Set2'):
     scale = .05
     brain = (
         task.icc['brain_iccs']
@@ -726,10 +782,11 @@ def plot_iccs(task, contrast: str, parameters: dict):
         .query("contrast == @contrast")
         .replace(parameters['timepoint_names'])
     )
-    fig, ax = plt.subplots()
+    if ax is None:
+        fig, ax = plt.subplots()
 
     timepoints = brain['timepoint'].unique()
-    colors = sns.color_palette('Set2', len(timepoints))
+    colors = sns.color_palette(palette, len(timepoints))
 
     for i, (tp, color) in enumerate(zip(timepoints, colors)):
         vals = brain.loc[brain['timepoint'] == tp, 'icc'].dropna()
@@ -755,7 +812,82 @@ def plot_iccs(task, contrast: str, parameters: dict):
     ax.set_xlabel('ICC')
     ax.set_ylabel('')
     ax.set_title("Run 1 - Run 2 ICC")
-    sns.despine()
+    sns.despine(ax=ax)
+
+
+def plot_stability_iccs(task: BaseTask, pooled_task: BaseTask,
+                        contrast: str, parameters: dict, ax=None):
+    """Temporal stability ICC: NS scores from individual vs pooled models across timepoints.
+
+    Only complete cases (subjects present at every timepoint) are used.
+    Brain ROI ICC distributions are shown as KDE ridges; NS stability ICCs
+    are overlaid as error bars for each model type.
+    """
+    scale = .05
+
+    # --- Individual timepoint models: _get_icc handles complete-case filtering ---
+    ind_result = task._get_icc(contrast, mode='timepoint', timepoints=task.timepoints)
+    ns_ind = ind_result['ns_icc']
+    brain_icc = ind_result['brain_icc']  # brain stability is model-independent
+
+    # --- Pooled model: extract NS scores, use eventname as session ---
+    pred = pooled_task.neural_signature['pooled'][contrast]['predictions']
+    ns_pooled_long = (
+        pred.reset_index()[['src_subject_id', 'eventname', 'diff']]
+        .rename(columns={'eventname': 'session', 'diff': 'value'})
+    )
+    n_tpts = len(task.timepoints)
+    complete_subs = (
+        ns_pooled_long.groupby('src_subject_id')['session']
+        .nunique()
+        .pipe(lambda s: s[s >= n_tpts].index)
+    )
+    ns_pooled_long = ns_pooled_long[ns_pooled_long['src_subject_id'].isin(complete_subs)]
+    icc_p, lower_p, upper_p, *_ = sumsq_icc(
+        ns_pooled_long, sub_var='src_subject_id', sess_var='session', value_var='value'
+    )
+    ns_pool = pd.DataFrame({'icc': [icc_p], 'lower': [lower_p], 'upper': [upper_p]})
+
+    if ax is None:
+        fig, ax = plt.subplots()
+
+    # one grey KDE ridge for the shared brain ROI distribution
+    vals = brain_icc['icc'].dropna()
+    kde = gaussian_kde(vals)
+    x_grid = np.linspace(vals.min(), vals.max(), 200)
+    kde_y = kde(x_grid)
+    ax.fill_between(x_grid, 0, kde_y * scale, alpha=0.3, color='grey', label='Individual ROIs')
+    ax.plot(x_grid, kde_y * scale, color='grey', linewidth=0.8)
+
+    # both NS points overlaid on the same distribution
+    for ns_row, color, label in zip([ns_ind, ns_pool], ['steelblue', 'tomato'],
+                                    ['NS Scores: Timepoint Models', 'NS Scores: Pooled Model']):
+        icc_val = float(ns_row['icc'].iloc[0])
+        lower_val = float(ns_row['lower'].iloc[0])
+        upper_val = float(ns_row['upper'].iloc[0])
+        ax.errorbar(
+            x=icc_val, y=0,
+            xerr=[[icc_val - lower_val], [upper_val - icc_val]],
+            fmt='o', color=color, capsize=5, markersize=4, linewidth=2, zorder=10,
+            label=label,
+        )
+
+    ax.set_yticks([])
+    # ax.legend(fontsize=7, loc='upper left')
+    ax.legend(fontsize=8)
+    ax.set_xlabel('ICC')
+    ax.set_ylabel('')
+    ax.set_title('Temporal Stability ICC')
+    sns.despine(ax=ax)
+
+
+def plot_icc_collage(task: BaseTask, pooled_task: BaseTask,
+                     contrast: str, parameters: dict):
+    """Side-by-side figure: run ICC (plot_iccs) and temporal stability ICC."""
+    fig, (ax_run, ax_stab) = plt.subplots(1, 2, figsize=(10, 4), tight_layout=True,
+                                           sharex=True)
+    plot_iccs(task, contrast, parameters, ax=ax_run, palette='Set2')
+    plot_stability_iccs(task, pooled_task, contrast, parameters, ax=ax_stab)
 
 
 

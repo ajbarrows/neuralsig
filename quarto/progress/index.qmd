@@ -7,7 +7,20 @@ jupyter:
         display_name: "Brain Signature"
 ---
 
-## Model Diagnostics
+## Overview
+
+- Destrieux and ASEG subcortical ROIs were averaged across imaging runs weighted by degrees of freedom from the original GLM.
+- Filtered for recommended image inclusion
+- fMRI Beta weights averaged
+- Residualized for head motion (avg. FD), scanner, site, age, and sex
+
+
+**Behavioral Models (Linear Mixed-Effects):** 
+
+- Age, sex, site as covariates
+- Subject as random intercept
+
+
 
 ```{python}
 from display_functions import *

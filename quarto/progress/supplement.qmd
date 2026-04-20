@@ -5,6 +5,19 @@ jupyter:
         name: "brain_signature"
         language: "python"
         display_name: "Brain Signature"
+format:
+  pdf:
+    documentclass: article
+    papersize: letter
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    colorlinks: true
+    number-sections: true
+    fig-pos: 'H'
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    keep-tex: false
 ---
 
 

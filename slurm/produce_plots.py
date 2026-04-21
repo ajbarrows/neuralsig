@@ -222,44 +222,54 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
             task['nsig'].icc = {}
             task['nsig'].compute_iccs()
 
-    # --- Phase 1: non-brain-map jobs (parallelise) ---
-    jobs = []
+    # --- Phase 1a: LME-heavy jobs (sequential — conf_int() deadlocks under parallel BLAS) ---
+    for name, task in tasks.items():
+        pooled_task = (pooled_tasks[name] if pooled_tasks and name in pooled_tasks else None)
+        pooled_nsig = pooled_task['nsig'] if pooled_task is not None else None
+
+        for contrast in task['nsig'].contrasts:
+            try:
+                process_task_contrast(name, task, contrast, figure_path, parameters,
+                                      pooled_nsig=pooled_nsig)
+                print(f"finished ('process_task_contrast', '{name}', '{contrast}')")
+            except Exception as e:
+                print(f"error ('process_task_contrast', '{name}', '{contrast}'): {e}")
+
+    # --- Phase 1b: lightweight jobs (parallelise) ---
+    light_jobs = []
 
     for name, task in tasks.items():
         pooled_task = (pooled_tasks[name] if pooled_tasks and name in pooled_tasks else None)
         pooled_nsig = pooled_task['nsig'] if pooled_task is not None else None
 
         for contrast in task['nsig'].contrasts:
-            jobs.append((process_combined_collages,
-                         (name, task, contrast, figure_path, parameters),
-                         {'pooled_nsig': pooled_nsig}))
-            jobs.append((process_task_contrast,
-                         (name, task, contrast, figure_path, parameters),
-                         {'pooled_nsig': pooled_nsig}))
+            light_jobs.append((process_combined_collages,
+                               (name, task, contrast, figure_path, parameters),
+                               {'pooled_nsig': pooled_nsig}))
             if pooled_task is not None:
-                jobs.append((process_combined_behavioral,
-                             (name, task, pooled_task, contrast,
-                              figure_path, mappings, parameters),
-                             {}))
+                light_jobs.append((process_combined_behavioral,
+                                   (name, task, pooled_task, contrast,
+                                    figure_path, mappings, parameters),
+                                   {}))
 
         for contrast in task['nsig'].contrasts:
             for timepoint in task['nsig'].timepoints:
-                jobs.append((process_single_timepoint_contrast,
-                             (name, task, contrast, timepoint, figure_path,
-                              parameters, mappings),
-                             {}))
+                light_jobs.append((process_single_timepoint_contrast,
+                                   (name, task, contrast, timepoint, figure_path,
+                                    parameters, mappings),
+                                   {}))
 
     if pooled_tasks is not None:
         for name, pooled_task in pooled_tasks.items():
             for contrast in pooled_task['nsig'].contrasts:
-                jobs.append((process_single_timepoint_contrast,
-                             (name, pooled_task, contrast, 'pooled', figure_path,
-                              parameters, mappings),
-                             {}))
+                light_jobs.append((process_single_timepoint_contrast,
+                                   (name, pooled_task, contrast, 'pooled', figure_path,
+                                    parameters, mappings),
+                                   {}))
 
     with ProcessPoolExecutor(max_workers=n_jobs) as executor:
         futures = {executor.submit(fn, *args, **kwargs): (fn.__name__, args[0], args[2])
-                   for fn, args, kwargs in jobs}
+                   for fn, args, kwargs in light_jobs}
         for future in as_completed(futures):
             label = futures[future]
             try:
@@ -268,7 +278,7 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
             except Exception as e:
                 print(f"error {label}: {e}")
 
-    # --- Phase 2: brain-map jobs (sequential) ---
+    # --- Phase 2: brain-map jobs (sequential — LongModel LME calls deadlock under parallel BLAS) ---
     if brain_maps:
         for name, task in tasks.items():
             for contrast in task['nsig'].contrasts:

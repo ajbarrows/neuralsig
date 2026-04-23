@@ -6,6 +6,9 @@ quarto/_site/
 # notebooks/*
 notebooks/dev/*
 notebooks/misc/*
+notebooks/resources/*
+
+*.pdf
 
 reports/*
 

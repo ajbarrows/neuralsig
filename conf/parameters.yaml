@@ -68,8 +68,8 @@ contrast_names:
     "lra-sra": "Large vs. Small Reward Ant."
     "sla-na": "Small Loss Ant. vs. Neutral"
     "sra-na": "Small Reward Ant. vs. Neutral"
-    "lpf-lnf": "Loss Positive vs. Negative Feedback"
-    "rpf-rnf": "Reward Positive vs. Negative Feedback"
+    "lpf-lnf": "Loss Pos. vs. Neg. Feedback"
+    "rpf-rnf": "Reward Pos. vs. Neg. Feedback"
 
 nback_contrasts:
   - ['2b', '0b']

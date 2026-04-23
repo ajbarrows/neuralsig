@@ -1147,11 +1147,16 @@ class LongModel:
                 .reset_index()
             )
 
-        df = self.data[contrast]['ind'].pipe(_define_baseline_age)
-
         sex_var = f"C(sex, Treatment(reference='{sex_ref}'))"
         tpt_var = f"C(eventname, Treatment(reference='{tpt_ref}'))"
         motion_var = f"{self.task_name}_motion"
+
+        df = (
+            self.data[contrast]['ind']
+            .pipe(_define_baseline_age)
+            .dropna(subset=['diff', motion_var, 'sex', 'eventname'])
+            .reset_index(drop=True)
+        )
 
         fm = f"diff ~ {tpt_var} + {sex_var} + {motion_var}"
 

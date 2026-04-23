@@ -34,7 +34,7 @@ def display_collage(task_name: str, contrast: str, parameters:dict, plot_path: s
     display(Markdown("  "))
 
     display(Markdown("#### Run1-Run2 Reliability (ICC)"))
-    _img(f"{fstem}icc_{contrast}.png", "width=50%")
+    _img(f"{fstem}icc_collage_{contrast}.png")
     display(Markdown("  "))
 
     display(Markdown("#### Neural Signature Difference Scores Over Time"))

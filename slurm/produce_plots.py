@@ -235,48 +235,56 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
             except Exception as e:
                 print(f"error ('process_task_contrast', '{name}', '{contrast}'): {e}")
 
-    # --- Phase 1b: lightweight jobs (parallelise) ---
-    light_jobs = []
-
+    # --- Phase 1b: lightweight jobs (sequential — large MID objects OOM parallel workers) ---
     for name, task in tasks.items():
         pooled_task = (pooled_tasks[name] if pooled_tasks and name in pooled_tasks else None)
         pooled_nsig = pooled_task['nsig'] if pooled_task is not None else None
 
         for contrast in task['nsig'].contrasts:
-            light_jobs.append((process_combined_collages,
-                               (name, task, contrast, figure_path, parameters),
-                               {'pooled_nsig': pooled_nsig}))
+            if pooled_nsig is not None:
+                try:
+                    process_combined_collages(name, task, contrast, figure_path, parameters,
+                                              pooled_nsig=pooled_nsig)
+                    print(f"finished ('process_combined_collages', '{name}', '{contrast}')")
+                except Exception as e:
+                    print(f"error ('process_combined_collages', '{name}', '{contrast}'): {e}")
+
             if pooled_task is not None:
-                light_jobs.append((process_combined_behavioral,
-                                   (name, task, pooled_task, contrast,
-                                    figure_path, mappings, parameters),
-                                   {}))
+                try:
+                    process_combined_behavioral(name, task, pooled_task, contrast,
+                                                figure_path, mappings, parameters)
+                    print(f"finished ('process_combined_behavioral', '{name}', '{contrast}')")
+                except Exception as e:
+                    print(f"error ('process_combined_behavioral', '{name}', '{contrast}'): {e}")
 
         for contrast in task['nsig'].contrasts:
             for timepoint in task['nsig'].timepoints:
-                light_jobs.append((process_single_timepoint_contrast,
-                                   (name, task, contrast, timepoint, figure_path,
-                                    parameters, mappings),
-                                   {}))
+                try:
+                    process_single_timepoint_contrast(name, task, contrast, timepoint,
+                                                      figure_path, parameters, mappings)
+                    print(f"finished ('process_single_timepoint_contrast', '{name}', '{contrast}')")
+                except Exception as e:
+                    print(f"error ('process_single_timepoint_contrast', '{name}', '{contrast}'): {e}")
+
+        for contrast in task['nsig'].contrasts:
+            try:
+                plot_ns_scores_overtime(task['nsig'], contrast, parameters)
+                save_plot("ns_scores_overtime", task['nsig'].task_name, contrast,
+                          fpath=figure_path)
+                plt.close()
+                print(f"finished ('ns_scores_overtime', '{name}', '{contrast}')")
+            except Exception as e:
+                print(f"error ('ns_scores_overtime', '{name}', '{contrast}'): {e}")
 
     if pooled_tasks is not None:
         for name, pooled_task in pooled_tasks.items():
             for contrast in pooled_task['nsig'].contrasts:
-                light_jobs.append((process_single_timepoint_contrast,
-                                   (name, pooled_task, contrast, 'pooled', figure_path,
-                                    parameters, mappings),
-                                   {}))
-
-    with ProcessPoolExecutor(max_workers=n_jobs) as executor:
-        futures = {executor.submit(fn, *args, **kwargs): (fn.__name__, args[0], args[2])
-                   for fn, args, kwargs in light_jobs}
-        for future in as_completed(futures):
-            label = futures[future]
-            try:
-                future.result()
-                print(f"finished {label}")
-            except Exception as e:
-                print(f"error {label}: {e}")
+                try:
+                    process_single_timepoint_contrast(name, pooled_task, contrast, 'pooled',
+                                                      figure_path, parameters, mappings)
+                    print(f"finished ('process_single_timepoint_contrast', '{name}', 'pooled')")
+                except Exception as e:
+                    print(f"error ('process_single_timepoint_contrast', '{name}', 'pooled'): {e}")
 
     # --- Phase 2: brain-map jobs (sequential — LongModel LME calls deadlock under parallel BLAS) ---
     if brain_maps:
@@ -288,26 +296,6 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
                     print(f"finished brain maps {name} - {contrast}")
                 except Exception as e:
                     print(f"error brain maps {name} - {contrast}: {e}")
-
-        for name, task in tasks.items():
-            for contrast in task['nsig'].contrasts:
-                for timepoint in task['nsig'].timepoints:
-                    try:
-                        process_single_timepoint_brainmaps(
-                            name, task, contrast, timepoint, figure_path, parameters)
-                        print(f"finished brain maps {name} - {timepoint} - {contrast}")
-                    except Exception as e:
-                        print(f"error brain maps {name} - {timepoint} - {contrast}: {e}")
-
-        if pooled_tasks is not None:
-            for name, pooled_task in pooled_tasks.items():
-                for contrast in pooled_task['nsig'].contrasts:
-                    try:
-                        process_single_timepoint_brainmaps(
-                            name, pooled_task, contrast, 'pooled', figure_path, parameters)
-                        print(f"finished pooled brain maps {name} - {contrast}")
-                    except Exception as e:
-                        print(f"error pooled brain maps {name} - {contrast}: {e}")
 
     # plot_crosstask_correlations(tasks, figure_path)
 
@@ -352,21 +340,34 @@ if __name__ == "__main__":
 
     import argparse
 
+    TASK_KEYS = {
+        'mid':   'MID',
+        'nback': 'N-Back',
+        'sst':   'SST',
+    }
+
     parser = argparse.ArgumentParser(description="Produce plots for neural signature models.")
+    parser.add_argument(
+        "task",
+        choices=list(TASK_KEYS.keys()),
+        help="Which task to process (mid, nback, sst).",
+    )
     parser.add_argument(
         "--no-brain-maps",
         dest="brain_maps",
         action="store_false",
         default=True,
-        help="Skip computationally intensive brain map plots (neuralsig features, structural correlations).",
+        help="Skip computationally intensive brain map plots.",
     )
     parser.add_argument(
         "--n-jobs",
         type=int,
         default=None,
-        help="Workers for parallel (non-brain-map) plots. Default: number of CPUs.",
+        help="Workers for parallel plots. Default: number of CPUs.",
     )
     args = parser.parse_args()
+    task_key = args.task
+    task_name = TASK_KEYS[task_key]
 
     sns.set_context("paper")
 
@@ -374,42 +375,20 @@ if __name__ == "__main__":
     parameters = load_yaml("../conf/parameters.yaml")
     mappings = load_yaml("../conf/mappings.yaml")
 
-    # load task objects
-    mid = BaseTask.load(filepaths['nsig_model_path'] + 'mid.pkl')
-    nback = BaseTask.load(filepaths['nsig_model_path'] + 'nback.pkl')
-    sst = BaseTask.load(filepaths['nsig_model_path'] + 'sst.pkl')
+    nsig    = BaseTask.load(filepaths['nsig_model_path'] + f'{task_key}.pkl')
+    behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + f'{task_key}.pkl')
+    long    = LongModel.load(filepaths['longitudinal_model_path'] + f'{task_key}.pkl')
+    nsig_pooled     = BaseTask.load(filepaths['nsig_model_path'] + f'{task_key}_pooled.pkl')
+    behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + f'{task_key}_pooled.pkl')
 
-    # load behavioral objects
-    mid_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'mid.pkl')
-    nback_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'nback.pkl')
-    sst_behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + 'sst.pkl')
+    # Restrict plotting to the contrasts defined in parameters['contrast_names'],
+    # which may be a subset of what the model was fitted with (e.g. MID has 10, not 37).
+    active_contrasts = parameters['contrast_names'][task_key]
+    for obj in (nsig, nsig_pooled):
+        obj.contrasts = {k: v for k, v in obj.contrasts.items() if k in active_contrasts}
 
-    # load longitudinal objects
-    mid_long = LongModel.load(filepaths['longitudinal_model_path'] + 'mid.pkl')
-    nback_long = LongModel.load(filepaths['longitudinal_model_path'] + 'nback.pkl')
-    sst_long = LongModel.load(filepaths['longitudinal_model_path'] + 'sst.pkl')
-
-    # load pooled neural signature models
-    mid_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'mid_pooled.pkl')
-    nback_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'nback_pooled.pkl')
-    sst_pooled = BaseTask.load(filepaths['nsig_model_path'] + 'sst_pooled.pkl')
-
-    # load pooled behavioral models
-    mid_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'mid_pooled.pkl')
-    nback_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'nback_pooled.pkl')
-    sst_behavior_pooled = BehaviorModel.load(filepaths['behavioral_model_path'] + 'sst_pooled.pkl')
-
-    tasks = {
-        'N-Back': {'nsig': nback, 'behavior': nback_behavior, 'long': nback_long},
-        'MID': {'nsig': mid, 'behavior': mid_behavior, 'long': mid_long},
-        'SST': {'nsig': sst, 'behavior': sst_behavior, 'long': sst_long}
-    }
-
-    pooled_tasks = {
-        'N-Back': {'nsig': nback_pooled, 'behavior': nback_behavior_pooled},
-        'MID': {'nsig': mid_pooled, 'behavior': mid_behavior_pooled},
-        'SST': {'nsig': sst_pooled, 'behavior': sst_behavior_pooled},
-    }
+    tasks = {task_name: {'nsig': nsig, 'behavior': behavior, 'long': long}}
+    pooled_tasks = {task_name: {'nsig': nsig_pooled, 'behavior': behavior_pooled}}
 
     run_linear_processing(tasks, filepaths['figure_path'], parameters, mappings,
                           pooled_tasks=pooled_tasks, brain_maps=args.brain_maps,

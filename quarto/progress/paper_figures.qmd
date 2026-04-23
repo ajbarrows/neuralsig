@@ -1,0 +1,8 @@
+---
+title: "Paper Figures"
+---
+
+![Figure 1](../reports/figures/paper/fig1_classifier_performance.png)
+
+![](../reports/figures/paper/fig2_phenotype_associations.png)
+

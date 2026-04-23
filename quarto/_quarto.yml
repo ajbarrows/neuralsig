@@ -16,39 +16,17 @@ website:
         text: "Home"
       - href: progress/index.qmd
         text: Progress
-      - href: presentations/index.qmd
-        text: Presentations
-      - href: papers/index.qmd
-        text: Papers
-      - href: abstracts/index.qmd
-        text: Abstracts
+      # - href: presentations/index.qmd
+      #   text: Presentations
+      # - href: papers/index.qmd
+      #   text: Papers
+      # - href: abstracts/index.qmd
+      #   text: Abstracts
   sidebar:
     - id: progress
       style: "docked"
       contents:
         - auto: "progress/"
-
-  # sidebar:
-  #   style: "docked"
-  #   contents:
-  #     - text: "About"
-  #       href: index.qmd
-  #     - section: "Neural Signature"
-  #       contents:
-  #         - href: diagnostics.qmd
-  #         - href: behavioral.qmd
-  #         - href: longitudinal.qmd
-  #     - section: "Models"
-  #       contents:
-  #         - href: crosstask.qmd
-  #         - href: structural.qmd
-  #         - href: psych.qmd
-  #     - section: "Sensitivity Analyses"
-  #       contents:
-  #         - href: complete_cases.qmd
-  #     - section: "Other Projects"
-  #       contents:
-  #         - href: cannabis_differences.qmd
 
 format:
   html:

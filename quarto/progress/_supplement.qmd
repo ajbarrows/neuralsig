@@ -18,15 +18,18 @@ format:
     fig-cap-location: bottom
     tbl-cap-location: top
     keep-tex: false
+    toc: true
 ---
 
 
 ```{python}
+#| echo: false
 from display_functions import *
 ```
 
 
 ```{python}
+#| echo: false
 #| output: asis
 produce_model_diagnostic_supplement(tasks, parameters, plot_path)
 ```

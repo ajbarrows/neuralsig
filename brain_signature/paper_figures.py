@@ -117,6 +117,9 @@ def reshape_behavioral_summary(summary: pd.DataFrame, mappings: dict) -> pd.Data
 # Figure 1 – Classifier performance (AUC + run ICC)
 # ---------------------------------------------------------------------------
 
+_DEFAULT_TASK_PALETTES = {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}
+
+
 def plot_classifier_performance(
     tasks: list,
     pooled_tasks: dict,
@@ -124,6 +127,10 @@ def plot_classifier_performance(
     contrast_names: dict,
     mid_contrasts: list,
     col_labels: Optional[list] = None,
+    fig_height: Optional[float] = None,
+    row_height_per_contrast: float = 0.35,
+    spacer_height: float = 0.75,
+    task_palettes: Optional[dict] = None,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
     """Combined AUC + ICC figure across all tasks and timepoints.
@@ -137,50 +144,110 @@ def plot_classifier_performance(
         mid_contrasts: Ordered list of MID contrast keys from get_mid_contrasts().
         col_labels: Display labels for each timepoint column (excluding pooled).
             Defaults to ["Baseline", "Year 2", "Year 4", "Year 6"].
+        fig_height: Total figure height in inches. If None, computed automatically
+            from row_height_per_contrast and spacer_height.
+        row_height_per_contrast: Inches allocated per contrast in each AUC/ICC row.
+            Only used when fig_height is None. Default 0.35.
+        spacer_height: Relative height of header and inter-task spacer rows as a
+            fraction of a single-contrast row. Default 0.75.
+        task_palettes: Dict mapping task_name to a seaborn palette name used for
+            the ICC violin plots. Defaults to
+            {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}.
         save_path: If provided, save the figure here.
     """
+    if task_palettes is None:
+        task_palettes = _DEFAULT_TASK_PALETTES
     if col_labels is None:
         col_labels = ["Baseline", "Year 2", "Year 4", "Year 6"]
 
-    mid_contrasts_named = [contrast_names[c] for c in mid_contrasts]
+    def _order_contrasts(task_name, contrasts):
+        auc_order = (
+            summary
+            .query(f"task == '{task_name}' and timepoint == 'pooled' and scope == 'both'")
+            .set_index("contrast")["mean_scores_roc_auc"]
+        )
+        return sorted(
+            [contrast_names[c] for c in contrasts],
+            key=lambda name: auc_order.get(name, 0),
+            reverse=True,
+        )
+
+    task_contrasts_named = {
+        task.task_name: _order_contrasts(
+            task.task_name,
+            mid_contrasts if task.task_name == "mid" else task.contrasts,
+        )
+        for task in tasks
+    }
 
     n_tasks = len(tasks)
     timepoints = tasks[0].timepoints
     all_col_labels = [""] + col_labels + ["Pooled"]
     n_cols = len(all_col_labels)
 
+    # number of contrasts per task (drives row heights)
+    task_n_contrasts = []
+    for task in tasks:
+        if task.task_name == "mid":
+            task_n_contrasts.append(len(mid_contrasts))
+        else:
+            task_n_contrasts.append(
+                int(summary.query("task == @task.task_name")["contrast"].nunique())
+            )
+
     # header row + per-task (auc, icc) rows, with spacers between tasks
-    height_ratios = [0.75]
-    for i in range(n_tasks):
-        height_ratios += [1, 1]
+    # row heights proportional to each task's contrast count
+    height_ratios = [spacer_height]
+    spacer_rows = {0}  # header row also hides label axes, tracked separately
+    for i, nc in enumerate(task_n_contrasts):
+        height_ratios += [nc, nc]
         if i < n_tasks - 1:
-            height_ratios += [0.75]
+            spacer_rows.add(len(height_ratios))
+            height_ratios += [spacer_height]
     n_rows = len(height_ratios)
 
+    if fig_height is None:
+        total_contrast_rows = sum(task_n_contrasts) * 2
+        n_spacers = n_tasks  # header + inter-task spacers
+        fig_height = total_contrast_rows * row_height_per_contrast + n_spacers * 0.4
+
     fig, axs = plt.subplots(
-        nrows=n_rows, ncols=n_cols, figsize=(20, 12),
+        nrows=n_rows, ncols=n_cols, figsize=(20, fig_height),
         gridspec_kw={"height_ratios": height_ratios},
     )
 
-    # hide inter-task spacer rows
-    for r, ratio in enumerate(height_ratios):
-        if ratio == 0.75 and r > 0:
+    # hide inter-task spacer rows (skip header row 0 — handled below)
+    for r in spacer_rows:
+        if r > 0:
             for j in range(n_cols):
                 axs[r, j].set_visible(False)
+
+    # share x-axes across all AUC panels and across all ICC panels
+    auc_rows = [1 + i * 3 for i in range(n_tasks)]
+    icc_rows = [2 + i * 3 for i in range(n_tasks)]
+    ref_auc = axs[auc_rows[0], 1]
+    ref_icc = axs[icc_rows[0], 1]
+    for r in auc_rows:
+        for j in range(1, n_cols):
+            axs[r, j].sharex(ref_auc)
+    for r in icc_rows:
+        for j in range(1, n_cols):
+            axs[r, j].sharex(ref_icc)
 
     # column headers
     axs[0, 0].set_axis_off()
     for j, label in enumerate(all_col_labels[1:], start=1):
-        axs[0, j].text(0.5, 0.75, label, ha="center", va="bottom", weight="bold")
+        axs[0, j].text(
+            0.5, 0.75, label, ha="center", va="bottom",
+            fontsize=12, fontstyle="normal", weight="semibold"
+        )
         axs[0, j].set_axis_off()
 
     for i, task in enumerate(tasks):
         row_offset = 1 + i * 3
         pooled_task = pooled_tasks.get(task.task_name)
-        mid_cat = (
-            CategoricalDtype(categories=mid_contrasts_named, ordered=True)
-            if task.task_name == "mid" else "category"
-        )
+        ordered_contrasts = task_contrasts_named[task.task_name]
+        cat_dtype = CategoricalDtype(categories=ordered_contrasts, ordered=True)
 
         for partition_idx, partition in enumerate(["auc", "icc"]):
             row = row_offset + partition_idx
@@ -190,7 +257,7 @@ def plot_classifier_performance(
                 axs[row, 0].text(
                     0.05, 0.1,
                     TASK_NAME_MAP.get(task.task_name, task.task_name),
-                    weight="bold",
+                    fontsize=12, fontstyle="normal", weight="semibold"
                 )
 
             for j, timepoint in enumerate(timepoints + ["pooled"]):
@@ -209,9 +276,8 @@ def plot_classifier_performance(
                             upper_err=lambda x: x["upper"] - x["mean_scores_roc_auc"],
                         )
                     )
-                    if task.task_name == "mid":
-                        sub = sub.query("contrast in @mid_contrasts_named")
-                    sub = sub.assign(contrast=lambda x: x["contrast"].astype(mid_cat))
+                    sub = sub.query("contrast in @ordered_contrasts")
+                    sub = sub.assign(contrast=lambda x: x["contrast"].astype(cat_dtype))
 
                     ax.errorbar(
                         x=sub["mean_scores_roc_auc"],
@@ -243,22 +309,23 @@ def plot_classifier_performance(
                         .replace(contrast_names)
                     )
 
-                    if task.task_name == "mid":
-                        brain = brain.query("contrast in @mid_contrasts_named").assign(
-                            contrast=lambda x: x["contrast"].astype(mid_cat)
-                        )
-                        ns = ns.query("contrast in @mid_contrasts_named").assign(
-                            contrast=lambda x: x["contrast"].astype(mid_cat)
-                        )
+                    brain = brain.query("contrast in @ordered_contrasts").assign(
+                        contrast=lambda x: x["contrast"].astype(cat_dtype)
+                    )
+                    ns = ns.query("contrast in @ordered_contrasts").assign(
+                        contrast=lambda x: x["contrast"].astype(cat_dtype)
+                    )
 
                     ax.errorbar(
-                        x=ns["icc"], y=ns["contrast"],
+                        x=ns["icc"], y=ns["contrast"].cat.codes,
                         xerr=[ns["icc"] - ns["lower"], ns["upper"] - ns["icc"]],
                         fmt="o", color="black", capsize=2, markersize=3, linewidth=1,
                     )
                     sns.violinplot(
                         data=brain, x="icc", y="contrast",
-                        inner=None, palette="Set2", ax=ax,
+                        inner=None,
+                        palette=task_palettes.get(task.task_name, "Set2"),
+                        ax=ax,
                     )
                     ax.set_xlabel("Run1-Run2 ICC")
 
@@ -269,7 +336,7 @@ def plot_classifier_performance(
     sns.despine()
 
     if save_path:
-        plt.savefig(save_path, bbox_inches="tight")
+        plt.savefig(save_path, bbox_inches="tight", dpi=300)
 
     return fig
 
@@ -410,11 +477,14 @@ def plot_phenotype_associations(
             ax = axs[i, j]
 
             if j == 0:
-                ax.text(0.01, 0.5, row_display[i], weight="bold")
+                ax.text(0.01, 0.5, row_display[i], fontsize=12,fontstyle="normal", weight="semibold")
                 ax.set_axis_off()
 
             elif i == 0:
-                ax.text(0.25, 0.5, group, weight="bold", horizontalalignment="left")
+                ax.text(
+                    0.25, 0.5, group,
+                    fontsize=11,fontstyle="normal", weight="semibold"
+                )
                 ax.set_axis_off()
 
             else:
@@ -430,7 +500,7 @@ def plot_phenotype_associations(
     sns.despine()
 
     if save_path:
-        plt.savefig(save_path, bbox_inches="tight")
+        plt.savefig(save_path, bbox_inches="tight", dpi=300)
 
     return fig
 

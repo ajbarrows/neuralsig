@@ -708,9 +708,6 @@ class BaseTask:
         timepoints: tuple[str, ...] | list[str] = None,  # required if mode="timepoint"
         subjects: list[str] | None = None,     # optional: restrict to a subset of subjects
     ):
-        def sumsq_single(df: pd.DataFrame):
-            return sumsq_icc(df, sub_var='src_subject_id', sess_var='session', value_var='value')[0]
-
         ns_df, brain_df = self._get_icc_data(
             contrast=contrast,
             mode=mode,
@@ -719,7 +716,24 @@ class BaseTask:
             subjects=subjects,
         )
 
-        icc, lower, upper, *_ = sumsq_icc(ns_df, sub_var='src_subject_id', sess_var='session', value_var='value')
+        # When data contains multiple timepoints per subject (pooled models), each
+        # subject×session cell has >1 row — one per eventname. sumsq_icc expects
+        # exactly one observation per (subject, session) pair, so we use a composite
+        # key to treat each (subject, timepoint) as an independent unit.
+        multi_tpt = (ns_df.groupby(['src_subject_id', 'session']).size() > 1).any()
+        if multi_tpt:
+            ns_df = ns_df.copy()
+            brain_df = brain_df.copy()
+            ns_df['_subject_key'] = ns_df['src_subject_id'] + '_' + ns_df['eventname']
+            brain_df['_subject_key'] = brain_df['src_subject_id'] + '_' + brain_df['eventname']
+            sub_var = '_subject_key'
+        else:
+            sub_var = 'src_subject_id'
+
+        def sumsq_single(df: pd.DataFrame):
+            return sumsq_icc(df, sub_var=sub_var, sess_var='session', value_var='value')[0]
+
+        icc, lower, upper, *_ = sumsq_icc(ns_df, sub_var=sub_var, sess_var='session', value_var='value')
         meta = dict(contrast=contrast, timepoint=timepoint or "all_timepoints")
 
         ns_icc = pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0]).assign(**meta)
@@ -872,6 +886,7 @@ class BehaviorModel:
                 .pipe(pd.DataFrame) # may still be bp.Dataset object
                 .apply(self.clean_categorical)
                 .pipe(self._drop_duplicates)
+                .pipe(lambda df: df.loc[:, df.notna().mean() >= na_thresh])
                 .dropna()
                 .pipe(self._assemble_predictors, scopes)
         )
@@ -961,10 +976,11 @@ class BehaviorModel:
                 )
 
         def extract_relevant_coefficients(mod, scope_vars, dep_var, scope):
-            fe_params = mod.fe_params.index
-            params = mod.params.loc[fe_params]
-            pvalues = mod.pvalues.loc[fe_params]
-            ci = mod.conf_int().loc[fe_params]
+            # LME exposes fixed-effect indices via fe_params; GLM/Logit uses params directly
+            idx = mod.fe_params.index if hasattr(mod, 'fe_params') else mod.params.index
+            params = mod.params.loc[idx]
+            pvalues = mod.pvalues.loc[idx]
+            ci = mod.conf_int().loc[idx]
 
             return (pd.DataFrame()
                         .assign(
@@ -985,21 +1001,34 @@ class BehaviorModel:
             y = data_scopes['dependent_vars'][dep_var]
 
             scope_vars = list(data_scopes[scope])
+            is_binary = pd.api.types.is_categorical_dtype(y)
 
-            if pd.api.types.is_categorical_dtype(y):
+            if is_binary:
+                # Binary outcome (e.g. KSADS symptom presence): use logistic regression.
+                # Coefficients are log-odds. Site is already a fixed-effect covariate so
+                # we drop the LME random intercept without losing site control.
                 y = y.cat.codes.astype(float)
             else:
                 y = zscore(y)
 
             X_const = sm.add_constant(X, has_constant='add')
 
-            mod = sm.MixedLM(
-                endog=y,
-                exog=X_const,
-                groups=groups,
-            ).fit(reml=False)
-
-            coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+            try:
+                if is_binary:
+                    mod = sm.Logit(endog=y, exog=X_const).fit(disp=False)
+                else:
+                    mod = sm.MixedLM(
+                        endog=y,
+                        exog=X_const,
+                        groups=groups,
+                    ).fit(reml=False)
+                coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
+            except (np.linalg.LinAlgError, Exception) as e:
+                print(
+                    f"WARNING: skipping fit "
+                    f"[{timepoint} / {contrast} / {scope} / {dep_var}]: {e}"
+                )
+                coefs = pd.DataFrame()
 
             return {'coefs': coefs}
 
@@ -1118,11 +1147,16 @@ class LongModel:
                 .reset_index()
             )
 
-        df = self.data[contrast]['ind'].pipe(_define_baseline_age)
-
         sex_var = f"C(sex, Treatment(reference='{sex_ref}'))"
         tpt_var = f"C(eventname, Treatment(reference='{tpt_ref}'))"
         motion_var = f"{self.task_name}_motion"
+
+        df = (
+            self.data[contrast]['ind']
+            .pipe(_define_baseline_age)
+            .dropna(subset=['diff', motion_var, 'sex', 'eventname'])
+            .reset_index(drop=True)
+        )
 
         fm = f"diff ~ {tpt_var} + {sex_var} + {motion_var}"
 

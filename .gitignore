@@ -4,6 +4,11 @@ quarto/_site/
 
 # exclude scratch work
 # notebooks/*
+notebooks/dev/*
+notebooks/misc/*
+notebooks/resources/*
+
+*.pdf
 
 reports/*
 

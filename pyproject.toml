@@ -31,6 +31,9 @@ dependencies = [
     "matplotlib>=3.8",
     "ipykernel>=7.2.0",
     "openpyxl>=3.1.5",
+    "rpy2>=3.6.7",
+    "joypy>=0.2.6",
+    "yabplot",
 ]
 
 [dependency-groups]
@@ -44,6 +47,9 @@ dev = [
 override-dependencies = [
     "matplotlib>=3.8",
     "seaborn>=0.13.0",
+    "pandas==1.5.3",
+    "numpy==1.23.5",
+    "scikit-image==0.24.0",
 ]
 
 [tool.ruff]

@@ -60,33 +60,16 @@ contrast_names:
     "is-cg": "Incorrect Stop vs. Correct Go"
     "cs-is": "Correct Stop vs Incorrect Stop"
   mid:
-    "lra-na": "Large Reward Anticipation vs. Neutral Anticipation"
-    "ra-na": "Reward Anticipation vs. Neutral Anticipation" 
-    "lla-na": "Large Loss Anticipation vs. Neutral Anticipation"
-    "la-na": "Loss Anticipation vs. Neutral Anticipation"
-    "lla-sla": "Large vs. Small Loss Anticipation"
-    "lra-sra": "Large vs. Small Reward Anticipation"
-    "sla-na": "Small Loss Anticipation vs. Neutral Anticipation"
-    "sra-na": "Small Reward Anticipation vs. Neutral Anticipation"
-    "lpf-lnf": "Loss Positive vs. Negative Feedback"
-    "lra_lla-na": "Large Reward & Large Loss Anticipation vs. Neutral Anticipation"
-    "ra_la-na": "Reward & Loss Anticipation vs. Neutral Anticipation"
-    "lra-lla": "Large Reward Anticipation vs. Large Loss Anticipation"
-    "ra-la": "Reward Anticipation vs. Loss Anticipation"
-    "lrpf-npf": "Large Reward Positive Feedback vs. Neutral Positive Feedback"
-    "rpf-npf": "Reward Positive Feedback vs. Neutral Positive Feedback"
-    "lrnf-nnf": "Large Reward Negative Feedback vs. Neutral Negative Feedback"
-    "rnf-nnf": "Reward Negative Feedback vs. Neutral Negative Feedback"
-    "llpf-npf": "Large Loss Positive Feedback vs. Neutral Positive Feedback"
-    "lpf-npf": "Loss Positive Feedback vs. Neutral Positive Feedback"
-    "llnf-nnf": "Large Loss Negative Feedback vs. Neutral Negative Feedback"
-    "lnf-nnf": "Loss Negative Feedback vs. Neutral Negative Feedback"
-    "lrpf-llnf": "Large Reward Positive Feedback vs. Large Loss Negative Feedback"
-    "lrpf-lrnf": "Large Reward Positive Feedback vs. Large Reward Negative Feedback"
-    "rpf-lnf": "Reward Positive Feedback vs. Loss Negative Feedback"
-    "rpf-rnf": "Reward Positive Feedback vs. Reward Negative Feedback"
-    "rpf_lpf-npf": "Reward & Loss Positive Feedback vs. Neutral Positive Feedback"
-    "rpf_lpf-rnf_lnf": "Reward & Loss Positive Feedback vs. Reward & Loss Negative Feedback"
+    "lla-na": "Large Loss Ant. vs. Neutral"
+    "lra-na": "Large Reward Ant. vs. Neutral"
+    "la-na": "Loss Ant. vs. Neutral"
+    "ra-na": "Reward Ant. vs. Neutral"
+    "lla-sla": "Large vs. Small Loss Ant."
+    "lra-sra": "Large vs. Small Reward Ant."
+    "sla-na": "Small Loss Ant. vs. Neutral"
+    "sra-na": "Small Reward Ant. vs. Neutral"
+    "lpf-lnf": "Loss Pos. vs. Neg. Feedback"
+    "rpf-rnf": "Reward Pos. vs. Neg. Feedback"
 
 nback_contrasts:
   - ['2b', '0b']
@@ -132,3 +115,26 @@ task_names:  {
   'MID': 'mid',
   'SST': 'sst'
 }
+
+condition_names:
+  mid:
+    lla: "Large Loss Anticipation"
+    lra: "Large Reward Anticipation"
+    la: "Loss Anticipation"
+    ra: "Reward Anticipation"
+    sla: "Small Loss Anticipation"
+    sra: "Small Reward Anticipation"
+    na: "Neutral Anticipation"
+    lpf: "Loss Positive Feedback"
+    lnf: "Loss Negative Feedback"
+    rpf: "Reward Positive Feedback"
+    rnf: "Reward Negative Feedback"
+  sst:
+    cs: "Correct Stop"
+    cg: "Correct Go"
+    is: "Incorrect Stop"
+  nback:
+    "2b": "2-Back"
+    "0b": "0-Back"
+    face: "Faces"
+    place: "Places"

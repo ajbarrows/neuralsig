@@ -8,6 +8,6 @@ author: "Tony Barrows"
 ## Sections
 
 - [**Progress**](progress/index.qmd) — Research updates, figures, and analyses
-- [**Presentations**](presentations/index.qmd) — Conference talks and seminar slides
+<!-- - [**Presentations**](presentations/index.qmd) — Conference talks and seminar slides
 - [**Papers**](papers/index.qmd) — Journal articles and preprints
-- [**Abstracts**](abstracts/index.qmd) — Conference abstracts and extended abstracts
+- [**Abstracts**](abstracts/index.qmd) — Conference abstracts and extended abstracts -->

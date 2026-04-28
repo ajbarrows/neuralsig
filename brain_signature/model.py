@@ -187,25 +187,30 @@ class BaseTask:
             )
         
         def ensure_unique(df, cond1, cond0):
-            subject = 'src_subject_id'
+            # Require both conditions to be present within the same wave (eventname),
+            # not just anywhere across all waves. This prevents subjects who have
+            # cond1 at one wave and cond0 at a different wave from leaking into a
+            # given wave's training/evaluation set.
+            df_reset = df.reset_index()
 
-            def get_unique_subs(df, condition):
-            
-                return set(
-                    df
-                    .query("cond == @condition")
-                    .index.get_level_values('src_subject_id')
-                )
+            cond1_pairs = set(zip(
+                df_reset.query("cond == @cond1")['src_subject_id'],
+                df_reset.query("cond == @cond1")['eventname'],
+            ))
+            cond0_pairs = set(zip(
+                df_reset.query("cond == @cond0")['src_subject_id'],
+                df_reset.query("cond == @cond0")['eventname'],
+            ))
+            valid_pairs = cond1_pairs & cond0_pairs
 
-            cond0_subs = get_unique_subs(df, cond0)
-            cond1_subs = get_unique_subs(df, cond1)
+            mask = [
+                (s, e) in valid_pairs
+                for s, e in zip(df_reset['src_subject_id'], df_reset['eventname'])
+            ]
+            result = df_reset[mask]
 
-            unique_subs = cond0_subs.intersection(cond1_subs)
-
-            return (
-                df
-                .query("src_subject_id in @unique_subs")
-            )
+            index_cols = [c for c in df.index.names if c is not None]
+            return result.set_index(index_cols) if index_cols else result
 
 
         # binarize condition (predictably)

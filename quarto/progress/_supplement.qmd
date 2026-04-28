@@ -31,6 +31,12 @@ from display_functions import *
 ```{python}
 #| echo: false
 #| output: asis
+produce_paper_tables()
+```
+
+```{python}
+#| echo: false
+#| output: asis
 produce_model_diagnostic_supplement(tasks, parameters, plot_path)
 ```
 

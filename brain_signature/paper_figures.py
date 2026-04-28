@@ -14,6 +14,13 @@ TASK_NAME_MAP = {
     "mid": "MID",
 }
 
+_TIMEPOINT_LABELS = {
+    "baseline_year_1_arm_1":       "Baseline",
+    "2_year_follow_up_y_arm_1":    "Year 2",
+    "4_year_follow_up_y_arm_1":    "Year 4",
+    "6_year_follow_up_y_arm_1":    "Year 6",
+}
+
 GROUPINGS_MAP = {
     "upps": "UPPS",
     "nihtbx": "NIH Toolbox",
@@ -563,3 +570,184 @@ def format_logistic_table(
         .sort_values(["Task", "Contrast", "Outcome"])
         .reset_index(drop=True)
     )
+
+
+# ---------------------------------------------------------------------------
+# Figure 4 – Developmental trajectories
+# ---------------------------------------------------------------------------
+
+def get_complete_case_subjects(task, contrast: str) -> list:
+    """Return subjects with neural signature predictions at every timepoint."""
+    sets = [
+        set(task.neural_signature[tp][contrast]["predictions"]
+            .reset_index()["src_subject_id"])
+        for tp in task.timepoints
+    ]
+    return list(set.intersection(*sets))
+
+
+def compute_timepoint_icc(task, contrast: str) -> dict:
+    """Compute NS and brain-ROI ICC across all timepoints for complete cases."""
+    subjects = get_complete_case_subjects(task, contrast)
+    return task._get_icc(
+        contrast=contrast,
+        mode="timepoint",
+        timepoints=task.timepoints,
+        subjects=subjects,
+    )
+
+
+def plot_developmental_figure(
+    tasks: list,
+    focal_contrasts: dict,
+    col_labels: Optional[list] = None,
+    task_palettes: Optional[dict] = None,
+    save_path: Optional[str] = None,
+) -> plt.Figure:
+    """Three-row developmental figure.
+
+    Row 1 — Feature pattern correlation heatmap across timepoints.
+    Row 2 — Violin plots of NS diff scores at each timepoint (all participants).
+    Row 3 — Timepoint ICC for complete cases: ridge (KDE) plot of brain-ROI
+             ICCs with NS score ICC overlaid as a vertical line + shaded CI.
+
+    Args:
+        tasks: List of BaseTask objects (per-timepoint models), e.g. [nback, sst, mid].
+        focal_contrasts: Dict mapping task_name -> contrast key, e.g.
+            {"nback": "2b-0b", "sst": "is-cg", "mid": "ra-na"}.
+        col_labels: Column header strings. Defaults to task name + contrast.
+        task_palettes: Dict mapping task_name -> seaborn palette name.
+        save_path: If provided, save figure here.
+    """
+    if task_palettes is None:
+        task_palettes = {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}
+
+    tp_keys   = list(_TIMEPOINT_LABELS.keys())
+    tp_labels = list(_TIMEPOINT_LABELS.values())
+    n_tasks   = len(tasks)
+
+    if col_labels is None:
+        col_labels = [
+            f"{TASK_NAME_MAP.get(t.task_name, t.task_name)}\n"
+            f"{focal_contrasts[t.task_name]}"
+            for t in tasks
+        ]
+
+    # Pre-compute correlation matrices and derive a shared vmin for Row 1
+    corr_matrices = []
+    for task in tasks:
+        contrast_key = focal_contrasts[task.task_name]
+        fm = pd.concat(
+            {tp_labels[i]: task.neural_signature[tp][contrast_key]["haufe_features"]
+             for i, tp in enumerate(tp_keys)},
+            axis=1,
+        )
+        corr_matrices.append(fm.corr())
+    all_off_diag = np.concatenate([
+        c.values[~np.eye(len(c), dtype=bool)] for c in corr_matrices
+    ])
+    shared_vmin = np.floor(all_off_diag.min() * 10) / 10
+
+    fig, axs = plt.subplots(
+        nrows=3, ncols=n_tasks,
+        figsize=(5 * n_tasks, 13),
+        gridspec_kw={"height_ratios": [1.1, 1.4, 1.0]},
+    )
+
+    for j, (task, corr) in enumerate(zip(tasks, corr_matrices)):
+        contrast = focal_contrasts[task.task_name]
+        palette  = task_palettes.get(task.task_name, "Blues")
+        colors   = sns.color_palette(palette, n_colors=6)
+
+        # ------------------------------------------------------------------ #
+        # Row 1 – feature pattern correlation heatmap
+        # ------------------------------------------------------------------ #
+        ax   = axs[0, j]
+        mask = np.triu(np.ones_like(corr, dtype=bool), k=1)  # hide upper triangle
+        show_cbar = (j == n_tasks - 1)
+
+        sns.heatmap(
+            corr, mask=mask, ax=ax,
+            vmin=shared_vmin, vmax=1, cmap="viridis",
+            annot=True, fmt=".2f", annot_kws={"size": 9},
+            square=True, linewidths=0.5,
+            cbar=show_cbar,
+            cbar_kws={"shrink": 0.75, "label": "Pearson r"} if show_cbar else {},
+        )
+        ax.set_title(col_labels[j], fontsize=11, fontweight="semibold")
+        ax.set_xlabel("")
+        ax.set_ylabel("Feature Importance Correlation" if j == 0 else "")
+        ax.tick_params(axis="x", rotation=30)
+        ax.tick_params(axis="y", rotation=0)
+
+        # ------------------------------------------------------------------ #
+        # Row 2 – score development violins
+        # ------------------------------------------------------------------ #
+        ax = axs[1, j]
+        score_df = pd.concat([
+            task.neural_signature[tp][contrast]["predictions"][["diff"]]
+            .reset_index(level="src_subject_id", drop=True)
+            .reset_index(drop=True)
+            .assign(Timepoint=tp_labels[i])
+            for i, tp in enumerate(tp_keys)
+        ], ignore_index=True)
+
+        sns.violinplot(
+            data=score_df, x="Timepoint", y="diff",
+            order=tp_labels, ax=ax,
+            palette=palette, inner=None, alpha=0.7,
+        )
+        means = (
+            score_df.groupby("Timepoint", sort=False)["diff"]
+            .agg(["mean", "sem"])
+            .reindex(tp_labels)
+        )
+        ax.errorbar(
+            range(len(tp_labels)), means["mean"], yerr=means["sem"],
+            fmt="o-", color="black", capsize=4, linewidth=1.5, markersize=5, zorder=5,
+        )
+        ax.axhline(0, linestyle="--", color="lightgrey", zorder=0)
+        ax.set_xlabel("")
+        ax.set_ylabel("Neural Siganture Score" if j == 0 else "")
+        ax.tick_params(axis="x", rotation=30)
+        if j > 0:
+            ax.set_yticklabels([])
+
+        # ------------------------------------------------------------------ #
+        # Row 3 – timepoint ICC (complete cases): ridge plot + NS vline+CI
+        # ------------------------------------------------------------------ #
+        ax = axs[2, j]
+        icc_result = compute_timepoint_icc(task, contrast)
+        ns_icc     = icc_result["ns_icc"]
+        brain_icc  = icc_result["brain_icc"]
+
+        vals = brain_icc["icc"].dropna().values
+        if len(vals) >= 2:
+            x_grid = np.linspace(-0.15, 1.0, 300)
+            y_kde  = gaussian_kde(vals)(x_grid)
+            ax.fill_between(x_grid, 0, y_kde, alpha=0.6, color=colors[3])
+            ax.plot(x_grid, y_kde, color=colors[3], linewidth=1.0)
+
+        # NS score ICC as vertical line + shaded CI
+        ns_val = ns_icc["icc"].values[0]
+        ns_lo  = ns_icc["lower"].values[0]
+        ns_hi  = ns_icc["upper"].values[0]
+        ax.axvspan(ns_lo, ns_hi, alpha=0.25, color="black", zorder=4, label="NS score ICC 95% CI")
+        ax.axvline(ns_val, color="black", linewidth=1.5, zorder=5, label="NS score ICC")
+
+        ax.axvline(0, linestyle="--", color="lightgrey", zorder=0)
+        ax.set_xlim(-0.15, 1.0)
+        ax.set_ylim(bottom=0)
+        ax.set_xlabel("Timepoint ICC")
+        ax.set_ylabel("Density (Complete Cases)" if j == 0 else "")
+        ax.set_yticks([])
+        if j == 0:
+            ax.legend(loc="upper right", fontsize=8)
+
+    sns.despine()
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, bbox_inches="tight", dpi=300)
+
+    return fig

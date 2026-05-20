@@ -27,6 +27,7 @@ GROUPINGS_MAP = {
     "cbcl": "CBCL",
     "bisbas": "BIS/BAS",
     "ksads": "KSADS",
+    "task_performance": "Task Performance",
 }
 
 
@@ -614,7 +615,7 @@ def plot_developmental_figure(
     Args:
         tasks: List of BaseTask objects (per-timepoint models), e.g. [nback, sst, mid].
         focal_contrasts: Dict mapping task_name -> contrast key, e.g.
-            {"nback": "2b-0b", "sst": "is-cg", "mid": "ra-na"}.
+            {"nback": "2b-0b", "sst": "cs-ig", "mid": "ra-na"}.
         col_labels: Column header strings. Defaults to task name + contrast.
         task_palettes: Dict mapping task_name -> seaborn palette name.
         save_path: If provided, save figure here.
@@ -669,7 +670,7 @@ def plot_developmental_figure(
         sns.heatmap(
             corr, mask=mask, ax=ax,
             vmin=shared_vmin, vmax=1, cmap="viridis",
-            annot=True, fmt=".2f", annot_kws={"size": 9},
+            annot=True, fmt=".3f", annot_kws={"size": 9},
             square=True, linewidths=0.5,
             cbar=show_cbar,
             cbar_kws={"shrink": 0.75, "label": "Pearson r"} if show_cbar else {},

@@ -149,6 +149,20 @@ behavioral:
   ksads:
     mh_p_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_parent'
     mh_y_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_youth'
+  task_performance:
+    issrt: issrt
+    correct_go_mrt: correct_go_mrt
+    correct_go_sdrt: correct_go_sdrt
+    loss_mrt: loss_mrt
+    loss_sdrt: loss_sdrt
+    neutral_mrt: neutral_mrt
+    neutral_sdrt: neutral_sdrt
+    reward_mrt: reward_mrt
+    reward_sdrt: reward_sdrt
+    '0b_mrt': 0b_mrt
+    '0b_sdrt': 0b_sdrt
+    '2b_mrt': 2b_mrt
+    '2b_sdrt': 2b_sdrt
 
 task_specific_behavioral:
   sst:
@@ -237,7 +251,7 @@ phenotype_maps:
  'bisbas_bisv1_sum': BIS Sum Alternate
  'ksads_anhedonia_pres_parent': "KSADS Anhedonia (Parent)"
  'ksads_anhedonia_pres_youth': "KSADS Anhedonia (Youth)"
- 'issrt': "SST SSRT (Integration Method)"
+ 'issrt': "SSRT"
  'correct_go_mrt': "Correct Go Mean RT"
  'correct_go_sdrt': "Correct Go RT Var."
  '0b_mrt': '0-Back Mean RT'

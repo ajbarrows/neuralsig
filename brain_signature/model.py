@@ -529,6 +529,8 @@ class BaseTask:
    
         
         # best model Haufe-transformed FIS
+        # [:, 0] matches the sign convention of the original abcd_tools
+        # haufe_transform(weights, X) implementation used for non-pooled models.
         y_pred = best_model.predict_proba(X)[:, 0]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         haufe_features = pd.Series(

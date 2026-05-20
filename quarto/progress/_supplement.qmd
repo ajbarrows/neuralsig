@@ -5,6 +5,7 @@ jupyter:
         name: "brain_signature"
         language: "python"
         display_name: "Brain Signature"
+        restart_kernel: true
 format:
   pdf:
     documentclass: article

@@ -311,15 +311,15 @@ _COL_MAP   = {**_TIMEPOINT_LABELS, "pooled": "Pooled"}
 def _load_paper_models():
     """Load all model objects needed for the paper tables."""
     nsig = {
-        task: BaseTask.load(filepaths["nsig_model_path"] + f"{task}.pkl")
+        task: BaseTask.load("../../models/neuralsig/" + f"{task}.pkl")
         for task in ["nback", "sst", "mid"]
     }
     nsig_pooled = {
-        task: BaseTask.load(filepaths["nsig_model_path"] + f"{task}_pooled.pkl")
+        task: BaseTask.load("../../models/neuralsig/" + f"{task}_pooled.pkl")
         for task in ["nback", "sst", "mid"]
     }
     behavioral = {
-        task: BehaviorModel.load(filepaths["behavioral_model_path"] + f"{task}.pkl")
+        task: BehaviorModel.load("../../models/behavioral/" + f"{task}.pkl")
         for task in ["nback", "sst", "mid"]
     }
     return nsig, nsig_pooled, behavioral

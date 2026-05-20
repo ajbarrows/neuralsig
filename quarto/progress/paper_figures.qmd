@@ -2,11 +2,17 @@
 title: "Paper Figures"
 ---
 
-![Figure 1  Neural signature model classification performance. Top panels: Classification performance for all neural signature models in cross-validated average ROC AUC (+/- standard devation across validation folds). Bottom panels: split-half intraclass correlation coefficient (ICC) between neural signature scores generated from different imaging runs; violin plots of ICC values represent cross-run consistency for indivdidual ROI-averaged task-fMRI Beta weights (used as inputs for the neural signature models), and black points represent cross-run consistency for the neural signature scores themselves (+/- 95% CI).](../reports/figures/paper/fig1_classifier_performance.png)
+### Performance
+![](../reports/figures/paper/fig1_classifier_performance.png)
 
-![Figure 2  Neural signature model associations with behavioral phenotypes. Orange points represent coefficients from linear mixed-effects (LME) models using behavioral phenotypes (i.e., UPPS, NIH Toolbox, CBCL, and BIS/BAS) as dependent variables from three neural signature models. Blue density plots represent coefficients from separate LME models where task-related ROI-averaged activation estimates are used as independent variables (one ROI per model) behavioral phenotypes are dependent variables.](../reports/figures/paper/fig2_phenotype_associations.png)
+### Feature Importance
+![](../reports/figures/paper/fig3_example_feature_plots.png)
 
-![Figure 3  Haufe-transformed neural signautre feature importance values for three neural signature models. Plotted regions represent feature importance of Destrieux and ASEG subcortical ROIs (plus cerebellum) from the model with the highest ROC AUC in cross-validation.](../reports/figures/paper/fig3_example_feature_plots.png)
+
+### Phenotype Associations
+![](../reports/figures/paper/fig2_phenotype_associations.png)
 
 
+### Development
+![](../reports/figures/paper/fig4_developmental_trajectories.png)
 

@@ -9,7 +9,7 @@ from pandas.api.types import CategoricalDtype
 from scipy.stats import gaussian_kde, false_discovery_control
 
 TASK_NAME_MAP = {
-    "nback": "N-Back",
+    "nback": "EN-Back",
     "sst": "SST",
     "mid": "MID",
 }

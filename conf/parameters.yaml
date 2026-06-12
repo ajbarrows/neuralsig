@@ -101,6 +101,8 @@ nback_behavioral_targets:
   - '0b_sdrt'
   - '2b_mrt'
   - '2b_sdrt'
+  - '2b_acc'
+  - '0b_acc'
 
 mid_behavioral_targets:
   - 'loss_mrt'

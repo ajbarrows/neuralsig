@@ -195,6 +195,8 @@ task_specific_behavioral:
     mr_y_tfmri__nback__beh__0b_std: "0b_sdrt"
     mr_y_tfmri__nback__beh__2b_rt: "2b_mrt"
     mr_y_tfmri__nback__beh__2b_std: "2b_sdrt"
+    mr_y_tfmri__nback__beh__2b_acc: '2b_acc'
+    mr_y_tfmri__nback__beh__0b_acc: '0b_acc'
 
 
 computed_behavioral:
@@ -264,6 +266,10 @@ phenotype_maps:
  '0b_sdrt': '0-Back RT Var.'
  '2b_mrt': '2-Back Mean RT'
  '2b_sdrt': '2-Back RT Var.'
+ '2b_acc': "2-Back Accuracy."
+ '0b_acc': "0-Back Accuracy."
+ 'twob_acc': "2-Back Accuracy."
+ 'zerob_acc': "0-Back Accuracy."
  'loss_mrt': 'MID Loss Mean RT'
  'loss_sdrt': 'MID Loss RT Var.'
  'neutral_mrt': 'MID Neutral Mean RT'

@@ -24,9 +24,9 @@ def display_collage(task_name: str, contrast: str, parameters:dict, plot_path: s
     fstem = f'{plot_path}{task_name}/'
 
     display(Markdown("#### Model Fit"))
-    _img(f"{fstem}roc_collage_pooled_{contrast}.png")
+    _img(f"{fstem}roc_collage_pooled_{contrast}.pdf")
     display(Markdown("  "))
-    _img(f"{fstem}probability_collage_pooled_{contrast}.png")
+    _img(f"{fstem}probability_collage_pooled_{contrast}.pdf")
     display(Markdown("  "))
 
     display(Markdown("#### Haufe-Transformed Feature Importance"))
@@ -34,11 +34,11 @@ def display_collage(task_name: str, contrast: str, parameters:dict, plot_path: s
     display(Markdown("  "))
 
     display(Markdown("#### Run1-Run2 Reliability (ICC)"))
-    _img(f"{fstem}icc_collage_{contrast}.png")
+    _img(f"{fstem}icc_collage_{contrast}.pdf")
     display(Markdown("  "))
 
     display(Markdown("#### Neural Signature Difference Scores Over Time"))
-    _img(f"{fstem}long_diffcollage_{contrast}.png")
+    _img(f"{fstem}long_diffcollage_{contrast}.pdf")
     display(Markdown("  "))
 
     display(Markdown("#### Neural Signature Feature Weights Over Time"))
@@ -46,7 +46,7 @@ def display_collage(task_name: str, contrast: str, parameters:dict, plot_path: s
     display(Markdown("  "))
 
     display(Markdown("#### Associations with Behavior"))
-    _img(f"{fstem}behavioral_performance_combined_{contrast}.png")
+    _img(f"{fstem}behavioral_performance_combined_{contrast}.pdf")
     display(Markdown("  "))
 
 
@@ -62,7 +62,7 @@ def display_model_diag(task_name: str, contrast: str, timepoint: str = None,
 
     if timepoint != 'pooled':
         display(Markdown("#### Run1-Run2 Reliability (ICC)"))
-        _img(f"{fstem}icc_{prefix}{contrast}.png", "width=50%")
+        _img(f"{fstem}icc_{prefix}{contrast}.pdf", "width=50%")
         display(Markdown("  "))
 
 def produce_model_diagnostic(tasks: dict, parameters: dict, plot_path: str):
@@ -109,7 +109,7 @@ def produce_model_diagnostic_supplement(tasks: dict, parameters: dict, plot_path
 def display_behavioral_model(task_name:str, contrast: str, timepoint: str,
                             mappings: dict, plot_path: str):
     fstem = f'{plot_path}{task_name}/'
-    _img(f"{fstem}behavioral_performance_{timepoint}_{contrast}.png")
+    _img(f"{fstem}behavioral_performance_{timepoint}_{contrast}.pdf")
     display(Markdown("  "))
 
 
@@ -120,19 +120,19 @@ def display_longitudinal_feature_results(task_name, contrast: str, parameters: d
 def display_longitudinal_diff_results(task_name, contrast: str, parameters: dict, plot_path: str):
     fstem = f'{plot_path}{task_name}/'
     display(Markdown("### Neural Signature Difference Scores Over Time"))
-    _img(f"{fstem}long_diffcollage_{contrast}.png")
+    _img(f"{fstem}long_diffcollage_{contrast}.pdf")
     display(Markdown("  "))
 
 def display_diff_by_age(task_name, contrast: str, parameters: dict, plot_path: str):
     fstem = f'{plot_path}{task_name}/'
     display(Markdown("### Neural Signature Difference Scores by Age"))
-    _img(f"{fstem}scores_age_{contrast}.png", "width=70%")
+    _img(f"{fstem}scores_age_{contrast}.pdf", "width=70%")
     display(Markdown("  "))
 
 
 def display_crosstask_correlation(timepoint: str, parameters: dict, plot_path: str):
     fstem = f'{plot_path}general/'
-    _img(f"{fstem}crosstask_{timepoint}_correlation.png")
+    _img(f"{fstem}crosstask_{timepoint}_correlation.pdf")
     display(Markdown("  "))
 
 def display_structural_correlation(task_name, contrast: str, parameters: dict, plot_path: str):
@@ -146,7 +146,7 @@ def display_structural_correlation(task_name, contrast: str, parameters: dict, p
 
 def display_predictive_lm(task_name, contrast: str, parameters: dict, plot_path: str):
     fstem = f'{plot_path}{task_name}/'
-    _img(f"{fstem}predictive_lm_{contrast}.png")
+    _img(f"{fstem}predictive_lm_{contrast}.pdf")
 
 
 def produce_timepoint_tab_group(fn, tasks: dict, key: str, parameters: dict, 

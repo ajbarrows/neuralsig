@@ -16,9 +16,14 @@ from pathlib import Path
 import copy
 import os
 
-def save_plot(name: str, task_name: str, contrast: str, timepoint= None,
+BRAIN_PLOT_NAMES = {'neuralsig_features', 'long_features',
+                    'surface_area_correlation', 'cortical_thickness_correlation'}
+
+
+def save_plot(name: str, task_name: str, contrast: str, timepoint=None,
     fpath=None):
-    
+    fmt = 'png' if name in BRAIN_PLOT_NAMES else 'pdf'
+
     if timepoint is not None:
         timepoint = timepoint + '_'
     else:
@@ -27,9 +32,12 @@ def save_plot(name: str, task_name: str, contrast: str, timepoint= None,
     fstem = Path(f'{fpath}{task_name}')
     fstem.mkdir(parents=True, exist_ok=True)
 
-    fname = fstem.joinpath(f'{name}_{timepoint}{contrast}.png')
+    fname = fstem.joinpath(f'{name}_{timepoint}{contrast}.{fmt}')
 
-    plt.savefig(fname, format='png', dpi=300, bbox_inches='tight')
+    kwargs = dict(format=fmt, bbox_inches='tight')
+    if fmt == 'png':
+        kwargs['dpi'] = 150
+    plt.savefig(fname, **kwargs)
 
 def _single_timepoint_view(model, timepoint):
     """Return a shallow copy of model restricted to a single timepoint."""
@@ -323,7 +331,7 @@ def run_complete_plots(tasks, figure_path, parameters):
             plt.close()
 
             # # Probability collage
-            plot_probability_collage(task_data['nsig'], contrast)
+            plot_probability_collage(task_data['nsig'], contrast, parameters)
             save_plot("probability_collage", task_data['nsig'].task_name, contrast,
                         fpath=figure_path)
             plt.close()

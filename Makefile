@@ -64,6 +64,11 @@ render:
 preview:
 	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview quarto/
 
+## Render the paper companion website (two-page standalone site)
+.PHONY: render_paper
+render_paper:
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto_paper/
+
 ## Render supplement.qmd to PDF (output: quarto/progress/supplement.pdf)
 .PHONY: supplement
 supplement:

@@ -247,7 +247,7 @@ def plot_classifier_performance(
     for j, label in enumerate(all_col_labels[1:], start=1):
         axs[0, j].text(
             0.5, 0.75, label, ha="center", va="bottom",
-            fontsize=12, fontstyle="normal", weight="semibold"
+            fontsize=14, fontstyle="normal", weight="semibold"
         )
         axs[0, j].set_axis_off()
 
@@ -265,7 +265,7 @@ def plot_classifier_performance(
                 axs[row, 0].text(
                     0.05, 0.1,
                     TASK_NAME_MAP.get(task.task_name, task.task_name),
-                    fontsize=12, fontstyle="normal", weight="semibold"
+                    fontsize=14, fontstyle="normal", weight="semibold"
                 )
 
             for j, timepoint in enumerate(timepoints + ["pooled"]):
@@ -485,7 +485,7 @@ def plot_phenotype_associations(
             ax = axs[i, j]
 
             if j == 0:
-                ax.text(0.01, 0.5, row_display[i], fontsize=12,fontstyle="normal", weight="semibold")
+                ax.text(0.01, 0.5, row_display[i], fontsize=14,fontstyle="normal", weight="semibold")
                 ax.set_axis_off()
 
             elif i == 0:

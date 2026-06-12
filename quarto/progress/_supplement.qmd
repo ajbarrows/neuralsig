@@ -18,7 +18,7 @@ format:
     fig-pos: 'H'
     fig-cap-location: bottom
     tbl-cap-location: top
-    keep-tex: false
+    keep-tex: true
     toc: true
 ---
 

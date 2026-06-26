@@ -259,14 +259,7 @@ def plot_classifier_performance(
 
         for partition_idx, partition in enumerate(["auc", "icc"]):
             row = row_offset + partition_idx
-
             axs[row, 0].set_axis_off()
-            if partition_idx == 0:
-                axs[row, 0].text(
-                    0.05, 0.1,
-                    TASK_NAME_MAP.get(task.task_name, task.task_name),
-                    fontsize=14, fontstyle="normal", weight="semibold"
-                )
 
             for j, timepoint in enumerate(timepoints + ["pooled"]):
                 ax = axs[row, j + 1]
@@ -340,6 +333,24 @@ def plot_classifier_performance(
                 ax.set_ylabel("")
                 if j > 0:
                     ax.set_yticklabels([])
+
+    # Replace the individual col-0 axes for each task's AUC+ICC rows with a single
+    # merged axis spanning both rows, so the task name sits in its own column and
+    # is vertically centered across the full task block.
+    gs = axs[0, 0].get_gridspec()
+    for i, task in enumerate(tasks):
+        auc_row = 1 + i * 3
+        icc_row = 2 + i * 3
+        axs[auc_row, 0].remove()
+        axs[icc_row, 0].remove()
+        ax_name = fig.add_subplot(gs[auc_row:icc_row + 1, 0])
+        ax_name.set_axis_off()
+        ax_name.text(
+            0.1, 0.5,
+            TASK_NAME_MAP.get(task.task_name, task.task_name),
+            ha="left", va="center",
+            fontsize=14, fontweight="semibold",
+        )
 
     sns.despine()
 
@@ -425,10 +436,8 @@ def _ridge_cell(
         )
 
     ax.set_yticks(range(len(dep_vars)))
-    ax.set_yticklabels(dep_vars, fontsize=7)
+    ax.set_yticklabels(dep_vars, fontsize=12)
     ax.axvline(x=0, linestyle="dashed", color="lightgrey", zorder=0)
-
-
 def plot_phenotype_associations(
     summary: pd.DataFrame,
     row_labels: Optional[list] = None,
@@ -467,7 +476,7 @@ def plot_phenotype_associations(
     n_cols = len(col_labels)
 
     fig, axs = plt.subplots(
-        ncols=n_cols, nrows=n_rows, figsize=(20, 10),
+        ncols=n_cols, nrows=n_rows, figsize=(22, 10),
         gridspec_kw={
             "wspace": 1.25, "hspace": 0.25,
             "height_ratios": [0.2] + [1] * (n_rows - 1),
@@ -485,13 +494,13 @@ def plot_phenotype_associations(
             ax = axs[i, j]
 
             if j == 0:
-                ax.text(0.01, 0.5, row_display[i], fontsize=14,fontstyle="normal", weight="semibold")
+                ax.text(0.01, 0.5, row_display[i], fontsize=12,fontstyle="normal", weight="semibold")
                 ax.set_axis_off()
 
             elif i == 0:
                 ax.text(
                     0.25, 0.5, group,
-                    fontsize=11,fontstyle="normal", weight="semibold"
+                    fontsize=12,fontstyle="normal", weight="semibold"
                 )
                 ax.set_axis_off()
 

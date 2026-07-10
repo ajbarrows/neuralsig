@@ -1,6 +1,10 @@
 import warnings
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
+import logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
 import pickle
 from itertools import product
 from pathlib import Path
@@ -473,6 +477,7 @@ class BaseTask:
                             scope: str,
                             condition_1: str,
                             condition_0: str,
+                            model_idx='best',
                             metric: str = 'roc_auc',
                             return_avg: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """Return feature importance score from fitted BPt object.
@@ -482,7 +487,8 @@ class BaseTask:
                 scores, estimators, and get_fis() method.
             scope: Scope for data extraction.
             condition_0: 
-            condition_1: 
+            condition_1:
+            model_idx: "best" or integer index for validation fold 
             metric: Scoring metric to maximize for model selection. Defaults to 'roc_auc'.
             return_avg: Whether to return averaged results. Defaults to True.
             
@@ -501,12 +507,18 @@ class BaseTask:
         X, y = ds.get_Xy()
         y = np.where(y > 0, condition_1, condition_0)
         train_subjects = res.train_subjects
-        
-        # Get best model
-        best_model, best_model_idx = self.get_best_model(res, metric)
+ 
+        # model switching logic
+        if isinstance(model_idx, int):
+            eval_model = res.estimators[model_idx]
+            
+        elif isinstance(model_idx, str):
+            if model_idx != 'best':
+                logger.warning("`model_idx` value not recognized. defaulting to 'best'")
+            eval_model, eval_model_idx = self.get_best_model(res, metric)
         
         # Generate predictions
-        predictions = self._get_predictions(best_model, X, y, condition_1, condition_0)
+        predictions = self._get_predictions(eval_model, X, y, condition_1, condition_0)
 
         def haufe_transform(X, y_pred, chunk_size=10000):
             """Ultra-fast chunked version for huge feature matrices"""
@@ -531,7 +543,7 @@ class BaseTask:
         # best model Haufe-transformed FIS
         # [:, 0] matches the sign convention of the original abcd_tools
         # haufe_transform(weights, X) implementation used for non-pooled models.
-        y_pred = best_model.predict_proba(X)[:, 0]
+        y_pred = eval_model.predict_proba(X)[:, 0]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         haufe_features = pd.Series(
             haufe_features, 
@@ -539,15 +551,19 @@ class BaseTask:
             )
         
         # Process feature importance
-        coefs = res.get_fis()
-        # processed_coefs, haufe_features = self._process_feature_importance(
-        #     coefs, X, train_subjects, list(scopes.values()), return_avg
-        # )
+        
+        if return_avg:
+            coefs = res.get_fis()
+        else:
+            if isinstance(model_idx, int):
+                fis_idx = model_idx + 1
+            else:
+                fis_idx = eval_model_idx + 1
+            coefs = pd.DataFrame(res.get_fis(fis_idx)).T
 
         processed_coefs = self._process_feature_importance(
             coefs, X, train_subjects, list(scopes.values()), return_avg
         )
-        
         
         return processed_coefs, haufe_features, predictions
 

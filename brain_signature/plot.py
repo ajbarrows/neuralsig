@@ -12,6 +12,7 @@ import matplotlib
 from matplotlib.colors import Normalize
 from matplotlib.cm import ScalarMappable
 from matplotlib.colorbar import make_axes
+from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 
 import seaborn as sns
 
@@ -20,6 +21,12 @@ from neurotools.plotting.ref import SurfRef, VolRef
 
 from brain_signature.data import strip_names
 from brain_signature.model import BaseTask, LongModel, BehaviorModel
+from brain_signature.brain_plots import (
+    PolydataPaths,
+    format_yabplot_data,
+    generate_yabplot_collage,
+    add_col_colorbar,
+)
 
 
 def get_best_model(res: bp.EvalResults, metric='roc_auc'):
@@ -381,55 +388,48 @@ def make_colorbar(vmin, vmax, fig, ax, cmap='cold_white_hot',
 
 
 
-def plot_neuralsig_features(model: BaseTask, contrast: str,
-        parameters: dict, featureset='haufe_features'):
+def plot_neuralsig_features(model: BaseTask, contrast: str, parameters: dict,
+                             datapaths: PolydataPaths, aseg_atlas_path: str,
+                             featureset='haufe_features', scale=3):
 
     timepoints = model.timepoints
     n_tpts = len(timepoints)
-    
-
-    gridspec_kw = {'width_ratios': [0.5] + list(np.repeat(1, n_tpts)) + [.5]}
-
-    fig, axs = plt.subplots(ncols=n_tpts + 2, nrows=2, figsize=(13, 8), 
-                            gridspec_kw=gridspec_kw)
 
     modmax, activationmax = get_global_minmax(model, contrast, featureset).values()
 
-    # pad timepoints for plotting
-    timepoints = [""] + timepoints
+    fig = plt.figure(figsize=(4 * n_tpts + 1, 8))
+    outer = GridSpec(2, n_tpts + 1, hspace=-.6, wspace=0.3,
+                      width_ratios=[1] * n_tpts + [0.08])
+
+    def make_pair(col, row):
+        inner = GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[row, col], hspace=-0.8)
+        return fig.add_subplot(inner[0]), fig.add_subplot(inner[1])
+
     for i, timepoint in enumerate(timepoints):
-        
-        if i == 0:
+        tpt_label = parameters['timepoint_names'][timepoint]
 
-            axs[0, i].text(0.5, 0.5, 'Haufe-\nTransformed\nFIS', ha='center', va='center')
-            axs[0, i].set_axis_off()
+        features = model.neural_signature[timepoint][contrast][featureset]
+        lh, rh, aseg_map, _ = format_yabplot_data(features, datapaths)
+        cortical_ax, subcort_ax = make_pair(i, 0)
+        cortical_ax.set_title(f"Neural Signature: {tpt_label}", fontsize=16)
+        generate_yabplot_collage(lh, rh, aseg_map, modmax, cortical_ax, subcort_ax,
+                                  scale=scale, aseg_atlas_path=aseg_atlas_path,
+                                  surpress_scalar_bar=True)
 
-            axs[1, i].text(0.5, 0.5, f"Average\n{contrast}\nActivation\n(Cohen's D)", ha='center', va='center')
-            axs[1, i].set_axis_off()
+        activation = model.get_avg_activation(timepoint, contrast)
+        lh, rh, aseg_map, _ = format_yabplot_data(activation, datapaths)
+        cortical_ax, subcort_ax = make_pair(i, 1)
+        cortical_ax.set_title(f"Avg. Activation: {tpt_label}", fontsize=16)
+        generate_yabplot_collage(lh, rh, aseg_map, activationmax, cortical_ax, subcort_ax,
+                                  scale=scale, aseg_atlas_path=aseg_atlas_path,
+                                  surpress_scalar_bar=True)
 
-        else:
-            pass
+    add_col_colorbar(fig, fig.add_subplot(outer[0, n_tpts]), modmax, "coolwarm",
+                      label='Haufe-Transformed Feat. Importance')
+    add_col_colorbar(fig, fig.add_subplot(outer[1, n_tpts]), activationmax, "coolwarm",
+                      label="Average Activation (Cohen's d)")
 
-            plot_features(
-                model.neural_signature[timepoint][contrast][featureset],
-                title=parameters['timepoint_names'][timepoint],
-                vmin=modmax[0],
-                vmax=modmax[1],
-                colorbar=False,
-                ax=axs[0, i]
-            ) 
-
-            plot_features(
-                model.get_avg_activation(timepoint, contrast),
-                vmin=activationmax[0],
-                vmax=activationmax[1],
-                colorbar=False,
-                ax=axs[1, i]
-            )
-
-
-    make_colorbar(modmax[0], modmax[1], fig, axs[0, n_tpts + 1])
-    make_colorbar(activationmax[0], activationmax[1], fig, axs[1, n_tpts + 1])
+    return fig
 
 def reshape_behavioral_plot_summary(task: BehaviorModel, mod: bp.CompareDict, mappings: dict) -> pd.DataFrame:
 

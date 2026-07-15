@@ -7,7 +7,6 @@ import pandas as pd
 import nibabel as nib
 
 import matplotlib as mpl
-from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 import pyvista as pv
 import yabplot as yab
 
@@ -153,3 +152,18 @@ def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=
 
     ax_cort.imshow(cortical_img); ax_cort.axis('off')
     ax_subcort.imshow(subcort_img); ax_subcort.axis('off')
+
+def add_col_colorbar(fig, cax, vlim, cmap, label='', shrink=0.25, nbins=5, width_scale=0.3):
+    pos = cax.get_position()
+    new_height = pos.height * shrink
+    new_width = pos.width * width_scale
+    x0 = pos.x0 + (pos.width - new_width) / 2  # center horizontally
+    y0 = pos.y0 + (pos.height - new_height) / 2
+    cax.set_position([x0, y0, new_width, new_height])
+
+    norm = mpl.colors.Normalize(vmin=vlim[0], vmax=vlim[1])
+    sm = mpl.cm.ScalarMappable(norm=norm, cmap=cmap)
+    cbar = fig.colorbar(sm, cax=cax, format='%.2f', label=label, orientation='vertical')
+    cbar.locator = mpl.ticker.MaxNLocator(nbins=nbins)
+    cbar.update_ticks()
+    return cbar

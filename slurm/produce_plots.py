@@ -6,15 +6,20 @@ import numpy as np
 
 import matplotlib.pyplot as plt
 import seaborn as sns
+import pyvista as pv
+import yabplot as yab
 from abcd_tools.utils.config_loader import load_yaml
 
 from brain_signature.model import BaseTask, BehaviorModel, LongModel
 from brain_signature.plot import *
+from brain_signature.brain_plots import PolydataPaths
 
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import copy
 import os
+
+pv.OFF_SCREEN = True
 
 BRAIN_PLOT_NAMES = {'neuralsig_features', 'long_features',
                     'surface_area_correlation', 'cortical_thickness_correlation'}
@@ -96,19 +101,21 @@ def process_single_timepoint_contrast(task_name, task_data, contrast,
 
 
 def process_single_timepoint_brainmaps(task_name, task_data, contrast,
-                                        timepoint, figure_path, parameters):
+                                        timepoint, figure_path, parameters,
+                                        datapaths, aseg_atlas_path):
     """Generate brain map plot (neuralsig features) for a single timepoint."""
     view = _single_timepoint_view(task_data['nsig'], timepoint)
-    plot_neuralsig_features(view, contrast, parameters)
+    plot_neuralsig_features(view, contrast, parameters, datapaths, aseg_atlas_path)
     save_plot("neuralsig_features", view.task_name, contrast,
               timepoint=timepoint, fpath=figure_path)
     plt.close()
 
 
 def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path,
-                                    parameters):
+                                    parameters, datapaths, aseg_atlas_path):
 
-    plot_neuralsig_features(task_data['nsig'], contrast, parameters)
+    plot_neuralsig_features(task_data['nsig'], contrast, parameters,
+                             datapaths, aseg_atlas_path)
     save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
               fpath=figure_path)
     plt.close()
@@ -117,17 +124,6 @@ def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path,
     save_plot("long_features", task_data['nsig'].task_name, contrast,
               fpath=figure_path)
     plt.close()
-
-    # plot_structural_correlation(task_data['nsig'], contrast, 'area')
-    # save_plot("surface_area_correlation", task_data['nsig'].task_name, contrast,
-    #           fpath=figure_path)
-    # plt.close()
-
-    # plot_structural_correlation(task_data['nsig'], contrast, 'thickness')
-    # save_plot("cortical_thickness_correlation", task_data['nsig'].task_name, contrast,
-    #           fpath=figure_path)
-    # plt.close()
-
 
 def process_task_contrast(task_name, task_data, contrast, figure_path, parameters,
                           pooled_nsig=None):
@@ -146,25 +142,12 @@ def process_task_contrast(task_name, task_data, contrast, figure_path, parameter
         save_plot("icc", task_data['nsig'].task_name, contrast, fpath=figure_path)
     plt.close()
 
-    # Longitudinal feature lines
-    # plot_long_feature_lines(task_data['long'], contrast, parameters)
-    # save_plot("long_featurelines", task_data['nsig'].task_name, contrast,
-    #         fpath=figure_path)
-    # plt.close()
-
     # # Long diff collage
     plot_long_diff_collage(task_data['long'], contrast, parameters)
     save_plot("long_diffcollage", task_data['nsig'].task_name, contrast,
                 fpath=figure_path)
 
     plt.close()
-
-    # # # Psychopathology linear model
-    # plot_predictive_lm(task_data['behavior'], contrast, parameters)
-    # save_plot("predictive_lm", task_data['behavior'].task_name, contrast,
-    #           fpath=figure_path)
-    # plt.close()
-
 
 
 def process_combined_behavioral(task_name, task_data, pooled_task_data, contrast,
@@ -221,6 +204,7 @@ def plot_crosstask_correlations(tasks, figure_path):
 
 
 def run_linear_processing(tasks, figure_path, parameters, mappings,
+                          datapaths, aseg_atlas_path,
                           pooled_tasks=None, brain_maps=True, n_jobs=None):
 
     # Pre-compute ICCs in the main process so pickled copies sent to workers
@@ -300,14 +284,15 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
             for contrast in task['nsig'].contrasts:
                 try:
                     process_task_contrast_brainmaps(name, task, contrast,
-                                                    figure_path, parameters)
+                                                    figure_path, parameters,
+                                                    datapaths, aseg_atlas_path)
                     print(f"finished brain maps {name} - {contrast}")
                 except Exception as e:
                     print(f"error brain maps {name} - {contrast}: {e}")
 
     # plot_crosstask_correlations(tasks, figure_path)
 
-def run_complete_plots(tasks, figure_path, parameters):
+def run_complete_plots(tasks, figure_path, parameters, datapaths, aseg_atlas_path):
 
     for name, task_data in tasks.items():
 
@@ -336,7 +321,8 @@ def run_complete_plots(tasks, figure_path, parameters):
                         fpath=figure_path)
             plt.close()
 
-            plot_neuralsig_features(task_data['nsig'], contrast, parameters)
+            plot_neuralsig_features(task_data['nsig'], contrast, parameters,
+                                     datapaths, aseg_atlas_path)
             save_plot("neuralsig_features", task_data['nsig'].task_name, contrast,
                         fpath=figure_path)
             plt.close()
@@ -383,6 +369,30 @@ if __name__ == "__main__":
     parameters = load_yaml("../conf/parameters.yaml")
     mappings = load_yaml("../conf/mappings.yaml")
 
+    # connectome workbench paths, needed by the yabplot-based brain map plots
+    SLURM_DIR = Path(__file__).resolve().parent
+    RESOURCES = SLURM_DIR.parent / "notebooks" / "resources"
+
+    WB_COMMAND  = "/gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command"
+    ANNOT_PATH  = str(RESOURCES / "lh.aparc.a2009s.annot")
+    LH_SPHERE_FSAVG = str(RESOURCES / "lh.sphere.reg.surf.gii")
+    RH_SPHERE_FSAVG = str(RESOURCES / "rh.sphere.reg.surf.gii")
+    LH_SPHERE_FSLR  = str(RESOURCES / "fs_LR-deformed_to-fsaverage.L.sphere.32k_fs_LR.surf.gii")
+    RH_SPHERE_FSLR  = str(RESOURCES / "fs_LR-deformed_to-fsaverage.R.sphere.32k_fs_LR.surf.gii")
+    ASEG_ATLAS      = str(RESOURCES / "aseg_custom" / "aseg")
+    LH_SURF, RH_SURF = yab.data.get_surface_paths('midthickness', 'bmesh')
+
+    datapaths = PolydataPaths(
+        annot_path=ANNOT_PATH,
+        lh_sphere_fsavg=LH_SPHERE_FSAVG,
+        rh_sphere_fsavg=RH_SPHERE_FSAVG,
+        lh_sphere_fslr=LH_SPHERE_FSLR,
+        rh_sphere_fslr=RH_SPHERE_FSLR,
+        lh_surf=LH_SURF,
+        rh_surf=RH_SURF,
+        wb_command=WB_COMMAND,
+    )
+
     nsig    = BaseTask.load(filepaths['nsig_model_path'] + f'{task_key}.pkl')
     behavior = BehaviorModel.load(filepaths['behavioral_model_path'] + f'{task_key}.pkl')
     long    = LongModel.load(filepaths['longitudinal_model_path'] + f'{task_key}.pkl')
@@ -399,6 +409,7 @@ if __name__ == "__main__":
     pooled_tasks = {task_name: {'nsig': nsig_pooled, 'behavior': behavior_pooled}}
 
     run_linear_processing(tasks, filepaths['figure_path'], parameters, mappings,
+                          datapaths, ASEG_ATLAS,
                           pooled_tasks=pooled_tasks, brain_maps=args.brain_maps,
                           n_jobs=args.n_jobs)
 
@@ -414,7 +425,8 @@ if __name__ == "__main__":
     #     'SST': {'nsig': sst_complete}
     # }
 
-    # run_complete_plots(tasks, filepaths['complete_case_figure_path'], parameters)
+    # run_complete_plots(tasks, filepaths['complete_case_figure_path'], parameters,
+    #                     datapaths, ASEG_ATLAS)
 
 
 

@@ -1,0 +1,155 @@
+import subprocess
+import tempfile
+from dataclasses import asdict, dataclass
+
+import numpy as np
+import pandas as pd
+import nibabel as nib
+
+import matplotlib as mpl
+from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
+import pyvista as pv
+import yabplot as yab
+
+@dataclass
+class PolydataPaths:
+    annot_path: str
+    lh_sphere_fsavg: str
+    rh_sphere_fsavg: str
+    lh_sphere_fslr: str
+    rh_sphere_fslr: str
+    lh_surf: str
+    rh_surf: str
+    wb_command: str = "wb_command"
+
+def map_abcd_to_freesurfer(s, atlas="destrieux"):
+    def _map(col, hemi=None):
+        if "destrieux_" in col and atlas == "destrieux":
+            roi_part = col.split("destrieux_")[1].rsplit(".", 1)[0]
+            roi_part = roi_part.replace("_", ".")
+            prefix, *rest = roi_part.split(".")
+            return prefix.upper() + "_" + "_".join(rest)
+        elif "aseg_" in col and atlas == "aseg":
+            roi_part = col.split("aseg_")[1].rsplit(".", 1)[0].lower()
+            name = roi_part.replace("_", " ").title()
+            return f"{hemi}-{name}"
+        return None
+
+    if atlas == "destrieux":
+        lh = s.filter(regex=r'\.lh$').rename(index=lambda c: _map(c))
+        rh = s.filter(regex=r'\.rh$').rename(index=lambda c: _map(c))
+        return lh[lh.index.notnull()], rh[rh.index.notnull()]
+    else:
+        lh = s.filter(regex=r'\.lh$').rename(index=lambda c: _map(c, "Left"))
+        rh = s.filter(regex=r'\.rh$').rename(index=lambda c: _map(c, "Right"))
+        combined = pd.concat([lh, rh])
+        return combined[combined.index.notnull()]
+
+def expand_roi_values_to_vertices(roi_values, annot_path):
+    labels, ctab, names = nib.freesurfer.read_annot(annot_path)
+    names = [n.decode() for n in names]
+    vertex_values = np.full(len(labels), np.nan)
+    for i, name in enumerate(names):
+        if name in roi_values.index:
+            vertex_values[labels == i] = roi_values[name]
+    return vertex_values
+
+
+def resample_metric_to_fslr(vertex_values, sphere_fsavg, sphere_fslr, out_path,
+                             wb_command="wb_command"):
+    tmp = out_path.replace(".func.gii", "_fsavg.func.gii")
+    arr = nib.gifti.GiftiDataArray(
+        vertex_values.astype(np.float32),
+        intent=nib.nifti1.intent_codes['NIFTI_INTENT_NONE'],
+    )
+    nib.save(nib.gifti.GiftiImage(darrays=[arr]), tmp)
+    subprocess.run([
+        wb_command, "-metric-resample",
+        tmp, sphere_fsavg, sphere_fslr, "BARYCENTRIC", out_path,
+    ], check=True)
+
+
+def fslr_gifti_to_polydata(surf_gii, metric_gii):
+    surf = nib.load(surf_gii)
+    verts = surf.darrays[0].data
+    faces = surf.darrays[1].data
+    metric = nib.load(metric_gii)
+    scalars = metric.darrays[0].data
+    faces_pv = np.hstack([np.full((len(faces), 1), 3), faces]).ravel()
+    mesh = pv.PolyData(verts, faces_pv)
+    mesh["values"] = scalars
+    return mesh
+
+def abcd_to_polydata(s, annot_path, lh_sphere_fsavg, rh_sphere_fsavg,
+                     lh_sphere_fslr, rh_sphere_fslr, lh_surf, rh_surf,
+                     wb_command="wb_command"):
+    lh_vals, rh_vals = map_abcd_to_freesurfer(s)
+    results = []
+    for vals, sphere_fsavg, sphere_fslr, surf in zip(
+        [lh_vals, rh_vals],
+        [lh_sphere_fsavg, rh_sphere_fsavg],
+        [lh_sphere_fslr, rh_sphere_fslr],
+        [lh_surf, rh_surf],
+    ):
+        with tempfile.NamedTemporaryFile(suffix=".func.gii", delete=False) as f:
+            tmp_path = f.name
+        vertex_values = expand_roi_values_to_vertices(vals, annot_path)
+        resample_metric_to_fslr(vertex_values, sphere_fsavg, sphere_fslr,
+                                 tmp_path, wb_command=wb_command)
+        results.append(fslr_gifti_to_polydata(surf, tmp_path))
+    return tuple(results)
+
+def crop_whitespace(img, pad=10):
+    mask = np.any(img < 255, axis=2)
+    rows, cols = np.where(mask)
+    r0, r1 = max(0, rows.min() - pad), min(img.shape[0], rows.max() + pad)
+    c0, c1 = max(0, cols.min() - pad), min(img.shape[1], cols.max() + pad)
+    return img[r0:r1, c0:c1]
+
+def format_yabplot_data(features, paths: PolydataPaths):
+    limit = np.max(np.abs(features.values))
+    vlim = [-limit, limit]
+
+    lh, rh = abcd_to_polydata(features, **asdict(paths))
+    aseg_map = map_abcd_to_freesurfer(features, atlas="aseg")
+
+    return lh, rh, aseg_map, vlim
+
+def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=5,
+    aseg_atlas_path="./", scalar_bar_title=None, surpress_scalar_bar=False):
+
+    cortical_pl = yab.plot_vertexwise(
+        lh, rh, views=['left_lateral', 'superior', 'left_medial'],
+        scalars='values', display_type='object', figsize=(1000, 400), vminmax=vlim,
+    )
+
+    if surpress_scalar_bar:
+        cortical_pl.remove_scalar_bar()
+        cortical_pl.reset_camera()
+    else:
+        # peel off and adjust colorbar
+        sbar = cortical_pl.scalar_bar
+        sbar.GetLabelTextProperty().SetFontSize(20)
+
+        sbar.SetHeight(0.5) 
+        sbar.SetLabelFormat('%.2f')
+
+        if not scalar_bar_title is None:
+            sbar.SetTitle(scalar_bar_title)
+            sbar.GetTitleTextProperty().SetFontSize(20)
+
+        cortical_pl.render()
+
+    subcort_pl = yab.plot_subcortical(
+        aseg_map, views=['left_lateral', 'superior', 'left_medial'],
+        custom_atlas_path=aseg_atlas_path, display_type='object',
+        figsize=(1000, 400), vminmax=vlim,
+    )
+    subcort_pl.remove_scalar_bar()
+    subcort_pl.reset_camera()
+
+    cortical_img = crop_whitespace(cortical_pl.screenshot(return_img=True, scale=scale))
+    subcort_img = crop_whitespace(subcort_pl.screenshot(return_img=True, scale=scale))
+
+    ax_cort.imshow(cortical_img); ax_cort.axis('off')
+    ax_subcort.imshow(subcort_img); ax_subcort.axis('off')

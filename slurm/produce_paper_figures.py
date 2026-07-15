@@ -1,14 +1,10 @@
 import matplotlib
 matplotlib.use('Agg')
 
-import tempfile
-import subprocess
-
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
-import nibabel as nib
 import pyvista as pv
 
 from pathlib import Path
@@ -27,6 +23,11 @@ from brain_signature.paper_figures import (
     format_logistic_table,
     plot_developmental_figure,
     get_complete_case_subjects,
+)
+from brain_signature.brain_plots import (
+    PolydataPaths,
+    format_yabplot_data,
+    generate_yabplot_collage,
 )
 
 import yabplot as yab
@@ -51,7 +52,6 @@ mid_contrasts  = get_mid_contrasts(parameters)
 # Load models
 # ---------------------------------------------------------------------------
 
-print("Loading neural signature models...")
 mid         = BaseTask.load(filepaths["nsig_model_path"] + "mid.pkl")
 nback       = BaseTask.load(filepaths["nsig_model_path"] + "nback.pkl")
 sst         = BaseTask.load(filepaths["nsig_model_path"] + "sst.pkl")
@@ -59,7 +59,6 @@ mid_pooled  = BaseTask.load(filepaths["nsig_model_path"] + "mid_pooled.pkl")
 nback_pooled = BaseTask.load(filepaths["nsig_model_path"] + "nback_pooled.pkl")
 sst_pooled  = BaseTask.load(filepaths["nsig_model_path"] + "sst_pooled.pkl")
 
-print("Loading behavioral models...")
 mid_behavior   = BehaviorModel.load(filepaths["behavioral_model_path"] + "mid.pkl")
 nback_behavior = BehaviorModel.load(filepaths["behavioral_model_path"] + "nback.pkl")
 sst_behavior   = BehaviorModel.load(filepaths["behavioral_model_path"] + "sst.pkl")
@@ -71,7 +70,6 @@ pooled_tasks = {"nback": nback_pooled, "sst": sst_pooled, "mid": mid_pooled}
 # Compute ICCs (if not already done)
 # ---------------------------------------------------------------------------
 
-print("Computing ICCs...")
 for task in tasks:
     if not task.icc:
         task.compute_iccs()
@@ -86,7 +84,6 @@ for task in pooled_tasks.values():
 # Figure 1 – Classifier performance
 # ---------------------------------------------------------------------------
 
-print("Figure 1...")
 summary = prepare_performance_summary(
     *tasks, *pooled_tasks.values(),
     contrast_names=contrast_names,
@@ -108,7 +105,6 @@ plt.close("all")
 # Figure 2 – Phenotype associations
 # ---------------------------------------------------------------------------
 
-print("Figure 2...")
 CONTRASTS_INCLUDE = ["2b-0b", "cs-ig", "ra-na"]
 BASELINE = "baseline_year_1_arm_1"
 
@@ -143,95 +139,6 @@ plt.close("all")
 # Figure 3 – Brain plots
 # ---------------------------------------------------------------------------
 
-print("Figure 3...")
-
-def map_abcd_to_freesurfer(s, atlas="destrieux"):
-    def _map(col, hemi=None):
-        if "destrieux_" in col and atlas == "destrieux":
-            roi_part = col.split("destrieux_")[1].rsplit(".", 1)[0]
-            roi_part = roi_part.replace("_", ".")
-            prefix, *rest = roi_part.split(".")
-            return prefix.upper() + "_" + "_".join(rest)
-        elif "aseg_" in col and atlas == "aseg":
-            roi_part = col.split("aseg_")[1].rsplit(".", 1)[0].lower()
-            name = roi_part.replace("_", " ").title()
-            return f"{hemi}-{name}"
-        return None
-
-    if atlas == "destrieux":
-        lh = s.filter(regex=r'\.lh$').rename(index=lambda c: _map(c))
-        rh = s.filter(regex=r'\.rh$').rename(index=lambda c: _map(c))
-        return lh[lh.index.notnull()], rh[rh.index.notnull()]
-    else:
-        lh = s.filter(regex=r'\.lh$').rename(index=lambda c: _map(c, "Left"))
-        rh = s.filter(regex=r'\.rh$').rename(index=lambda c: _map(c, "Right"))
-        combined = pd.concat([lh, rh])
-        return combined[combined.index.notnull()]
-
-
-def expand_roi_values_to_vertices(roi_values, annot_path):
-    labels, ctab, names = nib.freesurfer.read_annot(annot_path)
-    names = [n.decode() for n in names]
-    vertex_values = np.full(len(labels), np.nan)
-    for i, name in enumerate(names):
-        if name in roi_values.index:
-            vertex_values[labels == i] = roi_values[name]
-    return vertex_values
-
-
-def resample_metric_to_fslr(vertex_values, sphere_fsavg, sphere_fslr, out_path,
-                             wb_command="wb_command"):
-    tmp = out_path.replace(".func.gii", "_fsavg.func.gii")
-    arr = nib.gifti.GiftiDataArray(
-        vertex_values.astype(np.float32),
-        intent=nib.nifti1.intent_codes['NIFTI_INTENT_NONE'],
-    )
-    nib.save(nib.gifti.GiftiImage(darrays=[arr]), tmp)
-    subprocess.run([
-        wb_command, "-metric-resample",
-        tmp, sphere_fsavg, sphere_fslr, "BARYCENTRIC", out_path,
-    ], check=True)
-
-
-def fslr_gifti_to_polydata(surf_gii, metric_gii):
-    surf = nib.load(surf_gii)
-    verts = surf.darrays[0].data
-    faces = surf.darrays[1].data
-    metric = nib.load(metric_gii)
-    scalars = metric.darrays[0].data
-    faces_pv = np.hstack([np.full((len(faces), 1), 3), faces]).ravel()
-    mesh = pv.PolyData(verts, faces_pv)
-    mesh["values"] = scalars
-    return mesh
-
-
-def abcd_to_polydata(s, annot_path, lh_sphere_fsavg, rh_sphere_fsavg,
-                     lh_sphere_fslr, rh_sphere_fslr, lh_surf, rh_surf,
-                     wb_command="wb_command"):
-    lh_vals, rh_vals = map_abcd_to_freesurfer(s)
-    results = []
-    for vals, sphere_fsavg, sphere_fslr, surf in zip(
-        [lh_vals, rh_vals],
-        [lh_sphere_fsavg, rh_sphere_fsavg],
-        [lh_sphere_fslr, rh_sphere_fslr],
-        [lh_surf, rh_surf],
-    ):
-        with tempfile.NamedTemporaryFile(suffix=".func.gii", delete=False) as f:
-            tmp_path = f.name
-        vertex_values = expand_roi_values_to_vertices(vals, annot_path)
-        resample_metric_to_fslr(vertex_values, sphere_fsavg, sphere_fslr,
-                                 tmp_path, wb_command=wb_command)
-        results.append(fslr_gifti_to_polydata(surf, tmp_path))
-    return tuple(results)
-
-
-def crop_whitespace(img, pad=10):
-    mask = np.any(img < 255, axis=2)
-    rows, cols = np.where(mask)
-    r0, r1 = max(0, rows.min() - pad), min(img.shape[0], rows.max() + pad)
-    c0, c1 = max(0, cols.min() - pad), min(img.shape[1], cols.max() + pad)
-    return img[r0:r1, c0:c1]
-
 
 WB_COMMAND  = "/gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command"
 ANNOT_PATH  = str(RESOURCES / "lh.aparc.a2009s.annot")
@@ -241,6 +148,17 @@ LH_SPHERE_FSLR  = str(RESOURCES / "fs_LR-deformed_to-fsaverage.L.sphere.32k_fs_L
 RH_SPHERE_FSLR  = str(RESOURCES / "fs_LR-deformed_to-fsaverage.R.sphere.32k_fs_LR.surf.gii")
 ASEG_ATLAS      = str(RESOURCES / "aseg_custom" / "aseg")
 LH_SURF, RH_SURF = yab.data.get_surface_paths('midthickness', 'bmesh')
+
+datapaths = PolydataPaths(
+    annot_path=ANNOT_PATH,
+    lh_sphere_fsavg=LH_SPHERE_FSAVG,
+    rh_sphere_fsavg=RH_SPHERE_FSAVG,
+    lh_sphere_fslr=LH_SPHERE_FSLR,
+    rh_sphere_fslr=RH_SPHERE_FSLR,
+    lh_surf=LH_SURF,
+    rh_surf=RH_SURF,
+    wb_command=WB_COMMAND,
+)
 
 task_features = {
     "nback": nback_pooled.neural_signature['pooled']['2b-0b']['haufe_features'],
@@ -253,41 +171,14 @@ LABELS = [
     "MID Reward Anticipation vs. Neutral",
 ]
 
-cortical_imgs, subcort_imgs = [], []
-for features in task_features.values():
-    limit = np.max(np.abs(features.values))
-    vlim = [-limit, limit]
-
-    lh, rh = abcd_to_polydata(
-        features, annot_path=ANNOT_PATH,
-        lh_sphere_fsavg=LH_SPHERE_FSAVG, rh_sphere_fsavg=RH_SPHERE_FSAVG,
-        lh_sphere_fslr=LH_SPHERE_FSLR,   rh_sphere_fslr=RH_SPHERE_FSLR,
-        lh_surf=LH_SURF, rh_surf=RH_SURF, wb_command=WB_COMMAND,
-    )
-    aseg_map = map_abcd_to_freesurfer(features, atlas="aseg")
-
-    cortical_pl = yab.plot_vertexwise(
-        lh, rh, views=['left_lateral', 'superior', 'left_medial'],
-        scalars='values', display_type='object', figsize=(1000, 400), vminmax=vlim,
-    )
-    subcort_pl = yab.plot_subcortical(
-        aseg_map, views=['left_lateral', 'superior', 'left_medial'],
-        custom_atlas_path=ASEG_ATLAS, display_type='object',
-        figsize=(1000, 400), vminmax=vlim,
-    )
-    subcort_pl.remove_scalar_bar()
-    subcort_pl.reset_camera()
-
-    cortical_imgs.append(crop_whitespace(cortical_pl.screenshot(return_img=True, scale=3)))
-    subcort_imgs.append(crop_whitespace(subcort_pl.screenshot(return_img=True, scale=3)))
-
 fig3, axes = plt.subplots(2, 3, figsize=(18, 8))
-for i, (label, cortical_img, subcort_img) in enumerate(
-    zip(LABELS, cortical_imgs, subcort_imgs)
-):
-    axes[0, i].imshow(cortical_img); axes[0, i].axis('off')
+for i, (label, features) in enumerate(zip(LABELS, task_features.values())):
+    lh, rh, aseg_map, vlim = format_yabplot_data(features, datapaths)
     axes[0, i].set_title(label, fontsize=14, fontweight='bold')
-    axes[1, i].imshow(subcort_img); axes[1, i].axis('off')
+    generate_yabplot_collage(
+        lh, rh, aseg_map, vlim, axes[0, i], axes[1, i],
+        scale=3, aseg_atlas_path=ASEG_ATLAS, surpress_scalar_bar=True,
+    )
 
 plt.tight_layout()
 plt.subplots_adjust(hspace=-0.5)
@@ -322,7 +213,6 @@ plt.close("all")
 # Tables
 # ---------------------------------------------------------------------------
 
-print("Tables...")
 TIMEPOINT_LABELS = {
     "baseline_year_1_arm_1":    "Baseline",
     "2_year_follow_up_y_arm_1": "Year 2",
@@ -471,5 +361,3 @@ make_behavioral_table(behavior_summary).to_csv(str(FIGURES / "table4_behavioral_
 # Table 5
 ksads_table = format_logistic_table(ksads_summary)
 ksads_table.replace(contrast_names).to_csv(str(FIGURES / "table_ksads_logistic.csv"), index=False)
-
-print("Done. Figures and tables saved to", FIGURES)

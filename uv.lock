@@ -16,7 +16,6 @@ name = "abcd-tools"
 version = "0.0.1"
 source = { git = "https://github.com/ajbarrows/abcd-tools.git#3eb8da152f2411fc1d0477140b262fed43a372eb" }
 dependencies = [
-    { name = "glmnet" },
     { name = "h5py" },
     { name = "matplotlib" },
     { name = "nilearn" },
@@ -533,17 +532,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/f7/ec/67fbef5d497f86283db54c22eec6f6140243aae73265799baaaa19cd17fb/ghp_import-2.1.0-py3-none-any.whl", hash = "sha256:8337dd7b50877f163d4c0289bc1f1c7f127550241988d568c1db512c4324a619", size = 11034, upload-time = "2022-05-02T15:47:14.552Z" },
 ]
 
-[[package]]
-name = "glmnet"
-version = "2.2.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "joblib" },
-    { name = "numpy" },
-    { name = "scikit-learn" },
-    { name = "scipy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/e5/5f60a59da4840202837c07335e92a6f041952e446847d966bd21da72a95d/glmnet-2.2.1.tar.gz", hash = "sha256:3222bca2e901b3f60c2dc22df7aeba6bb9c7b6451b44cbbe1b91084b66f14481", size = 90108, upload-time = "2020-06-30T12:34:20.269Z" }
 
 [[package]]
 name = "h5py"

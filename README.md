@@ -8,35 +8,42 @@ Neural "signature" classification project.
 
 ## Setup
 
-Use `make requirements` to configure Conda environment.
+Use `make requirements` to configure UV venv.
 
+Filepaths are defined in `conf/filepaths.yaml`
 
 ## Procedure
-Todo: convert to make
 
 ```
-conda activate brain_signature
-
 cd brain_signature
-python data.py
+uv run python data.py
 ```
+Example shell scripts are included for submission to SLURM clusters, but they are not necessary.
 
 For task in {mid, sst, nback}:
 
 ```
 cd ../slurm/
 
-python fit_neuralsig.py {task}
-python fit_behavioral.py {task}
+uv run python fit_neuralsig.py {task}
+uv run python fit_longitudinal.py {task}
+uv run python fit_behavioral.py {task}
+
+# sensitivity analyses
+uv run python fit_neuralsig.py --complete_cases=True {task}
 ```
 
 ```
-produce_plots.py
-```
-
-For reports:
+uv run python fit_joint_model.py
+uv run python produce_paper_figures.py
 
 ```
+
+For reports and diagnostic plots (e.g., supplemental materials):
+
+```
+uv run produce_plots.py
+
 cd ..
-quarto render
+make supplement
 ```

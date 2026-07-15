@@ -16,9 +16,6 @@ PYTHON_INTERPRETER = uv run python
 requirements:
 	uv sync --all-groups
 
-
-
-
 ## Delete all compiled Python files
 .PHONY: clean
 clean:
@@ -37,8 +34,6 @@ lint:
 format:
 	ruff check --fix
 	ruff format
-
-
 
 
 

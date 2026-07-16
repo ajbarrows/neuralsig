@@ -1,0 +1,22 @@
+---
+title: "Overview"
+jupyter:
+    kernelspec:
+        name: "brain_signature"
+        language: "python"
+        display_name: "Brain Signature"
+keep-md: true
+---
+
+## Overview
+
+
+```{python}
+from display_functions import *
+```
+
+
+```{python}
+#| output: asis
+produce_model_diagnostic(tasks, parameters, plot_path)
+```

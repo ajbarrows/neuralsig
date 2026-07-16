@@ -1,0 +1,28 @@
+project:
+  type: website
+
+jupyter:
+    kernelspec:
+        name: "brain_signature"
+        language: "python"
+        display_name: "Brain Signature"
+
+website:
+  title: "ABCD Study Neural Signature"
+  navbar:
+    title: false
+    left:
+      - href: index.qmd
+        text: "Overview"
+      - href: complete_cases.qmd
+        text: "Complete Cases"
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    code-fold: true
+    page-layout: full
+    grid:
+        body-width: 1000px

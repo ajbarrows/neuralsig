@@ -21,6 +21,11 @@ class PolydataPaths:
     rh_surf: str
     wb_command: str = "wb_command"
 
+# ABCD uses "thalamus.proper" but the custom atlas mesh is named "Thalamus" (no ".Proper")
+_ASEG_NAME_FIXES = {
+    "Thalamus.Proper": "Thalamus",
+}
+
 def map_abcd_to_freesurfer(s, atlas="destrieux"):
     def _map(col, hemi=None):
         if "destrieux_" in col and atlas == "destrieux":
@@ -29,8 +34,10 @@ def map_abcd_to_freesurfer(s, atlas="destrieux"):
             prefix, *rest = roi_part.split(".")
             return prefix.upper() + "_" + "_".join(rest)
         elif "aseg_" in col and atlas == "aseg":
-            roi_part = col.split("aseg_")[1].rsplit(".", 1)[0].lower()
+            roi_part = col.split("aseg_")[1].rsplit(".", 1)[0]
+            roi_part = roi_part.lower()
             name = roi_part.replace("_", " ").title()
+            name = _ASEG_NAME_FIXES.get(name, name)
             return f"{hemi}-{name}"
         return None
 

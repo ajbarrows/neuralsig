@@ -956,7 +956,194 @@ def plot_neuralsig_correlations(predictions: pd.DataFrame, timepoint: str):
     g.map_lower(corrfunc)
 
 
-def plot_structural_correlation(model: BaseTask, contrast: str, structure: str, 
+# sample-size sensitivity correlation
+def assemble_neuralsig(model: BaseTask, timepoint: str) -> pd.DataFrame:
+    """Tidy long-format full-sample neural signature for every contrast.
+
+    Reshapes model.neural_signature[timepoint][contrast]['haufe_features']
+    (a Series indexed by feature) into rows of
+    ['feature', 'neural_signature', 'task', 'timepoint', 'contrast'],
+    concatenated across all of model.contrasts.
+    """
+    nsig = pd.DataFrame()
+
+    for contrast in model.contrasts:
+        tmp = pd.DataFrame(
+            model.neural_signature[timepoint][contrast]['haufe_features']
+        )
+        tmp = (
+            tmp
+            .reset_index()
+            .set_axis(['feature', 'neural_signature'], axis=1)
+            .assign(
+                task=model.task_name,
+                timepoint=timepoint,
+                contrast=contrast
+            )
+        )
+
+        nsig = pd.concat([nsig, tmp])
+
+    return nsig
+
+
+def compute_sensitivity_correlation(model: BaseTask, timepoint: str,
+                                     sensitivity: pd.DataFrame) -> pd.DataFrame:
+    """Correlate subsampled neural signatures against the full-sample signature.
+
+    For the sample-size sensitivity analysis (see
+    slurm/fit_neuralsig_sensitivity.py), `sensitivity` holds per-(contrast, n,
+    repeat) Haufe feature values fit on random subsamples of `n` participants.
+    This joins those against model's full-sample neural signature and, per
+    (contrast, n, repeat), computes the Pearson correlation between the
+    subsample's features and the full-sample reference. The resulting
+    correlation trend as a function of `n` is a convergence/stability curve,
+    distinct from the across-run/across-timepoint reliability in
+    BaseTask.compute_iccs().
+
+    Returns a DataFrame with columns ['contrast', 'n', 'repeat', 'r'].
+    """
+    idx = ['feature', 'timepoint', 'task', 'contrast']
+
+    joined = (
+        assemble_neuralsig(model, timepoint)
+        .set_index(idx)
+        .join(sensitivity.set_index(idx))
+        .reset_index()
+    )
+
+    return (
+        joined
+        .assign(haufe_value=lambda x: -x['haufe_value'])
+        .groupby(['contrast', 'n', 'repeat'])
+        .apply(lambda x: x['haufe_value'].corr(x['neural_signature']))
+        .rename('r')
+        .reset_index()
+    )
+
+
+def plot_sensitivity_correlation(sens_plot: pd.DataFrame, task_name: str,
+                                  parameters: dict, mappings: dict):
+    """Sample-size sensitivity/convergence curves, one facet per contrast.
+
+    Args:
+        sens_plot: Output of compute_sensitivity_correlation() for a single
+            task — columns ['contrast', 'n', 'repeat', 'r'].
+        task_name: Task key (e.g. 'nback'), used to look up display labels.
+        parameters: Loaded parameters.yaml (contrast_names[task_name]).
+        mappings: Loaded mappings.yaml (task_name_map[task_name]).
+    """
+    g = sns.FacetGrid(data=sens_plot, col='contrast', col_wrap=4)
+    g.map_dataframe(sns.lineplot, x='n', y='r')
+
+    label_map = parameters['contrast_names'][task_name]
+    for col_val, ax in g.axes_dict.items():
+        ax.set_title(label_map.get(col_val, col_val))
+
+    x_left = g.axes[0].get_position().x0
+    g.fig.subplots_adjust(top=0.8)
+    g.fig.suptitle(mappings['task_name_map'][task_name], x=x_left, ha='left')
+    g.set_axis_labels("Number of Participants", "Correlation with Full Signature (r)")
+
+    return g
+
+
+# prediction reversal diagnostics
+def label_prediction_reversals(task: BaseTask, contrast: str, timepoint: str) -> pd.DataFrame:
+    """Predictions for (task, contrast, timepoint) with reversal flags.
+
+    A "backward" subject is one whose diff score points the wrong way (diff <
+    0, i.e. condition_1's predicted probability is lower than condition_0's,
+    where condition_1/condition_0 are the higher-/lower-tag conditions per
+    task.contrasts[contrast] — see BaseTask.get_neural_signature). Among those,
+    high_wrong/high_both/low_both describe which condition(s) crossed 0.5.
+
+    Args:
+        task: Fitted BaseTask with computed neural_signature.
+        contrast: Contrast key, e.g. '2b-0b'.
+        timepoint: Timepoint key, e.g. 'baseline_year_1_arm_1'.
+    """
+    tag = task.contrasts[contrast]
+    condition_1 = f'{task.task_name}_{tag[0]}'
+    condition_0 = f'{task.task_name}_{tag[1]}'
+
+    predictions = task.neural_signature[timepoint][contrast]['predictions']
+
+    return (
+        predictions
+        .assign(
+            backward=lambda x: x['diff'] < 0,
+            high_wrong=lambda x: x[condition_0] > 0.5,
+            high_both=lambda x: (x[condition_0] > 0.5) & (x[condition_1] > 0.5),
+            low_both=lambda x: (x[condition_0] <= 0.5) & (x[condition_1] <= 0.5),
+        )
+    )
+
+
+def _label_reversal_combo(row) -> str:
+    if row['high_both']:
+        return 'both high (predictions > 0.5)'
+    if row['low_both']:
+        return 'both low (predictions <= 0.5)'
+    if row['high_wrong']:
+        return 'reversed: condition_0 high, condition_1 low'
+    return 'other'
+
+
+def summarize_reversal_proportions(task: BaseTask, contrast: str, timepoint: str) -> pd.DataFrame:
+    """Proportion of backward subjects in each reversal combo, tagged by task/contrast.
+
+    Returns a tidy DataFrame with columns
+    ['high_wrong', 'high_both', 'low_both', 'proportion', 'combo', 'task', 'contrast'],
+    suitable for concatenating across any number of (task, contrast) pairs and
+    passing to plot_reversal_proportions().
+    """
+    backward = label_prediction_reversals(task, contrast, timepoint).query('backward')
+
+    return (
+        backward
+        .value_counts(['high_wrong', 'high_both', 'low_both'], normalize=True)
+        .reset_index(name='proportion')
+        .assign(
+            combo=lambda x: x.apply(_label_reversal_combo, axis=1),
+            task=task.task_name,
+            contrast=contrast,
+        )
+    )
+
+
+def plot_reversal_proportions(props: pd.DataFrame, cmap=plt.cm.tab10):
+    tasks = props['task'].unique()
+    combos = props['combo'].unique()
+    colors = dict(zip(combos, cmap(np.linspace(0, 1, len(combos)))))
+
+    fig, axes = plt.subplots(1, len(tasks), figsize=(4 * len(tasks), 5), sharey=True)
+
+    for ax, task in zip(np.atleast_1d(axes), tasks):
+        pivot = (
+            props[props['task'] == task]
+            .pivot(index='contrast', columns='combo', values='proportion')
+            .fillna(0)
+        )
+
+        bottom = pd.Series(0.0, index=pivot.index)
+        for combo in pivot.columns:
+            ax.bar(pivot.index, pivot[combo], bottom=bottom, label=combo, color=colors[combo])
+            bottom += pivot[combo]
+
+        ax.set_title(task)
+        ax.tick_params(axis='x', rotation=45)
+
+    axes[0].set_ylabel('Proportion of backward-scoring subjects')
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc='upper center', bbox_to_anchor=(0.5, 0), ncol=len(labels))
+    sns.despine()
+
+    fig.subplots_adjust(top=0.85)
+    fig.suptitle("Participants with Neural Siganture Scores < 0")
+    return fig, axes
+
+def plot_structural_correlation(model: BaseTask, contrast: str, structure: str,
                                 filepath: str="../models/structural/"):
 
     timepoints = model.timepoints

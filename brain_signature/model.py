@@ -18,6 +18,7 @@ import pandas as pd
 
 import BPt as bp
 from BPt.extensions import LinearResidualizer
+from BPt.main.funcs import get_pipeline, pipeline_check, problem_spec_check
 
 from sklearn.preprocessing import OneHotEncoder
 
@@ -27,9 +28,36 @@ import statsmodels.formula.api as smf
 from scipy.stats import zscore
 from pyrelimri.icc import sumsq_icc
 
-# from abcd_tools.image.transform import haufe_transform
-
 from brain_signature.data import strip_names
+
+
+def haufe_transform(X, y_pred, chunk_size=10000):
+    """Ultra-fast chunked version for huge feature matrices"""
+    n = len(X)
+    X_mean = X.mean(axis=0)
+    y_mean = y_pred.mean()
+    y_centered = y_pred - y_mean
+
+    if chunk_size >= n:
+        X_centered = X - X_mean
+        return (X_centered.T @ y_centered) / len(X)
+    else:
+        result = np.zeros(X.shape[1])
+        for i in range(0, X.shape[1], chunk_size):
+            end = min(i + chunk_size, X.shape[1])
+            X_chunk = X[:, i:end] - X_mean[i:end]
+            result[i:end] = X_chunk.T @ y_centered
+
+        return result / n
+
+
+def subsample_participants(dataset: bp.Dataset, n: int, random_state) -> bp.Dataset:
+    """Restrict a bp.Dataset to a random subset of n unique src_subject_id values."""
+    rng = np.random.default_rng(random_state)
+    subjects = dataset.index.get_level_values("src_subject_id").unique()
+    chosen = rng.choice(subjects, size=n, replace=False)
+    return dataset.query("src_subject_id in @chosen")
+
 
 class BaseTask:
     def __init__(
@@ -371,7 +399,71 @@ class BaseTask:
             if save_intermediate:
                 self._save_model(timepoint, contrast, filepaths)
 
-    def strip_index_names(self, 
+    def fit_single_model(self, timepoint: str, contrast: str, dataset: bp.Dataset = None,
+                          scope: str = 'both', n_jobs: int = 1, random_state: int = 42):
+        """Fit a single hyperparameter-tuned model on the whole (sub-sampled) dataset.
+
+        Unlike fit_model(), this skips the outer bp.evaluate/bp.CV loop entirely: it
+        builds the same regression pipeline, then fits it once on 100% of `dataset`
+        (BPt's internal ParamSearch still tunes alpha/l1_ratio via its own inner CV).
+        Used for sensitivity analyses where only a single point-estimate fit per
+        (sample size, repeat) is needed, not a cross-validated evaluation.
+
+        Args:
+            timepoint: Timepoint key (used to look up scopes / the default dataset).
+            contrast: Contrast key (used to look up scopes / the default dataset).
+            dataset: Optional bp.Dataset to fit on instead of self.data[timepoint][contrast]
+                (e.g. a subsample produced by subsample_participants()). Must share the
+                same scopes as the task's own dataset for this timepoint/contrast.
+            scope: Data scope to fit on. Defaults to 'both'.
+            n_jobs: Passed to bp.ProblemSpec.
+            random_state: Passed to bp.ProblemSpec and used to seed the inner param search.
+
+        Returns:
+            Tuple of (fitted estimator, X) where X is the feature matrix fit on.
+        """
+        default_dataset, scopes = self.data[timepoint][contrast].values()
+        dataset = default_dataset if dataset is None else dataset
+
+        pipe_spec = self._define_regression_pipeline(dataset, scopes)
+        # ps.scope must match the columns we actually extract below (dataset[[scope,
+        # 'target']]), since get_pipeline() resolves each transformer's column indices
+        # against `dataset` restricted to ps.scope (BPt/main/funcs.py:_preproc_pipeline).
+        # Leaving ps.scope at its 'all' default resolves indices against every scope
+        # (both/run1/run2/covariates) while X below only has the `scope` columns,
+        # causing a KeyError inside BPt's internal ScopeObjs index mapping.
+        ps = bp.ProblemSpec(n_jobs=n_jobs, random_state=random_state, scope=scope)
+
+        # bp.evaluate() normally resolves these (problem_type, target, scorer, and
+        # pipeline internal checks) internally before ever reaching get_pipeline();
+        # since we're calling get_pipeline() directly we have to do it ourselves.
+        ps = problem_spec_check(problem_spec=ps, dataset=dataset)
+        pipe_spec = pipeline_check(pipe_spec)
+
+        estimator = get_pipeline(pipe_spec, ps, dataset)
+
+        ds = dataset[[scope, 'target']]
+        X, y = ds.get_Xy()
+
+        estimator.fit(X, y)
+        return estimator, X
+
+    def get_haufe_features_single_fit(self, estimator, X, condition_1: str,
+                                       condition_0: str) -> pd.Series:
+        """Haufe-transformed feature importances for a single fitted estimator.
+
+        Mirrors the Haufe-feature computation in get_neural_signature(), but for a
+        single fit_single_model() estimator instead of picking a fold from a
+        bp.evaluate() CompareDict.
+        """
+        y_pred = estimator.predict_proba(X)[:, 0]
+        haufe_features = haufe_transform(np.asarray(X), y_pred)
+        return pd.Series(
+            haufe_features,
+            index=[x.replace('_all', '') for x in X.columns]
+        )
+
+    def strip_index_names(self,
                     data: Union[pd.DataFrame, pd.Series], 
                     names: List[str]) -> Union[pd.DataFrame, pd.Series]:
         """Remove strings from index names."""
@@ -520,26 +612,6 @@ class BaseTask:
         # Generate predictions
         predictions = self._get_predictions(eval_model, X, y, condition_1, condition_0)
 
-        def haufe_transform(X, y_pred, chunk_size=10000):
-            """Ultra-fast chunked version for huge feature matrices"""
-            n = len(X)
-            X_mean = X.mean(axis=0)
-            y_mean = y_pred.mean()
-            y_centered = y_pred - y_mean
-
-            if chunk_size >= n:
-                X_centered = X - X_mean
-                return (X_centered.T @ y_centered) / len(X)
-            else:
-                result = np.zeros(X.shape[1])
-                for i in range(0, X.shape[1], chunk_size):
-                    end = min(i + chunk_size, X.shape[1])
-                    X_chunk = X[:, i:end] - X_mean[i:end]
-                    result[i:end] = X_chunk.T @ y_centered
-
-                return result / n
-   
-        
         # best model Haufe-transformed FIS
         # [:, 0] matches the sign convention of the original abcd_tools
         # haufe_transform(weights, X) implementation used for non-pooled models.
@@ -621,8 +693,9 @@ class BaseTask:
                     value.to_csv(fstem.joinpath(f'{key}.csv'))
 
     def get_avg_activation(self, timepoint: str, contrast: str,
-                       scope='both', return_avg=True) -> pd.Series:
-    
+                       scope='both', return_avg=True,
+                       subjects: list[str] | None = None) -> pd.Series:
+
         # Define scope mappings
         scopes = {
             'both': 'all_',
@@ -634,6 +707,9 @@ class BaseTask:
         cond1 = f'{self.task_name}_{contrasts[0]}'
         cond0 = f'{self.task_name}_{contrasts[1]}'
         df = self.data[timepoint][contrast]['dataset'][scope]
+
+        if subjects is not None:
+            df = df[df.index.get_level_values('src_subject_id').isin(subjects)]
 
         def subset_condition(df, cond: str):
             return (

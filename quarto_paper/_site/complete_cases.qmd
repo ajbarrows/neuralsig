@@ -1,0 +1,51 @@
+---
+title: "Complete Case Sensitivity Analyses"
+---
+
+Replication of the main neural signature results restricted to participants with data at
+all four timepoints. One focal contrast shown per task: 
+
+- MID Reward Ant. vs. Neutral,
+- SST Incorrect Stop vs. Correct Go
+- N-Back 2-back vs. 0-back.
+
+### MID — Reward Anticipation vs. Neutral
+
+#### Model Fit
+
+![](reports/complete_cases/mid/roc_collage_ra-na.png)
+
+![](reports/complete_cases/mid/probability_collage_ra-na.png)
+
+#### Run1–Run2 Reliability (ICC)
+
+![](reports/complete_cases/mid/icc_ra-na.png){width=50%}
+
+---
+
+### SST — Incorrect Stop vs. Correct Go
+
+#### Model Fit
+
+![](reports/complete_cases/sst/roc_collage_cs-cg.png)
+
+![](reports/complete_cases/sst/probability_collage_cs-cg.png)
+
+#### Run1–Run2 Reliability (ICC)
+
+![](reports/complete_cases/sst/icc_cs-cg.png){width=50%}
+
+---
+
+### N-Back — 2-Back vs. 0-Back
+
+#### Model Fit
+
+![](reports/complete_cases/nback/roc_collage_2b-0b.png)
+
+![](reports/complete_cases/nback/probability_collage_2b-0b.png)
+
+#### Run1–Run2 Reliability (ICC)
+
+![](reports/complete_cases/nback/icc_2b-0b.png){width=50%}
+

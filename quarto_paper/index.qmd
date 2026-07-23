@@ -1,22 +1,22 @@
 ---
-title: "Overview"
-jupyter:
-    kernelspec:
-        name: "brain_signature"
-        language: "python"
-        display_name: "Brain Signature"
-keep-md: true
+title: "Supplement to **Multivariate Task fMRI Patterns as Flexible Indices of Brain Function**"
+authors: 
+    - Anthony J. Barrows
+    - David A. A. Baranger
+    - Matthew D. Albaugh
+    - Alexandra Potter
+    - Nicholas Allgaier
+    - Hugh Garavan
 ---
 
-## Overview
+Online supplementary material for the paper titled **Multivariate Task fMRI Patterns as Flexible Indices of Brain Function**. 
 
 
-```{python}
-from display_functions import *
-```
+### Overview
 
+- [Model Evaluation](./model_eval.qmd)
 
-```{python}
-#| output: asis
-produce_model_diagnostic(tasks, parameters, plot_path)
-```
+### Senstivity Analyses
+
+- [Complete Cases](./complete_cases.qmd)
+- [Sample Size](./sample_size.qmd)

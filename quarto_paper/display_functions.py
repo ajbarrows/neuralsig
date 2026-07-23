@@ -33,6 +33,10 @@ def display_collage(task_name: str, contrast: str, parameters:dict, plot_path: s
     _img(f"{fstem}neuralsig_features_{contrast}.png")
     display(Markdown("  "))
 
+    display(Markdown("#### Neural Signature Stability Across Folds"))
+    _img(f"{fstem}neuralsig_std_{contrast}.png")
+    display(Markdown("  "))
+
     display(Markdown("#### Run1-Run2 Reliability (ICC)"))
     _img(f"{fstem}icc_collage_{contrast}.pdf", "width='100%' height='500px'")
     display(Markdown("  "))

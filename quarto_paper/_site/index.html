@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>Overview – ABCD Study Neural Signature</title>
+<title>Supplement to Multivariate Task fMRI Patterns as Flexible Indices of Brain Function – ABCD Study Neural Signature</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -19,41 +19,6 @@ ul.task-list li input[type="checkbox"] {
   width: 0.8em;
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
-}
-/* CSS for syntax highlighting */
-html { -webkit-text-size-adjust: 100%; }
-pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-pre > code.sourceCode > span:empty { height: 1.2em; }
-.sourceCode { overflow: visible; }
-code.sourceCode > span { color: inherit; text-decoration: inherit; }
-div.sourceCode { margin: 1em 0; }
-pre.sourceCode { margin: 0; }
-@media screen {
-div.sourceCode { overflow: auto; }
-}
-@media print {
-pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-}
-pre.numberSource code
-  { counter-reset: source-line 0; }
-pre.numberSource code > span
-  { position: relative; left: -4em; counter-increment: source-line; }
-pre.numberSource code > span > a:first-child::before
-  { content: counter(source-line);
-    position: relative; left: -1em; text-align: right; vertical-align: baseline;
-    border: none; display: inline-block;
-    -webkit-touch-callout: none; -webkit-user-select: none;
-    -khtml-user-select: none; -moz-user-select: none;
-    -ms-user-select: none; user-select: none;
-    padding: 0 4px; width: 4em;
-  }
-pre.numberSource { margin-left: 3em;  padding-left: 4px; }
-div.sourceCode
-  {   }
-@media screen {
-pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
 </style>
 
@@ -121,11 +86,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll me-auto">
   <li class="nav-item">
     <a class="nav-link active" href="./index.html" aria-current="page"> 
-<span class="menu-text">Overview</span></a>
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./model_eval.html"> 
+<span class="menu-text">Model Evaluation</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./complete_cases.html"> 
 <span class="menu-text">Complete Cases</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./sample_size.html"> 
+<span class="menu-text">Sample Size</span></a>
   </li>  
 </ul>
           </div> <!-- /navcollapse -->
@@ -144,6 +117,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
+  <li><a href="#senstivity-analyses" id="toc-senstivity-analyses" class="nav-link" data-scroll-target="#senstivity-analyses">Senstivity Analyses</a></li>
   </ul>
 </nav>
     </div>
@@ -152,13 +126,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Overview</h1>
+<h1 class="title">Supplement to <strong>Multivariate Task fMRI Patterns as Flexible Indices of Brain Function</strong></h1>
 </div>
 
 
 
 <div class="quarto-title-meta column-page-left">
 
+    <div>
+    <div class="quarto-title-meta-heading">Authors</div>
+    <div class="quarto-title-meta-contents">
+             <p>Anthony J. Barrows </p>
+             <p>David A. A. Baranger </p>
+             <p>Matthew D. Albaugh </p>
+             <p>Alexandra Potter </p>
+             <p>Nicholas Allgaier </p>
+             <p>Hugh Garavan </p>
+          </div>
+  </div>
     
   
     
@@ -169,449 +154,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="overview" class="level2">
-<h2 class="anchored" data-anchor-id="overview">Overview</h2>
-<div id="cff17d8d" class="cell" data-execution_count="1">
-<details class="code-fold">
-<summary>Code</summary>
-<div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> display_functions <span class="im">import</span> <span class="op">*</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-</details>
-</div>
-<details class="code-fold">
-<summary>Code</summary>
-<div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>produce_model_diagnostic(tasks, parameters, plot_path)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-</details>
-<div class="tabset-margin-container"></div><div class="panel-tabset" data-group="task">
-<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-4-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-4-1" role="tab" aria-controls="tabset-4-1" aria-selected="true">N-Back</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-4-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-4-2" role="tab" aria-controls="tabset-4-2" aria-selected="false">MID</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-4-3-tab" data-bs-toggle="tab" data-bs-target="#tabset-4-3" role="tab" aria-controls="tabset-4-3" aria-selected="false">SST</a></li></ul>
-<div class="tab-content" data-group="task">
-<div id="tabset-4-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-4-1-tab">
-<div class="tabset-margin-container"></div><div class="panel-tabset" data-group="contrast">
-<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-1-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-1" role="tab" aria-controls="tabset-1-1" aria-selected="true">2-back vs.&nbsp;0-back</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-2" role="tab" aria-controls="tabset-1-2" aria-selected="false">Faces vs.&nbsp;Places</a></li></ul>
-<div class="tab-content" data-group="contrast">
-<div id="tabset-1-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-1-1-tab">
-<section id="model-fit" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit">Model Fit</h4>
-<p><embed src="reports/figures/nback/roc_collage_pooled_2b-0b.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/nback/probability_collage_pooled_2b-0b.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/nback/neuralsig_features_2b-0b.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/nback/icc_collage_2b-0b.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/nback/long_diffcollage_2b-0b.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/nback/long_features_2b-0b.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior">Associations with Behavior</h4>
-<p><embed src="reports/figures/nback/behavioral_performance_combined_2b-0b.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-1-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-2-tab">
-<section id="model-fit-1" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-1">Model Fit</h4>
-<p><embed src="reports/figures/nback/roc_collage_pooled_face-place.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/nback/probability_collage_pooled_face-place.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-1" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-1">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/nback/neuralsig_features_face-place.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-1" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-1">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/nback/icc_collage_face-place.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-1" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-1">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/nback/long_diffcollage_face-place.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-1" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-1">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/nback/long_features_face-place.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-1" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-1">Associations with Behavior</h4>
-<p><embed src="reports/figures/nback/behavioral_performance_combined_face-place.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-</div>
-</div>
-</div>
-<div id="tabset-4-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-4-2-tab">
-<div class="tabset-margin-container"></div><div class="panel-tabset" data-group="contrast">
-<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-2-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-1" role="tab" aria-controls="tabset-2-1" aria-selected="true">Large Loss Ant. vs.&nbsp;Neutral</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-2" role="tab" aria-controls="tabset-2-2" aria-selected="false">Large Reward Ant. vs.&nbsp;Neutral</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-3-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-3" role="tab" aria-controls="tabset-2-3" aria-selected="false">Loss Ant. vs.&nbsp;Neutral</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-4-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-4" role="tab" aria-controls="tabset-2-4" aria-selected="false">Reward Ant. vs.&nbsp;Neutral</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-5-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-5" role="tab" aria-controls="tabset-2-5" aria-selected="false">Large vs.&nbsp;Small Loss Ant.</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-6-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-6" role="tab" aria-controls="tabset-2-6" aria-selected="false">Large vs.&nbsp;Small Reward Ant.</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-7-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-7" role="tab" aria-controls="tabset-2-7" aria-selected="false">Small Loss Ant. vs.&nbsp;Neutral</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-8-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-8" role="tab" aria-controls="tabset-2-8" aria-selected="false">Small Reward Ant. vs.&nbsp;Neutral</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-9-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-9" role="tab" aria-controls="tabset-2-9" aria-selected="false">Loss Pos. vs.&nbsp;Neg. Feedback</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-10-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-10" role="tab" aria-controls="tabset-2-10" aria-selected="false">Reward Pos. vs.&nbsp;Neg. Feedback</a></li></ul>
-<div class="tab-content" data-group="contrast">
-<div id="tabset-2-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-2-1-tab">
-<section id="model-fit-2" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-2">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_lla-na.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_lla-na.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-2" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-2">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_lla-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-2" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-2">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_lla-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-2" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-2">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_lla-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-2" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-2">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_lla-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-2" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-2">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_lla-na.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-2-tab">
-<section id="model-fit-3" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-3">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_lra-na.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_lra-na.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-3" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-3">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_lra-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-3" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-3">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_lra-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-3" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-3">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_lra-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-3" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-3">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_lra-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-3" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-3">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_lra-na.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-3" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-3-tab">
-<section id="model-fit-4" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-4">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_la-na.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_la-na.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-4" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-4">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_la-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-4" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-4">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_la-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-4" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-4">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_la-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-4" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-4">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_la-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-4" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-4">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_la-na.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-4" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-4-tab">
-<section id="model-fit-5" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-5">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_ra-na.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_ra-na.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-5" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-5">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_ra-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-5" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-5">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_ra-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-5" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-5">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_ra-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-5" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-5">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_ra-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-5" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-5">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_ra-na.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-5" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-5-tab">
-<section id="model-fit-6" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-6">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_lla-sla.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_lla-sla.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-6" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-6">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_lla-sla.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-6" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-6">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_lla-sla.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-6" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-6">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_lla-sla.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-6" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-6">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_lla-sla.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-6" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-6">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_lla-sla.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-6" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-6-tab">
-<section id="model-fit-7" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-7">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_lra-sra.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_lra-sra.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-7" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-7">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_lra-sra.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-7" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-7">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_lra-sra.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-7" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-7">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_lra-sra.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-7" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-7">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_lra-sra.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-7" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-7">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_lra-sra.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-7" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-7-tab">
-<section id="model-fit-8" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-8">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_sla-na.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_sla-na.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-8" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-8">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_sla-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-8" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-8">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_sla-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-8" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-8">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_sla-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-8" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-8">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_sla-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-8" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-8">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_sla-na.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-8" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-8-tab">
-<section id="model-fit-9" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-9">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_sra-na.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_sra-na.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-9" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-9">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_sra-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-9" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-9">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_sra-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-9" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-9">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_sra-na.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-9" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-9">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_sra-na.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-9" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-9">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_sra-na.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-9" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-9-tab">
-<section id="model-fit-10" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-10">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_lpf-lnf.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_lpf-lnf.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-10" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-10">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_lpf-lnf.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-10" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-10">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_lpf-lnf.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-10" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-10">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_lpf-lnf.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-10" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-10">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_lpf-lnf.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-10" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-10">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_lpf-lnf.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-2-10" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-10-tab">
-<section id="model-fit-11" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-11">Model Fit</h4>
-<p><embed src="reports/figures/mid/roc_collage_pooled_rpf-rnf.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/mid/probability_collage_pooled_rpf-rnf.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-11" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-11">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/mid/neuralsig_features_rpf-rnf.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-11" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-11">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/mid/icc_collage_rpf-rnf.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-11" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-11">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/mid/long_diffcollage_rpf-rnf.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-11" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-11">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/mid/long_features_rpf-rnf.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-11" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-11">Associations with Behavior</h4>
-<p><embed src="reports/figures/mid/behavioral_performance_combined_rpf-rnf.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-</div>
-</div>
-</div>
-<div id="tabset-4-3" class="tab-pane" role="tabpanel" aria-labelledby="tabset-4-3-tab">
-<div class="tabset-margin-container"></div><div class="panel-tabset" data-group="contrast">
-<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-3-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-3-1" role="tab" aria-controls="tabset-3-1" aria-selected="true">Correct Stop vs.&nbsp;Correct Go</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-3-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-3-2" role="tab" aria-controls="tabset-3-2" aria-selected="false">Incorrect Stop vs.&nbsp;Correct Go</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-3-3-tab" data-bs-toggle="tab" data-bs-target="#tabset-3-3" role="tab" aria-controls="tabset-3-3" aria-selected="false">Correct Stop vs Incorrect Stop</a></li></ul>
-<div class="tab-content" data-group="contrast">
-<div id="tabset-3-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-3-1-tab">
-<section id="model-fit-12" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-12">Model Fit</h4>
-<p><embed src="reports/figures/sst/roc_collage_pooled_cs-cg.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/sst/probability_collage_pooled_cs-cg.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-12" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-12">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/sst/neuralsig_features_cs-cg.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-12" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-12">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/sst/icc_collage_cs-cg.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-12" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-12">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/sst/long_diffcollage_cs-cg.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-12" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-12">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/sst/long_features_cs-cg.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-12" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-12">Associations with Behavior</h4>
-<p><embed src="reports/figures/sst/behavioral_performance_combined_cs-cg.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-3-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-3-2-tab">
-<section id="model-fit-13" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-13">Model Fit</h4>
-<p><embed src="reports/figures/sst/roc_collage_pooled_is-cg.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/sst/probability_collage_pooled_is-cg.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-13" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-13">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/sst/neuralsig_features_is-cg.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-13" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-13">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/sst/icc_collage_is-cg.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-13" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-13">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/sst/long_diffcollage_is-cg.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-13" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-13">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/sst/long_features_is-cg.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-13" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-13">Associations with Behavior</h4>
-<p><embed src="reports/figures/sst/behavioral_performance_combined_is-cg.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-<div id="tabset-3-3" class="tab-pane" role="tabpanel" aria-labelledby="tabset-3-3-tab">
-<section id="model-fit-14" class="level4">
-<h4 class="anchored" data-anchor-id="model-fit-14">Model Fit</h4>
-<p><embed src="reports/figures/sst/roc_collage_pooled_cs-is.pdf" style="width:100.0%" height="300"></p>
-<p><embed src="reports/figures/sst/probability_collage_pooled_cs-is.pdf" style="width:100.0%" height="300"></p>
-</section>
-<section id="haufe-transformed-feature-importance-14" class="level4">
-<h4 class="anchored" data-anchor-id="haufe-transformed-feature-importance-14">Haufe-Transformed Feature Importance</h4>
-<p><img src="reports/figures/sst/neuralsig_features_cs-is.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="run1-run2-reliability-icc-14" class="level4">
-<h4 class="anchored" data-anchor-id="run1-run2-reliability-icc-14">Run1-Run2 Reliability (ICC)</h4>
-<p><embed src="reports/figures/sst/icc_collage_cs-is.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-difference-scores-over-time-14" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-difference-scores-over-time-14">Neural Signature Difference Scores Over Time</h4>
-<p><embed src="reports/figures/sst/long_diffcollage_cs-is.pdf" style="width:100.0%" height="500"></p>
-</section>
-<section id="neural-signature-feature-weights-over-time-14" class="level4">
-<h4 class="anchored" data-anchor-id="neural-signature-feature-weights-over-time-14">Neural Signature Feature Weights Over Time</h4>
-<p><img src="reports/figures/sst/long_features_cs-is.png" style="width:100.0%" height="300"></p>
-</section>
-<section id="associations-with-behavior-14" class="level4">
-<h4 class="anchored" data-anchor-id="associations-with-behavior-14">Associations with Behavior</h4>
-<p><embed src="reports/figures/sst/behavioral_performance_combined_cs-is.pdf" style="width:100.0%" height="1000"></p>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
+<p>Online supplementary material for the paper titled <strong>Multivariate Task fMRI Patterns as Flexible Indices of Brain Function</strong>.</p>
+<section id="overview" class="level3">
+<h3 class="anchored" data-anchor-id="overview">Overview</h3>
+<ul>
+<li><a href="./model_eval.html">Model Evaluation</a></li>
+</ul>
+</section>
+<section id="senstivity-analyses" class="level3">
+<h3 class="anchored" data-anchor-id="senstivity-analyses">Senstivity Analyses</h3>
+<ul>
+<li><a href="./complete_cases.html">Complete Cases</a></li>
+<li><a href="./sample_size.html">Sample Size</a></li>
+</ul>
 
 
 </section>

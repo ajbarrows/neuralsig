@@ -13,10 +13,13 @@ website:
     title: false
     left:
       - href: index.qmd
-        text: "Overview"
+        text: "Home"
+      - href: model_eval.qmd
+        text: "Model Evaluation"
       - href: complete_cases.qmd
         text: "Complete Cases"
-
+      - href: sample_size.qmd
+        text: "Sample Size"
 format:
   html:
     theme: cosmo

@@ -1,5 +1,5 @@
 ---
-title: "Overview"
+title: "Model Evaluation"
 jupyter:
     kernelspec:
         name: "brain_signature"
@@ -8,9 +8,7 @@ jupyter:
 keep-md: true
 ---
 
-## Overview
-
-::: {#cff17d8d .cell execution_count=1}
+::: {#63d6237c .cell execution_count=1}
 ``` {.python .cell-code}
 from display_functions import *
 ```
@@ -32,6 +30,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/nback/neuralsig_features_2b-0b.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/nback/neuralsig_std_2b-0b.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/nback/icc_collage_2b-0b.pdf){width='100%' height='500px'}
   
@@ -52,6 +53,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/nback/neuralsig_features_face-place.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/nback/neuralsig_std_face-place.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/nback/icc_collage_face-place.pdf){width='100%' height='500px'}
@@ -77,6 +81,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_lla-na.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_lla-na.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_lla-na.pdf){width='100%' height='500px'}
   
@@ -97,6 +104,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_lra-na.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_lra-na.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_lra-na.pdf){width='100%' height='500px'}
@@ -119,6 +129,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_la-na.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_la-na.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_la-na.pdf){width='100%' height='500px'}
   
@@ -139,6 +152,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_ra-na.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_ra-na.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_ra-na.pdf){width='100%' height='500px'}
@@ -161,6 +177,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_lla-sla.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_lla-sla.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_lla-sla.pdf){width='100%' height='500px'}
   
@@ -181,6 +200,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_lra-sra.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_lra-sra.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_lra-sra.pdf){width='100%' height='500px'}
@@ -203,6 +225,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_sla-na.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_sla-na.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_sla-na.pdf){width='100%' height='500px'}
   
@@ -223,6 +248,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_sra-na.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_sra-na.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_sra-na.pdf){width='100%' height='500px'}
@@ -245,6 +273,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_lpf-lnf.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_lpf-lnf.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_lpf-lnf.pdf){width='100%' height='500px'}
   
@@ -265,6 +296,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/mid/neuralsig_features_rpf-rnf.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/mid/neuralsig_std_rpf-rnf.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/mid/icc_collage_rpf-rnf.pdf){width='100%' height='500px'}
@@ -290,6 +324,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/sst/neuralsig_features_cs-cg.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/sst/neuralsig_std_cs-cg.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/sst/icc_collage_cs-cg.pdf){width='100%' height='500px'}
   
@@ -311,6 +348,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/sst/neuralsig_features_is-cg.png){width='100%' height='300px'}
   
+#### Neural Signature Stability Across Folds
+![](reports/figures/sst/neuralsig_std_is-cg.png){width='100%' height='300px'}
+  
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/sst/icc_collage_is-cg.pdf){width='100%' height='500px'}
   
@@ -331,6 +371,9 @@ produce_model_diagnostic(tasks, parameters, plot_path)
   
 #### Haufe-Transformed Feature Importance
 ![](reports/figures/sst/neuralsig_features_cs-is.png){width='100%' height='300px'}
+  
+#### Neural Signature Stability Across Folds
+![](reports/figures/sst/neuralsig_std_cs-is.png){width='100%' height='300px'}
   
 #### Run1-Run2 Reliability (ICC)
 ![](reports/figures/sst/icc_collage_cs-is.pdf){width='100%' height='500px'}

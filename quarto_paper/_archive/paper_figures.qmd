@@ -1,0 +1,18 @@
+---
+title: "Paper Figures"
+---
+
+### Performance
+![](reports/figures/paper/fig1_classifier_performance.png)
+
+### Feature Importance
+![](reports/figures/paper/fig3_example_feature_plots.png)
+
+
+### Phenotype Associations
+![](reports/figures/paper/fig2_phenotype_associations.png)
+
+
+### Development
+![](reports/figures/paper/fig4_developmental_trajectories.png)
+

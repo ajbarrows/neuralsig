@@ -456,7 +456,12 @@ class BaseTask:
         single fit_single_model() estimator instead of picking a fold from a
         bp.evaluate() CompareDict.
         """
-        y_pred = estimator.predict_proba(X)[:, 0]
+        # binarize() maps condition_1 -> 1, condition_0 -> 0, so look up the
+        # column for class 1 (condition_1) explicitly rather than assuming
+        # column order, keeping this oriented condition_1 - condition_0 like
+        # _get_predictions() and get_avg_activation().
+        class_1_idx = list(estimator.classes_).index(1)
+        y_pred = estimator.predict_proba(X)[:, class_1_idx]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         return pd.Series(
             haufe_features,
@@ -613,9 +618,12 @@ class BaseTask:
         predictions = self._get_predictions(eval_model, X, y, condition_1, condition_0)
 
         # best model Haufe-transformed FIS
-        # [:, 0] matches the sign convention of the original abcd_tools
-        # haufe_transform(weights, X) implementation used for non-pooled models.
-        y_pred = eval_model.predict_proba(X)[:, 0]
+        # binarize() maps condition_1 -> 1, condition_0 -> 0, so look up the
+        # column for class 1 (condition_1) explicitly rather than assuming
+        # column order, keeping this oriented condition_1 - condition_0 like
+        # _get_predictions() and get_avg_activation().
+        class_1_idx = list(eval_model.classes_).index(1)
+        y_pred = eval_model.predict_proba(X)[:, class_1_idx]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         haufe_features = pd.Series(
             haufe_features, 
@@ -665,8 +673,29 @@ class BaseTask:
                     'haufe_features': haufe_features,
                     'predictions': predictions
                 }
-    
-    
+
+
+    def get_signature_std(self, timepoint: str, contrast: str,
+                          scope: str = 'both') -> pd.Series:
+        """Per-feature SD of the Haufe signature across CV folds."""
+        tag = self.contrasts[contrast]
+
+        # first in tag is "1"
+        condition_0 = f'{self.task_name}_{tag[1]}'
+        condition_1 = f'{self.task_name}_{tag[0]}'
+
+        res = self.model_results[timepoint][contrast][scope]
+
+        coefs = pd.DataFrame()
+        for i in range(len(res.estimators)):
+            _, haufe_features, _ = self.get_neural_signature(
+                res, scope, condition_1, condition_0, model_idx=i
+            )
+            coefs = pd.concat([coefs, haufe_features.rename(i)], axis=1)
+
+        return coefs.agg('std', axis=1)
+
+
     def write_neural_signature(self, savepath: str="../data/exported/"):
 
         fpath = Path(savepath).joinpath(self.task_name)
@@ -904,8 +933,11 @@ class BehaviorModel:
         )
 
         def convert_binary_to_categorical(df):
+            # min==0/max==1 alone also matches continuous proportions (e.g. accuracy
+            # rates) that happen to include a subject at 0% or 100% -- require exactly
+            # two distinct values so only genuinely binary variables get recoded.
             numeric_cols = df.select_dtypes(include=['number']).columns
-            binary_cols = numeric_cols[(df[numeric_cols].min() == 0) & (df[numeric_cols].max() == 1)]
+            binary_cols = numeric_cols[df[numeric_cols].nunique() == 2]
             return df.assign(**{col: df[col].astype('category') for col in binary_cols})
 
         # ensure numeric, categorical as scategorical

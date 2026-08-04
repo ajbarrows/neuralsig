@@ -8,7 +8,7 @@ jupyter:
 keep-md: true
 ---
 
-::: {#b38935c5 .cell execution_count=1}
+::: {#6fa76229 .cell execution_count=1}
 ``` {.python .cell-code}
 from display_functions import *
 ```

@@ -21,13 +21,14 @@ import os
 
 pv.OFF_SCREEN = True
 
-BRAIN_PLOT_NAMES = {'neuralsig_features', 'long_features',
+BRAIN_PLOT_NAMES = {'neuralsig_features', 'neuralsig_std', 'long_features',
                     'surface_area_correlation', 'cortical_thickness_correlation'}
 
 
 def save_plot(name: str, task_name: str, contrast: str, timepoint=None,
     fpath=None):
-    fmt = 'png' if name in BRAIN_PLOT_NAMES else 'pdf'
+    # fmt = 'png' if name in BRAIN_PLOT_NAMES else 'pdf'
+    fmt = 'png'
 
     if timepoint is not None:
         timepoint = timepoint + '_'
@@ -41,7 +42,7 @@ def save_plot(name: str, task_name: str, contrast: str, timepoint=None,
 
     kwargs = dict(format=fmt, bbox_inches='tight')
     if fmt == 'png':
-        kwargs['dpi'] = 150
+        kwargs['dpi'] = 300
     plt.savefig(fname, **kwargs)
 
 def _single_timepoint_view(model, timepoint):
@@ -87,11 +88,11 @@ def process_single_timepoint_contrast(task_name, task_data, contrast,
     """Generate per-timepoint non-brain-map plots (ICC and behavioral)."""
     view = _single_timepoint_view(task_data['nsig'], timepoint)
 
-    if timepoint != 'pooled':
-        plot_iccs(view, contrast, parameters)
-        save_plot("icc", view.task_name, contrast,
-                  timepoint=timepoint, fpath=figure_path)
-        plt.close()
+    # if timepoint != 'pooled':
+    #     plot_iccs(view, contrast, parameters)
+    #     save_plot("icc", view.task_name, contrast,
+    #               timepoint=timepoint, fpath=figure_path)
+    #     plt.close()
 
     if task_data.get('behavior') is not None:
         plot_behavioral_performance(task_data['behavior'], contrast, timepoint, mappings)
@@ -120,8 +121,9 @@ def process_task_contrast_brainmaps(task_name, task_data, contrast, figure_path,
               fpath=figure_path)
     plt.close()
 
-    plot_long_feature_collage(task_data['long'], contrast, parameters)
-    save_plot("long_features", task_data['nsig'].task_name, contrast,
+    plot_neuralsig_std(task_data['nsig'], contrast, parameters,
+                        datapaths, aseg_atlas_path)
+    save_plot("neuralsig_std", task_data['nsig'].task_name, contrast,
               fpath=figure_path)
     plt.close()
 
@@ -175,6 +177,18 @@ def process_task_timepoint_contrast(task_name, task_data, contrast, timepoint, f
     plt.close()
 
 
+def process_sensitivity(task_data, figure_path, parameters, mappings,
+                        sensitivity_path, timepoint):
+    """Sample-size sensitivity plot: subsample-vs-full-sample signature correlation."""
+    sensitivity = pd.read_parquet(sensitivity_path)
+    sens_plot = compute_sensitivity_correlation(task_data['nsig'], timepoint, sensitivity)
+
+    plot_sensitivity_correlation(sens_plot.query("n<3000"), task_data['nsig'].task_name, parameters, mappings)
+    save_plot("sensitivity", task_data['nsig'].task_name, "sample_size",
+              timepoint=timepoint, fpath=figure_path)
+    plt.close()
+
+
 def plot_crosstask_correlations(tasks, figure_path):
 
     nback = tasks['N-Back']['nsig']
@@ -205,7 +219,8 @@ def plot_crosstask_correlations(tasks, figure_path):
 
 def run_linear_processing(tasks, figure_path, parameters, mappings,
                           datapaths, aseg_atlas_path,
-                          pooled_tasks=None, brain_maps=True, n_jobs=None):
+                          pooled_tasks=None, brain_maps=True, n_jobs=None,
+                          sensitivity_paths=None, sensitivity_timepoint=None):
 
     # Pre-compute ICCs in the main process so pickled copies sent to workers
     # already contain the data (avoids redundant computation and race conditions).
@@ -267,6 +282,19 @@ def run_linear_processing(tasks, figure_path, parameters, mappings,
                 print(f"finished ('ns_scores_overtime', '{name}', '{contrast}')")
             except Exception as e:
                 print(f"error ('ns_scores_overtime', '{name}', '{contrast}'): {e}")
+
+    # --- Phase 1c: sample-size sensitivity (lightweight, one plot per task) ---
+    if sensitivity_paths is not None:
+        for name, task in tasks.items():
+            sens_path = sensitivity_paths.get(name)
+            if sens_path is None or not Path(sens_path).exists():
+                continue
+            try:
+                process_sensitivity(task, figure_path, parameters, mappings,
+                                    sens_path, timepoint=sensitivity_timepoint)
+                print(f"finished ('process_sensitivity', '{name}')")
+            except Exception as e:
+                print(f"error ('process_sensitivity', '{name}'): {e}")
 
     if pooled_tasks is not None:
         for name, pooled_task in pooled_tasks.items():
@@ -340,6 +368,10 @@ if __name__ == "__main__":
         'sst':   'SST',
     }
 
+    # Sensitivity fits (slurm/fit_neuralsig_sensitivity.py) are currently only
+    # run at baseline.
+    SENSITIVITY_TIMEPOINT = 'baseline_year_1_arm_1'
+
     parser = argparse.ArgumentParser(description="Produce plots for neural signature models.")
     parser.add_argument(
         "task",
@@ -408,10 +440,17 @@ if __name__ == "__main__":
     tasks = {task_name: {'nsig': nsig, 'behavior': behavior, 'long': long}}
     pooled_tasks = {task_name: {'nsig': nsig_pooled, 'behavior': behavior_pooled}}
 
+    sensitivity_paths = {
+        task_name: str(Path(filepaths['nsig_model_path']) / "sensitivity"
+                       / f"{task_key}_{SENSITIVITY_TIMEPOINT}_sensitivity.parquet")
+    }
+
     run_linear_processing(tasks, filepaths['figure_path'], parameters, mappings,
                           datapaths, ASEG_ATLAS,
                           pooled_tasks=pooled_tasks, brain_maps=args.brain_maps,
-                          n_jobs=args.n_jobs)
+                          n_jobs=args.n_jobs,
+                          sensitivity_paths=sensitivity_paths,
+                          sensitivity_timepoint=SENSITIVITY_TIMEPOINT)
 
     # load complete cases
 

@@ -5,6 +5,8 @@ from typing import Optional
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.font_manager import FontProperties
+from matplotlib.textpath import TextPath
 from pandas.api.types import CategoricalDtype
 from scipy.stats import false_discovery_control, gaussian_kde
 import seaborn as sns
@@ -132,6 +134,15 @@ def reshape_behavioral_summary(summary: pd.DataFrame, mappings: dict) -> pd.Data
 _DEFAULT_TASK_PALETTES = {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}
 
 
+def _max_text_width_inches(strings: list, fontsize: float, weight: str = "normal") -> float:
+    """Max rendered width (inches) of a list of strings at a given font size."""
+    if not strings:
+        return 0.0
+    prop = FontProperties(size=fontsize, weight=weight)
+    widths_pt = [TextPath((0, 0), s, prop=prop).get_extents().width for s in strings]
+    return max(widths_pt) / 72.0
+
+
 def plot_classifier_performance(
     tasks: list,
     pooled_tasks: dict,
@@ -141,8 +152,9 @@ def plot_classifier_performance(
     col_labels: Optional[list] = None,
     fig_height: Optional[float] = None,
     row_height_per_contrast: float = 0.35,
-    spacer_height: float = 0.75,
+    spacer_height: float = 0.9,
     task_palettes: Optional[dict] = None,
+    fontsize: float = 17,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
     """Combined AUC + ICC figure across all tasks and timepoints.
@@ -165,6 +177,8 @@ def plot_classifier_performance(
         task_palettes: Dict mapping task_name to a seaborn palette name used for
             the ICC violin plots. Defaults to
             {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}.
+        fontsize: Base font size (points) for axis labels, tick labels, column
+            headers, and task name labels. Default 16.
         save_path: If provided, save the figure here.
     """
     if task_palettes is None:
@@ -223,9 +237,26 @@ def plot_classifier_performance(
         n_spacers = n_tasks  # header + inter-task spacers
         fig_height = total_contrast_rows * row_height_per_contrast + n_spacers * 0.4
 
+    # Reserve enough width in the leftmost (label) column that the task-name row
+    # labels don't collide with the y-tick contrast labels bled left from column 1
+    # (tick labels are drawn outside their axes and aren't clipped to the column's
+    # gridspec width, so a too-narrow label column lets the two overlap).
+    data_col_width = 20 / n_cols  # width each timepoint/pooled column had before
+    all_contrast_labels = [c for contrasts in task_contrasts_named.values() for c in contrasts]
+    tick_label_width = _max_text_width_inches(all_contrast_labels, fontsize)
+    task_label_width = _max_text_width_inches(
+        [TASK_NAME_MAP.get(t.task_name, t.task_name) for t in tasks],
+        fontsize, weight="semibold",
+    )
+    label_col_width = task_label_width + tick_label_width + 0.75
+    fig_width = label_col_width + (n_cols - 1) * data_col_width
+
     fig, axs = plt.subplots(
-        nrows=n_rows, ncols=n_cols, figsize=(20, fig_height),
-        gridspec_kw={"height_ratios": height_ratios},
+        nrows=n_rows, ncols=n_cols, figsize=(fig_width, fig_height),
+        gridspec_kw={
+            "height_ratios": height_ratios,
+            "width_ratios": [label_col_width] + [data_col_width] * (n_cols - 1),
+        },
     )
 
     # hide inter-task spacer rows (skip header row 0 — handled below)
@@ -251,7 +282,7 @@ def plot_classifier_performance(
     for j, label in enumerate(all_col_labels[1:], start=1):
         axs[0, j].text(
             0.5, 0.75, label, ha="center", va="bottom",
-            fontsize=14, fontstyle="normal", weight="semibold"
+            fontsize=fontsize, fontstyle="normal", weight="semibold"
         )
         axs[0, j].set_axis_off()
 
@@ -297,7 +328,7 @@ def plot_classifier_performance(
                     ax.axvline(x=0.5, linestyle="--", color="lightgrey")
                     ax.xaxis.tick_top()
                     ax.xaxis.set_label_position("top")
-                    ax.set_xlabel("Avg. ROC AUC")
+                    ax.set_xlabel("Avg. ROC AUC", fontsize=fontsize)
 
                 else:  # icc
                     icc_source = pooled_task if timepoint == "pooled" else task
@@ -332,9 +363,10 @@ def plot_classifier_performance(
                         palette=task_palettes.get(task.task_name, "Set2"),
                         ax=ax,
                     )
-                    ax.set_xlabel("Run1-Run2 ICC")
+                    ax.set_xlabel("Run1-Run2 ICC", fontsize=fontsize)
 
                 ax.set_ylabel("")
+                ax.tick_params(axis="both", labelsize=fontsize)
                 if j > 0:
                     ax.set_yticklabels([])
 
@@ -350,10 +382,10 @@ def plot_classifier_performance(
         ax_name = fig.add_subplot(gs[auc_row:icc_row + 1, 0])
         ax_name.set_axis_off()
         ax_name.text(
-            0.1, 0.5,
+            0.15 / label_col_width, 0.5,
             TASK_NAME_MAP.get(task.task_name, task.task_name),
             ha="left", va="center",
-            fontsize=14, fontweight="semibold",
+            fontsize=fontsize, fontweight="semibold",
         )
 
     sns.despine()

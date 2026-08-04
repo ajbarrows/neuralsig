@@ -13,6 +13,7 @@ from matplotlib.colors import Normalize
 from matplotlib.cm import ScalarMappable
 from matplotlib.colorbar import make_axes
 from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
+from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 import seaborn as sns
 
@@ -397,7 +398,7 @@ def plot_neuralsig_features(model: BaseTask, contrast: str, parameters: dict,
 
     modmax, activationmax = get_global_minmax(model, contrast, featureset).values()
 
-    fig = plt.figure(figsize=(4 * n_tpts + 1, 8))
+    fig = plt.figure(figsize=(4 * n_tpts + 1, 10))
     outer = GridSpec(2, n_tpts + 1, hspace=-.6, wspace=0.3,
                       width_ratios=[1] * n_tpts + [0.08])
 
@@ -425,9 +426,46 @@ def plot_neuralsig_features(model: BaseTask, contrast: str, parameters: dict,
                                   surpress_scalar_bar=True)
 
     add_col_colorbar(fig, fig.add_subplot(outer[0, n_tpts]), modmax, "coolwarm",
-                      label='Haufe-Transformed Feat. Importance')
+                      label='Haufe-Transformed Feat. Imp.')
     add_col_colorbar(fig, fig.add_subplot(outer[1, n_tpts]), activationmax, "coolwarm",
-                      label="Average Activation (Cohen's d)")
+                      label="Avg. Activation (Cohen's d)")
+
+    return fig
+
+def plot_neuralsig_std(model: BaseTask, contrast: str, parameters: dict,
+                        datapaths: PolydataPaths, aseg_atlas_path: str,
+                        scope='both', scale=3, cmap='Reds'):
+
+    timepoints = model.timepoints
+    n_tpts = len(timepoints)
+
+    # Per-timepoint SD of the Haufe signature across CV folds, with a single
+    # color scale shared across all timepoints. SDs are non-negative, so the
+    # range runs from 0 to the global max (not the symmetric default).
+    stds = {tpt: model.get_signature_std(tpt, contrast, scope) for tpt in timepoints}
+    vlim = [0, max(std.max() for std in stds.values())]
+
+    fig = plt.figure(figsize=(6 * n_tpts + 1, 8))
+    outer = GridSpec(1, n_tpts + 1, wspace=0.3, width_ratios=[1] * n_tpts + [0.08])
+
+    def make_pair(col):
+        inner = GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[0, col], hspace=-0.8)
+        return fig.add_subplot(inner[0]), fig.add_subplot(inner[1])
+
+    for i, timepoint in enumerate(timepoints):
+        tpt_label = parameters['timepoint_names'][timepoint]
+
+        lh, rh, aseg_map, _ = format_yabplot_data(stds[timepoint], datapaths)
+        cortical_ax, subcort_ax = make_pair(i)
+        cortical_ax.set_title(f"Signature SD: {tpt_label}", fontsize=16)
+        generate_yabplot_collage(lh, rh, aseg_map, vlim, cortical_ax, subcort_ax,
+                                  scale=scale, aseg_atlas_path=aseg_atlas_path,
+                                  surpress_scalar_bar=True,
+                                  vertexwise_kwargs={'cmap': cmap},
+                                  subcortical_kwargs={'cmap': cmap})
+
+    add_col_colorbar(fig, fig.add_subplot(outer[0, n_tpts]), vlim, cmap,
+                      label='Neural Signature SD (across folds)', fmt='%.4f')
 
     return fig
 
@@ -1014,13 +1052,11 @@ def compute_sensitivity_correlation(model: BaseTask, timepoint: str,
 
     return (
         joined
-        .assign(haufe_value=lambda x: -x['haufe_value'])
         .groupby(['contrast', 'n', 'repeat'])
         .apply(lambda x: x['haufe_value'].corr(x['neural_signature']))
         .rename('r')
         .reset_index()
     )
-
 
 def plot_sensitivity_correlation(sens_plot: pd.DataFrame, task_name: str,
                                   parameters: dict, mappings: dict):
@@ -1040,9 +1076,28 @@ def plot_sensitivity_correlation(sens_plot: pd.DataFrame, task_name: str,
     for col_val, ax in g.axes_dict.items():
         ax.set_title(label_map.get(col_val, col_val))
 
+        sub = sens_plot[sens_plot['contrast'] == col_val]
+        zoom = sub[sub['n'].between(0, 1100)]
+
+        axins = inset_axes(ax, width="40%", height="40%", bbox_to_anchor=(0, 0.15, 1, 1),
+                    bbox_transform=ax.transAxes, loc='lower right')
+        sns.lineplot(data=zoom, x='n', y='r', ax=axins)
+        axins.set_ylim(0.8, 1.0)
+        axins.set_xlabel('')
+        axins.set_ylabel('')
+        axins.tick_params(labelsize=6)
+
+        sub = sub.sort_values('n')
+        cross = sub[sub['r'] >= 0.9]
+        if not cross.empty:
+            n_cross = cross['n'].iloc[0]
+            ax.axvline(n_cross, color='gray', linestyle='--', linewidth=1)
+            ax.text(n_cross, 0.02, f' n={n_cross:.0f}', transform=ax.get_xaxis_transform(),
+                    ha='left', va='bottom', fontsize=7, color='gray')
+            axins.axvline(n_cross, color='gray', linestyle='--', linewidth=1)
+
+
     x_left = g.axes[0].get_position().x0
-    g.fig.subplots_adjust(top=0.8)
-    g.fig.suptitle(mappings['task_name_map'][task_name], x=x_left, ha='left')
     g.set_axis_labels("Number of Participants", "Correlation with Full Signature (r)")
 
     return g

@@ -1,36 +1,38 @@
 import matplotlib
+
 matplotlib.use('Agg')
 
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
-import pyvista as pv
-
 from pathlib import Path
-from abcd_tools.utils.config_loader import load_yaml
+import pickle
 
-from brain_signature.model import BaseTask, BehaviorModel
-from brain_signature.paper_figures import (
-    GROUPINGS_MAP,
-    build_contrast_names,
-    get_mid_contrasts,
-    prepare_performance_summary,
-    get_behavior_summary,
-    reshape_behavioral_summary,
-    plot_classifier_performance,
-    plot_phenotype_associations,
-    format_logistic_table,
-    plot_developmental_figure,
-    get_complete_case_subjects,
-)
+from abcd_tools.utils.config_loader import load_yaml
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pyvista as pv
+import seaborn as sns
+import yabplot as yab
+
 from brain_signature.brain_plots import (
     PolydataPaths,
     format_yabplot_data,
     generate_yabplot_collage,
 )
-
-import yabplot as yab
+from brain_signature.model import BaseTask, BehaviorModel
+from brain_signature.paper_figures import (
+    GROUPINGS_MAP,
+    build_contrast_names,
+    format_logistic_table,
+    get_behavior_summary,
+    get_complete_case_subjects,
+    get_mid_contrasts,
+    plot_classifier_performance,
+    plot_developmental_figure,
+    plot_phenotype_associations,
+    prepare_performance_summary,
+    reshape_behavioral_summary,
+)
+from brain_signature.subtypes import plot_concordance, plot_subtype_diagnostics
 
 sns.set_context("paper")
 pv.OFF_SCREEN = True
@@ -105,14 +107,14 @@ plt.close("all")
 # Figure 2 – Phenotype associations
 # ---------------------------------------------------------------------------
 
-CONTRASTS_INCLUDE = ["2b-0b", "cs-ig", "ra-na"]
+CONTRASTS_INCLUDE = ["2b-0b", "cs-cg", "ra-na"]
 BASELINE = "baseline_year_1_arm_1"
 
 _full_behavior_summary = (
     get_behavior_summary(nback_behavior, sst_behavior, mid_behavior)
     .query("contrast in @CONTRASTS_INCLUDE")
     .pipe(reshape_behavioral_summary, mappings)
-    .query("timepoint == @BASELINE and grouping != 'performance'")
+    .query("timepoint == @BASELINE")
     .dropna(subset=["grouping"])
     .replace(mappings["phenotype_maps"])
     .replace(GROUPINGS_MAP)
@@ -123,7 +125,7 @@ ksads_summary    = _full_behavior_summary.query("grouping == 'KSADS'")
 
 ROW_LABELS = [
     "N-Back\n\n2-back\nvs.\n0-back",
-    "SST\n\nCor. Stop\nvs.\nInc. Go",
+    "SST\n\nCor. Stop\nvs.\nCor. Go",
     "MID\n\nReward Ant.\nvs. Neutral",
 ]
 
@@ -162,12 +164,12 @@ datapaths = PolydataPaths(
 
 task_features = {
     "nback": nback_pooled.neural_signature['pooled']['2b-0b']['haufe_features'],
-    "sst":   sst_pooled.neural_signature['pooled']['cs-ig']['haufe_features'],
+    "sst":   sst_pooled.neural_signature['pooled']['cs-cg']['haufe_features'],
     "mid":   mid_pooled.neural_signature['pooled']['ra-na']['haufe_features'],
 }
 LABELS = [
     "N-Back 2b vs. 0b.",
-    "SST Correct Stop vs. Incorrect Go",
+    "SST Correct Stop vs. Correct Go",
     "MID Reward Anticipation vs. Neutral",
 ]
 
@@ -177,7 +179,7 @@ for i, (label, features) in enumerate(zip(LABELS, task_features.values())):
     axes[0, i].set_title(label, fontsize=14, fontweight='bold')
     generate_yabplot_collage(
         lh, rh, aseg_map, vlim, axes[0, i], axes[1, i],
-        scale=3, aseg_atlas_path=ASEG_ATLAS, surpress_scalar_bar=True,
+        scale=3, aseg_atlas_path=ASEG_ATLAS, surpress_scalar_bar=False,
     )
 
 plt.tight_layout()
@@ -190,7 +192,7 @@ plt.close("all")
 # ---------------------------------------------------------------------------
 
 print("Figure 4...")
-FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-ig", "mid": "ra-na"}
+FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
 
 for task in tasks:
     contrast = FOCAL_CONTRASTS[task.task_name]
@@ -202,10 +204,39 @@ plot_developmental_figure(
     focal_contrasts=FOCAL_CONTRASTS,
     col_labels=[
         "N-Back\n2-back vs. 0-back",
-        "SST\nCor. Stop vs. Incor. Go",
+        "SST\nCor. Stop vs. Cor. Go",
         "MID\nReward Ant. vs. Neutral",
     ],
     save_path=str(FIGURES / "fig4_developmental_trajectories.png"),
+)
+plt.close("all")
+
+# ---------------------------------------------------------------------------
+# Figure 5 – Task-performance subtype / neural-signature concordance
+# ---------------------------------------------------------------------------
+# Reads the pre-fit subtype models written by slurm/fit_subtypes.py. Column
+# order matches the concordance narrative (MID, SST, N-Back).
+
+print("Figure 5...")
+subtype_dir = Path(filepaths["subtype_model_path"])
+subtype_data = {}
+for task_name in ["mid", "sst", "nback"]:
+    with open(subtype_dir / f"{task_name}.pkl", "rb") as f:
+        subtype_data[task_name] = pickle.load(f)
+
+plot_concordance(
+    [subtype_data["mid"], subtype_data["sst"], subtype_data["nback"]],
+    mappings,
+    parameters,
+    save_path=str(FIGURES / "fig5_concordance.png"),
+)
+plt.close("all")
+
+# Supplement – KMeans cluster-selection diagnostics (elbow / silhouette / ARI)
+plot_subtype_diagnostics(
+    [subtype_data["mid"], subtype_data["sst"], subtype_data["nback"]],
+    mappings,
+    save_path=str(FIGURES / "figS_subtype_diagnostics.png"),
 )
 plt.close("all")
 

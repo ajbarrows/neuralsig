@@ -7,7 +7,7 @@ submit_job() {
     local time=$2
     local mem=$3
 
-    sbatch --partition=general \
+    sbatch --partition=short \
            --nodes=1 \
            --ntasks=1 \
            --cpus-per-task=4 \
@@ -21,6 +21,6 @@ submit_job() {
 }
 
 # MID has 37 contrasts; N-Back and SST are much smaller
-submit_job "mid"   "8:00:00" "64G"
-submit_job "nback" "2:00:00" "32G"
-submit_job "sst"   "2:00:00" "32G"
+submit_job "mid"   "1:00:00" "64G"
+submit_job "nback" "0:30:00" "32G"
+submit_job "sst"   "0:30:00" "32G"

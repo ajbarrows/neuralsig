@@ -122,11 +122,13 @@ def format_yabplot_data(features, paths: PolydataPaths):
     return lh, rh, aseg_map, vlim
 
 def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=5,
-    aseg_atlas_path="./", scalar_bar_title=None, surpress_scalar_bar=False):
+    aseg_atlas_path="./", scalar_bar_title=None, surpress_scalar_bar=False, label_format='%.2f',
+    vertexwise_kwargs={}, subcortical_kwargs={}):
 
     cortical_pl = yab.plot_vertexwise(
         lh, rh, views=['left_lateral', 'superior', 'left_medial'],
         scalars='values', display_type='object', figsize=(1000, 400), vminmax=vlim,
+        **vertexwise_kwargs
     )
 
     if surpress_scalar_bar:
@@ -135,10 +137,10 @@ def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=
     else:
         # peel off and adjust colorbar
         sbar = cortical_pl.scalar_bar
-        sbar.GetLabelTextProperty().SetFontSize(20)
+        sbar.GetLabelTextProperty().SetFontSize(25)
 
-        sbar.SetHeight(0.5) 
-        sbar.SetLabelFormat('%.2f')
+        sbar.SetHeight(.9) 
+        sbar.SetLabelFormat(label_format)
 
         if not scalar_bar_title is None:
             sbar.SetTitle(scalar_bar_title)
@@ -149,7 +151,7 @@ def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=
     subcort_pl = yab.plot_subcortical(
         aseg_map, views=['left_lateral', 'superior', 'left_medial'],
         custom_atlas_path=aseg_atlas_path, display_type='object',
-        figsize=(1000, 400), vminmax=vlim,
+        figsize=(1000, 400), vminmax=vlim, **subcortical_kwargs
     )
     subcort_pl.remove_scalar_bar()
     subcort_pl.reset_camera()
@@ -160,7 +162,8 @@ def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=
     ax_cort.imshow(cortical_img); ax_cort.axis('off')
     ax_subcort.imshow(subcort_img); ax_subcort.axis('off')
 
-def add_col_colorbar(fig, cax, vlim, cmap, label='', shrink=0.25, nbins=5, width_scale=0.3):
+def add_col_colorbar(fig, cax, vlim, cmap, label='', shrink=0.25, nbins=5, width_scale=0.3,
+                     fmt='%.2f'):
     pos = cax.get_position()
     new_height = pos.height * shrink
     new_width = pos.width * width_scale
@@ -170,7 +173,7 @@ def add_col_colorbar(fig, cax, vlim, cmap, label='', shrink=0.25, nbins=5, width
 
     norm = mpl.colors.Normalize(vmin=vlim[0], vmax=vlim[1])
     sm = mpl.cm.ScalarMappable(norm=norm, cmap=cmap)
-    cbar = fig.colorbar(sm, cax=cax, format='%.2f', label=label, orientation='vertical')
+    cbar = fig.colorbar(sm, cax=cax, format=fmt, label=label, orientation='vertical')
     cbar.locator = mpl.ticker.MaxNLocator(nbins=nbins)
     cbar.update_ticks()
     return cbar

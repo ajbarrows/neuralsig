@@ -20,12 +20,11 @@ uv run python data.py
 ```
 Example shell scripts are included for submission to SLURM clusters, but they are not necessary.
 
+`cd ../slurm/`
+
 For task in {mid, sst, nback}:
 
 ```
-cd ../slurm/
-
-uv run python fit_neuralsig.py {task}
 uv run python fit_longitudinal.py {task}
 uv run python fit_behavioral.py {task}
 
@@ -33,8 +32,13 @@ uv run python fit_behavioral.py {task}
 uv run python fit_neuralsig.py --complete_cases=True {task}
 ```
 
+For task in {mid, sst, nback}:
+
 ```
-uv run python fit_joint_model.py
+uv run python fit_subtypes.py {task}
+```
+
+```
 uv run python produce_paper_figures.py
 
 ```

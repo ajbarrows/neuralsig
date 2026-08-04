@@ -5,6 +5,27 @@ session_map: {
     'ses-06A': '6_year_follow_up_y_arm_1'
 }
 
+
+contrast_names:
+  nback:
+    "2b-0b": "2-back vs. 0-back"
+    "face-place": "Faces vs. Places"
+  sst:
+    "cs-cg": "Correct Stop vs. Correct Go"
+    "is-cg": "Incorrect Stop vs. Correct Go"
+    "cs-is": "Correct Stop vs Incorrect Stop"
+  mid:
+    "lla-na": "Large Loss Ant. vs. Neutral"
+    "lra-na": "Large Reward Ant. vs. Neutral"
+    "la-na": "Loss Ant. vs. Neutral"
+    "ra-na": "Reward Ant. vs. Neutral"
+    "lla-sla": "Large vs. Small Loss Ant."
+    "lra-sra": "Large vs. Small Reward Ant."
+    "sla-na": "Small Loss Ant. vs. Neutral"
+    "sra-na": "Small Reward Ant. vs. Neutral"
+    "lpf-lnf": "Loss Pos. vs. Neg. Feedback"
+    "rpf-rnf": "Reward Pos. vs. Neg. Feedback"
+
 task_name_map: {
   'nback': "EN-Back",
   'sst': "SST",
@@ -165,10 +186,8 @@ behavioral:
     neutral_sdrt: neutral_sdrt
     reward_mrt: reward_mrt
     reward_sdrt: reward_sdrt
-    '0b_mrt': 0b_mrt
-    '0b_sdrt': 0b_sdrt
-    '2b_mrt': 2b_mrt
-    '2b_sdrt': 2b_sdrt
+    '2b_acc': '2b_acc'
+    '0b_acc': '0b_acc'
 
 task_specific_behavioral:
   sst:
@@ -276,6 +295,7 @@ phenotype_maps:
  'neutral_sdrt': 'MID Neutral RT Var.'
  'reward_mrt': 'MID Reward Mean RT'
  'reward_sdrt': 'MID Reward RT Var.'
+ 'reward_positive_mrt': 'MID Reward Positve Mean RT'
  'nihtbx_cryst_uncor': " Crystalized"
  'nihtbx_fluid_uncor': " Fluid"
  'nihtbx_tot_uncor': " Total"

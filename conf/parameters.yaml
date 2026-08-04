@@ -71,6 +71,28 @@ contrast_names:
     "lpf-lnf": "Loss Pos. vs. Neg. Feedback"
     "rpf-rnf": "Reward Pos. vs. Neg. Feedback"
 
+# Task-performance subtype analysis (see brain_signature/subtypes.py).
+# One focal contrast + performance phenotype per task; subtypes are KMeans
+# clusters on the phenotype's longitudinal trajectory. higher_is_better marks
+# whether a larger metric value = better performance (accuracy) vs worse (RT).
+subtype_config:
+  nback:
+    contrast: "2b-0b"
+    phenotype: "2b_acc"
+    n_clusters: 3
+    higher_is_better: true
+  sst:
+    contrast: "is-cg"
+    phenotype: "issrt"
+    n_clusters: 3
+    higher_is_better: false
+  mid:
+    contrast: "ra-na"
+    phenotype: "reward_positive_mrt"
+    n_clusters: 3
+    higher_is_better: false
+subtype_ari_ks: [3, 4, 5]
+
 nback_contrasts:
   - ['2b', '0b']
   - ['face', 'place']

@@ -97,6 +97,7 @@ longitudinal_model_path: ../models/longitudinal/
 structural_model_path: ../models/structural/
 predictive_lm_model_path: ../models/auxiliary/predictive_lm/
 joint_model_path: ../models/joint/
+subtype_model_path: ../models/subtypes/
 
 
 ### REPORTS ###

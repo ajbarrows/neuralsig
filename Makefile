@@ -67,7 +67,7 @@ render_paper:
 ## Render supplement.qmd to PDF (output: quarto/progress/supplement.pdf)
 .PHONY: supplement
 supplement:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto/progress/_supplement.qmd --to pdf
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto_paper/_supplement.qmd --to pdf
 
 
 

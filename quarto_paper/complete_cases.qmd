@@ -9,7 +9,7 @@ all four timepoints. One focal contrast shown per task:
 - SST Incorrect Stop vs. Correct Go
 - N-Back 2-back vs. 0-back.
 
-### MID — Reward Anticipation vs. Neutral
+### MID — Reward Anticipation vs. Neutral (n = 1182)
 
 #### Model Fit
 
@@ -23,7 +23,7 @@ all four timepoints. One focal contrast shown per task:
 
 ---
 
-### SST — Incorrect Stop vs. Correct Go
+### SST — Incorrect Stop vs. Correct Go (n = 961)
 
 #### Model Fit
 
@@ -37,7 +37,7 @@ all four timepoints. One focal contrast shown per task:
 
 ---
 
-### N-Back — 2-Back vs. 0-Back
+### N-Back — 2-Back vs. 0-Back (n = 1011)
 
 #### Model Fit
 

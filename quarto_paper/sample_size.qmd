@@ -4,15 +4,17 @@ title: "Sample Size"
 
 Each figure represents neural signature models fit with random subsets of participants (logarithmically increasing sample sizes beginning with n=25). The feature importance from these models (i.e., neural signatures) are correlated with the neural signature derrived from the full sample. 
 
+Minimum sample size required to fit a neural signature model whose feature weights are correlated with those from the full sample at r >= 0.9 is indicated with a vertical dashed line.
+
 ## EN-Back
 
-![](reports/figures/exploratory/nback-sample-size-sensitivity.png){width=60%}
+![](reports/figures/nback/sensitivity_baseline_year_1_arm_1_sample_size.png){width=60%}
 
 ## SST 
 
-![](reports/figures/exploratory/sst-sample-size-sensitivity.png){width=80%}
+![](reports/figures/sst/sensitivity_baseline_year_1_arm_1_sample_size.png){width=80%}
 
 ## MID
 
-![](reports/figures/exploratory/mid-sample-size-sensitivity.png)
+![](reports/figures/mid/sensitivity_baseline_year_1_arm_1_sample_size.png)
 

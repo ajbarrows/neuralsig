@@ -1,0 +1,9 @@
+---
+title: "Diagnostic Information for Subtype Models"
+---
+
+
+Diagnostic plots corresponding to task-related performance subtype trajectories estimated using K-means.
+
+
+![Subtype model diagnostics. Red dashed lines indicate selected model.](./reports/figures/paper/figS_subtype_diagnostics.png)

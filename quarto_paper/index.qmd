@@ -20,3 +20,7 @@ Online supplementary material for the paper titled **Multivariate Task fMRI Patt
 
 - [Complete Cases](./complete_cases.qmd)
 - [Sample Size](./sample_size.qmd)
+
+### Additional Information
+
+- [Subtype Model Evaluation](./subtypes.qmd)

@@ -20,6 +20,8 @@ website:
         text: "Complete Cases"
       - href: sample_size.qmd
         text: "Sample Size"
+      - href: subtypes.qmd
+        text: "Subtype Model Evaluation"
 format:
   html:
     theme: cosmo

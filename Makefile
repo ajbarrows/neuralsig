@@ -37,10 +37,10 @@ format:
 
 
 
-## Run the test suite (synthetic data only; pytest is not in the lockfile, so use --with)
+## Run the test suite (synthetic data only)
 .PHONY: test
 test:
-	uv run --with pytest pytest tests
+	uv run pytest tests
 
 ## Set up Python interpreter environment
 .PHONY: create_environment

@@ -403,7 +403,7 @@ if __name__ == "__main__":
 
     # connectome workbench paths, needed by the yabplot-based brain map plots
     SLURM_DIR = Path(__file__).resolve().parent
-    RESOURCES = SLURM_DIR.parent / "notebooks" / "resources"
+    RESOURCES = SLURM_DIR.parent / "resources"
 
     WB_COMMAND  = "/gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command"
     ANNOT_PATH  = str(RESOURCES / "lh.aparc.a2009s.annot")

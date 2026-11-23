@@ -39,7 +39,7 @@ pv.OFF_SCREEN = True
 
 SLURM_DIR  = Path(__file__).resolve().parent
 PROJ_ROOT  = SLURM_DIR.parent
-RESOURCES  = PROJ_ROOT / "notebooks" / "resources"
+RESOURCES  = PROJ_ROOT / "resources"
 FIGURES    = PROJ_ROOT / "reports" / "figures" / "paper"
 FIGURES.mkdir(parents=True, exist_ok=True)
 

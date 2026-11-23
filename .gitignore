@@ -215,4 +215,13 @@ cython_debug/
 
 
 .claude
-CLAUDE.mdnotebooks
+CLAUDE.md
+
+# notebooks are local-only (outputs may contain data)
+notebooks/
+
+# brain-plotting templates/atlases (binary, large; see AGENTS.md)
+resources/
+
+# machine-local agent overrides
+AGENTS.local.md

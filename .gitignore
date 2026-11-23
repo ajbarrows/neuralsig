@@ -215,10 +215,12 @@ cython_debug/
 
 
 .claude
-CLAUDE.md
 
 # notebooks are local-only (outputs may contain data)
 notebooks/
+
+# archived reports, notebooks and old site pages (local only; may hold data)
+archive/
 
 # brain-plotting templates/atlases (binary, large; see AGENTS.md)
 resources/

@@ -34,6 +34,7 @@ def fit_model(
     )
 
     task.fit_all_models(filepaths, n_jobs)
+    task.fit_refit_models(n_jobs=n_jobs)
     task.compute_neural_signature()
     if not pool_timepoints:
         task.compute_iccs()

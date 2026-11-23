@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from pyrelimri.icc import sumsq_icc
 from scipy.stats import zscore
+from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import OneHotEncoder
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
@@ -47,6 +48,32 @@ def haufe_transform(X, y_pred, chunk_size=10000):
         return result / n
 
 
+# Every split (train/test, outer CV, inner param-search CV) keeps all of a participant's
+# rows together. BPt treats each index row (src_subject_id, eventname, cond) as its own
+# "subject", so without this a participant's condition rows (and, in pooled models,
+# timepoints) can land on opposite sides of a split.
+GROUP_COL = "subject_group"
+
+
+def group_strategy() -> bp.CVStrategy:
+    """CV strategy that preserves participants (GROUP_COL) within folds."""
+    return bp.CVStrategy(groups=GROUP_COL)
+
+
+def add_subject_groups(ds: bp.Dataset) -> bp.Dataset:
+    """Add GROUP_COL (a copy of src_subject_id) as a categorical non-input column."""
+    if GROUP_COL not in list(ds):
+        ds[GROUP_COL] = ds.index.get_level_values("src_subject_id")
+        ds.set_role(GROUP_COL, "non input", inplace=True)
+        ds.ordinalize(GROUP_COL, inplace=True)
+    return ds
+
+
+def class_1_index(estimator) -> int:
+    """Column of predict_proba for condition_1 (binarize() maps condition_1 -> 1)."""
+    return list(estimator.classes_).index(1)
+
+
 def subsample_participants(dataset: bp.Dataset, n: int, random_state) -> bp.Dataset:
     """Restrict a bp.Dataset to a random subset of n unique src_subject_id values."""
     rng = np.random.default_rng(random_state)
@@ -72,6 +99,11 @@ class BaseTask:
         self.model_results = {}  # {timepoint: {contrast: results}}
         self.neural_signature = {}
         self.icc = {}
+        self.refit_models = {}  # {timepoint: {contrast: {"estimator", "scope"}}}
+        # "refit": Haufe map from a model refit on the full training set, out-of-fold
+        # prediction scores. "best_fold": legacy (best CV fold for both). Pickles made
+        # before this attribute existed fall back to "best_fold".
+        self.signature_method = "refit"
         self.complete_cases = complete_cases
         self.pool_timepoints = pool_timepoints
 
@@ -138,6 +170,7 @@ class BaseTask:
             ds.add_scope(v, k, inplace=True)
 
         ds.ordinalize(["scanner", "site"], inplace=True)
+        add_subject_groups(ds)
 
         return {"dataset": ds.dropna(), "scopes": scopes}
 
@@ -163,8 +196,12 @@ class BaseTask:
             for contrast in self.contrasts.keys():
                 print(f"Splitting {timepoint}/{contrast}")
 
-                self.data[timepoint][contrast]["dataset"].set_test_split(
-                    test_prop, random_state=random_state, inplace=True
+                ds = add_subject_groups(self.data[timepoint][contrast]["dataset"])
+                ds.set_test_split(
+                    test_prop,
+                    cv_strategy=group_strategy(),
+                    random_state=random_state,
+                    inplace=True,
                 )
 
     def _load(self, condition, filepaths, timepoint=None):
@@ -308,7 +345,7 @@ class BaseTask:
         # param_search = bp.ParamSearch(
         #     "HammersleySearch", n_iter=100, cv=bp.CV(splits=5, n_repeats=5)
         # )
-        param_search = bp.ParamSearch()
+        param_search = bp.ParamSearch(cv=bp.CV(splits=3, cv_strategy=group_strategy()))
         # Then define full pipeline
         pipe = bp.Pipeline([scaler, ohe_tr, resid_tr, enet], param_search=param_search)
         # pipe = bp.Pipeline([scaler, ohe_tr, enet], param_search=param_search)
@@ -330,7 +367,7 @@ class BaseTask:
 
         dataset, scopes = self.data[timepoint][contrast].values()
         pipe = self._define_regression_pipeline(dataset, scopes)
-        cv = bp.CV(splits=5, n_repeats=1)
+        cv = bp.CV(splits=5, n_repeats=1, cv_strategy=group_strategy())
         ps = bp.ProblemSpec(n_jobs=n_jobs, random_state=random_state)
 
         compare_scopes = []
@@ -373,6 +410,29 @@ class BaseTask:
             if save_intermediate:
                 self._save_model(timepoint, contrast, filepaths)
 
+    def fit_refit_models(self, scope: str = "both", n_jobs: int = 1, random_state: int = 42):
+        """Refit each timepoint x contrast pipeline once on all training participants.
+
+        The cross-validated fits (fit_all_models) estimate out-of-sample performance;
+        this single refit, tuned by the same grouped inner CV, is the model the neural
+        signature (Haufe map) is taken from. The test split is held out.
+        """
+        self.refit_models = getattr(self, "refit_models", {}) or {}
+        for timepoint, contrast in product(self.timepoints, self.contrasts):
+            print(f"Refitting {self.task_name}/{timepoint}/{contrast} on the training set")
+            estimator, _ = self.fit_single_model(
+                timepoint,
+                contrast,
+                scope=scope,
+                n_jobs=n_jobs,
+                random_state=random_state,
+                subjects="train",
+            )
+            self.refit_models.setdefault(timepoint, {})[contrast] = {
+                "estimator": estimator,
+                "scope": scope,
+            }
+
     def fit_single_model(
         self,
         timepoint: str,
@@ -381,6 +441,7 @@ class BaseTask:
         scope: str = "both",
         n_jobs: int = 1,
         random_state: int = 42,
+        subjects: str = "all",
     ):
         """Fit a single hyperparameter-tuned model on the whole (sub-sampled) dataset.
 
@@ -399,12 +460,15 @@ class BaseTask:
             scope: Data scope to fit on. Defaults to 'both'.
             n_jobs: Passed to bp.ProblemSpec.
             random_state: Passed to bp.ProblemSpec and used to seed the inner param search.
+            subjects: BPt subjects to fit on: "all" (default, used by the sensitivity
+                analysis) or "train" (the refit signature; excludes the test split).
 
         Returns:
             Tuple of (fitted estimator, X) where X is the feature matrix fit on.
         """
         default_dataset, scopes = self.data[timepoint][contrast].values()
         dataset = default_dataset if dataset is None else dataset
+        add_subject_groups(dataset)  # older pickled datasets predate the group column
 
         pipe_spec = self._define_regression_pipeline(dataset, scopes)
         # ps.scope must match the columns we actually extract below (dataset[[scope,
@@ -424,7 +488,7 @@ class BaseTask:
         estimator = get_pipeline(pipe_spec, ps, dataset)
 
         ds = dataset[[scope, "target"]]
-        X, y = ds.get_Xy()
+        X, y = ds.get_Xy(subjects=subjects)
 
         estimator.fit(X, y)
         return estimator, X
@@ -442,8 +506,7 @@ class BaseTask:
         # column for class 1 (condition_1) explicitly rather than assuming
         # column order, keeping this oriented condition_1 - condition_0 like
         # _get_predictions() and get_avg_activation().
-        class_1_idx = list(estimator.classes_).index(1)
-        y_pred = estimator.predict_proba(X)[:, class_1_idx]
+        y_pred = estimator.predict_proba(X)[:, class_1_index(estimator)]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         return pd.Series(haufe_features, index=[x.replace("_all", "") for x in X.columns])
 
@@ -605,8 +668,7 @@ class BaseTask:
         # column for class 1 (condition_1) explicitly rather than assuming
         # column order, keeping this oriented condition_1 - condition_0 like
         # _get_predictions() and get_avg_activation().
-        class_1_idx = list(eval_model.classes_).index(1)
-        y_pred = eval_model.predict_proba(X)[:, class_1_idx]
+        y_pred = eval_model.predict_proba(X)[:, class_1_index(eval_model)]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         haufe_features = pd.Series(
             haufe_features, index=[x.replace("_all", "") for x in X.columns]
@@ -629,7 +691,102 @@ class BaseTask:
 
         return processed_coefs, haufe_features, predictions
 
-    def compute_neural_signature(self, scope="both"):
+    def get_oof_predictions(
+        self, res, scope: str, condition_1: str, condition_0: str
+    ) -> Tuple[pd.DataFrame, pd.Series]:
+        """Prediction scores where no participant is scored by a model that saw them.
+
+        Training participants are scored by the CV fold model that held them out
+        (averaged over folds if CV is repeated). Participants outside every
+        validation fold (the test split) are scored by the mean of all fold models.
+        Requires participant-grouped CV, so both of a participant's condition rows
+        are held out by the same fold.
+
+        Returns:
+            (predictions, source): predictions has the same shape as
+            _get_predictions() (one column per condition plus "diff");
+            source maps (src_subject_id, eventname) -> "oof" or "test".
+        """
+        X, _ = res._dataset[[scope, "target"]].get_Xy()
+        total = pd.Series(0.0, index=X.index)
+        count = pd.Series(0, index=X.index)
+
+        for estimator, val in zip(res.estimators, res.val_subjects):
+            mask = X.index.isin(list(val))
+            if mask.any():
+                proba = estimator.predict_proba(X[mask])[:, class_1_index(estimator)]
+                total[mask] += proba
+                count[mask] += 1
+
+        unseen = (count == 0).to_numpy()
+        if unseen.any():
+            total[unseen] = np.mean(
+                [est.predict_proba(X[unseen])[:, class_1_index(est)] for est in res.estimators],
+                axis=0,
+            )
+            count[unseen] = 1
+
+        colname = f"pred_{condition_1}"
+        preds = (
+            (total / count)
+            .rename(colname)
+            .reset_index()
+            .pivot(index=["src_subject_id", "eventname"], columns="cond", values=colname)
+        )
+        preds["diff"] = preds[condition_1] - preds[condition_0]
+
+        source = (
+            pd.Series(unseen, index=X.index)
+            .groupby(["src_subject_id", "eventname"])
+            .max()
+            .map({True: "test", False: "oof"})
+            .rename("source")
+        )
+        return preds, source
+
+    def get_refit_neural_signature(
+        self, timepoint: str, contrast: str, condition_1: str, condition_0: str
+    ) -> Tuple[pd.Series, float]:
+        """Haufe map from the training-set refit, and the refit's test-set ROC AUC."""
+        try:
+            refit = self.refit_models[timepoint][contrast]
+        except (AttributeError, KeyError) as e:
+            raise RuntimeError(
+                f"No refit model for {timepoint}/{contrast}; run fit_refit_models() first "
+                "or use method='best_fold'."
+            ) from e
+
+        estimator, scope = refit["estimator"], refit["scope"]
+        ds = self.data[timepoint][contrast]["dataset"][[scope, "target"]]
+
+        X_train, _ = ds.get_Xy(subjects="train")
+        haufe_features = self.get_haufe_features_single_fit(
+            estimator, X_train, condition_1, condition_0
+        )
+
+        test_auc = np.nan
+        if ds._get_test_subjects() is not None and len(ds.test_subjects) > 0:
+            X_test, y_test = ds.get_Xy(subjects="test")
+            if len(np.unique(y_test)) == 2:
+                proba = estimator.predict_proba(X_test)[:, class_1_index(estimator)]
+                test_auc = roc_auc_score(y_test.astype(float), proba)
+
+        return haufe_features, test_auc
+
+    def _signature_method(self, method: str | None = None) -> str:
+        method = method or getattr(self, "signature_method", "best_fold")
+        if method not in ("refit", "best_fold"):
+            raise ValueError(f"Unknown signature method {method!r}")
+        return method
+
+    def compute_neural_signature(self, scope="both", method: str | None = None):
+        """Neural signature, prediction scores and feature weights per timepoint x contrast.
+
+        method="refit" (default for new models): Haufe map from fit_refit_models();
+        prediction scores out-of-fold (see get_oof_predictions). method="best_fold":
+        legacy behavior, where the best CV fold supplies both.
+        """
+        method = self._signature_method(method)
 
         if not hasattr(self, "neural_signature"):
             setattr(self, "neural_signature", {})
@@ -647,12 +804,19 @@ class BaseTask:
                 features, haufe_features, predictions = self.get_neural_signature(
                     comp_res, scope, condition_1, condition_0
                 )
+                entry = {"method": method, "features": features}
 
-                self.neural_signature[timepoint][contrast] = {
-                    "features": features,
-                    "haufe_features": haufe_features,
-                    "predictions": predictions,
-                }
+                if method == "refit":
+                    haufe_features, entry["refit_test_auc"] = self.get_refit_neural_signature(
+                        timepoint, contrast, condition_1, condition_0
+                    )
+                    predictions, entry["prediction_source"] = self.get_oof_predictions(
+                        comp_res, scope, condition_1, condition_0
+                    )
+
+                entry["haufe_features"] = haufe_features
+                entry["predictions"] = predictions
+                self.neural_signature[timepoint][contrast] = entry
 
     def get_signature_std(self, timepoint: str, contrast: str, scope: str = "both") -> pd.Series:
         """Per-feature SD of the Haufe signature across CV folds."""
@@ -764,13 +928,16 @@ class BaseTask:
         ns_df, brain_df = pd.DataFrame(), pd.DataFrame()
         idx = ["src_subject_id", "eventname"]
 
+        use_oof = self._signature_method() == "refit"
+
         for sess_id, tp, run in sessions:
-            _, _, predictions = self.get_neural_signature(
-                scope=run,
-                res=self.model_results[tp][contrast][run],
-                condition_1=condition_1,
-                condition_0=condition_0,
-            )
+            res = self.model_results[tp][contrast][run]
+            if use_oof:
+                predictions, _ = self.get_oof_predictions(res, run, condition_1, condition_0)
+            else:
+                _, _, predictions = self.get_neural_signature(
+                    scope=run, res=res, condition_1=condition_1, condition_0=condition_0
+                )
             ns_df = pd.concat(
                 [
                     ns_df,

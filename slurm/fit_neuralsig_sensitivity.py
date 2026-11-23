@@ -1,18 +1,27 @@
 import argparse
 import os
 from pathlib import Path
+import zlib
 
 from abcd_tools.utils.config_loader import load_yaml
 from joblib import Parallel, delayed
 import numpy as np
 import pandas as pd
 
-from brain_signature.model import BaseTask, subsample_participants
+from brain_signature.model import (
+    BaseTask,
+    split_fingerprint,
+    subsample_participants,
+    train_participants,
+)
 
 
 def derive_seed(contrast: str, n: int, repeat: int) -> int:
-    """Deterministic, reproducible seed for a given (contrast, n, repeat) draw."""
-    return abs(hash((contrast, n, repeat))) % (2**31)
+    """Deterministic, reproducible seed for a given (contrast, n, repeat) draw.
+
+    Uses crc32 rather than hash(), which is salted per process for strings.
+    """
+    return zlib.crc32(f"{contrast}|{n}|{repeat}".encode()) % (2**31)
 
 
 def sample_sizes_for(full_n: int, n_sizes: int, min_n: int) -> list:
@@ -39,7 +48,10 @@ def run_sensitivity(
     records = []
     for contrast_key, tag in task.contrasts.items():
         dataset, _ = task.data[timepoint][contrast_key].values()
-        full_n = dataset.index.get_level_values("src_subject_id").nunique()
+        # Subsample from the training split only, like the refit signature these are
+        # compared against; the largest subsample is the full training split.
+        full_n = len(train_participants(dataset))
+        fingerprint = split_fingerprint(dataset)
         sizes = sample_sizes_for(full_n, n_sizes, min_n)
 
         condition_1 = f"{task_name}_{tag[0]}"
@@ -47,7 +59,7 @@ def run_sensitivity(
 
         def _fit_one(n, repeat):
             rs = derive_seed(contrast_key, n, repeat)
-            sub_ds = subsample_participants(dataset, n, random_state=rs)
+            sub_ds = subsample_participants(dataset, n, random_state=rs, pool="train")
             estimator, X = task.fit_single_model(
                 timepoint, contrast_key, dataset=sub_ds, scope="both", random_state=rs
             )
@@ -61,6 +73,7 @@ def run_sensitivity(
                     "repeat": repeat,
                     "feature": haufe.index,
                     "haufe_value": haufe.values,
+                    "split_fingerprint": fingerprint,
                 }
             )
 
@@ -68,7 +81,7 @@ def run_sensitivity(
         print(
             f"Fitting {task_name}/{timepoint}/{contrast_key}: "
             f"{len(sizes)} sizes x {n_repeats} repeats = {len(jobs)} fits "
-            f"(full N = {full_n})"
+            f"(training N = {full_n})"
         )
 
         results = Parallel(n_jobs=n_jobs)(delayed(_fit_one)(n, r) for n, r in jobs)
@@ -105,7 +118,7 @@ def main():
     if args.n_cores < 0:
         try:
             n_jobs = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count()))
-        except Exception:
+        except (TypeError, ValueError):
             n_jobs = os.cpu_count()
     else:
         n_jobs = args.n_cores

@@ -111,6 +111,9 @@ Run Python with `uv run python ...`. Ruff line length is 99.
   `diff` are out-of-fold (`get_oof_predictions()`; test participants get the fold-model mean).
   `prediction_source` and `refit_test_auc` are stored alongside. Pickles without the attribute
   use the legacy `"best_fold"` method.
+- Sample-size sensitivity subsamples come from the training split only (`pool="train"`), so the
+  largest subsample is the refit's own data. Each row records `split_fingerprint`, and
+  `plot.check_sensitivity_split()` warns if it doesn't match the reference model's split.
 - `BehaviorModel` and `LongModel` copy a fitted `BaseTask`'s attributes via `__dict__.update()`.
 - Models save and load as pickles (`.save(filepaths, append=...)`, `Class.load(path)`); suffixes
   `_pooled` and `_complete_cases` distinguish variants, and must not collide on export.

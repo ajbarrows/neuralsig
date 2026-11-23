@@ -7,6 +7,7 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+import hashlib
 from itertools import product
 from pathlib import Path
 import pickle
@@ -74,10 +75,34 @@ def class_1_index(estimator) -> int:
     return list(estimator.classes_).index(1)
 
 
-def subsample_participants(dataset: bp.Dataset, n: int, random_state) -> bp.Dataset:
-    """Restrict a bp.Dataset to a random subset of n unique src_subject_id values."""
+def train_participants(dataset: bp.Dataset) -> pd.Index:
+    """Unique src_subject_id values in the dataset's training split (all, if no split)."""
+    if dataset._get_test_subjects() is None:
+        return dataset.index.get_level_values("src_subject_id").unique()
+    return pd.Index(sorted({i[0] for i in dataset.train_subjects}), name="src_subject_id")
+
+
+def split_fingerprint(dataset: bp.Dataset) -> str:
+    """Short, stable hash of the training participants; identifies a train/test split."""
+    ids = "\n".join(sorted(map(str, train_participants(dataset))))
+    return hashlib.sha1(ids.encode()).hexdigest()[:12]
+
+
+def subsample_participants(
+    dataset: bp.Dataset, n: int, random_state, pool: str = "all"
+) -> bp.Dataset:
+    """Restrict a bp.Dataset to a random subset of n unique src_subject_id values.
+
+    pool="train" draws only from the training split, matching the refit signature,
+    which is fit on the training split; pool="all" draws from every participant.
+    """
     rng = np.random.default_rng(random_state)
-    subjects = dataset.index.get_level_values("src_subject_id").unique()
+    if pool == "train":
+        subjects = train_participants(dataset)
+    elif pool == "all":
+        subjects = dataset.index.get_level_values("src_subject_id").unique()
+    else:
+        raise ValueError(f"pool must be 'train' or 'all', not {pool!r}")
     chosen = rng.choice(subjects, size=n, replace=False)  # noqa: F841 (used in .query string)
     return dataset.query("src_subject_id in @chosen")
 

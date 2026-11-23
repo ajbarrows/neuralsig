@@ -167,3 +167,62 @@ def test_inner_param_search_keeps_participants_together(task):
     assert search is not None and len(search.cv_subjects) == 3
     for train, val in search.cv_subjects:
         assert not _participants(train) & _participants(val)
+
+
+# --- sample-size sensitivity: same training split as the refit reference -------------
+
+
+def test_train_pool_subsamples_stay_in_training_split(task):
+    from brain_signature.model import subsample_participants, train_participants
+
+    ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
+    train = set(train_participants(ds))
+    assert train == _participants(ds.train_subjects)
+
+    sub = subsample_participants(ds, 10, random_state=0, pool="train")
+    assert set(sub.index.get_level_values("src_subject_id")) <= train
+
+    full = subsample_participants(ds, len(train), random_state=0, pool="train")
+    assert set(full.index.get_level_values("src_subject_id")) == train
+
+
+def test_split_check_flags_mismatched_splits(task):
+    from brain_signature.model import split_fingerprint
+    from brain_signature.plot import check_sensitivity_split
+
+    fp = split_fingerprint(task.data[TIMEPOINT][CONTRAST]["dataset"])
+    matching = pd.DataFrame({"contrast": [CONTRAST], "split_fingerprint": [fp]})
+    assert check_sensitivity_split(task, TIMEPOINT, matching)
+
+    other = matching.assign(split_fingerprint="0" * 12)
+    with pytest.warns(UserWarning, match="different training split"):
+        assert not check_sensitivity_split(task, TIMEPOINT, other)
+
+    with pytest.warns(UserWarning, match="no split_fingerprint"):
+        assert not check_sensitivity_split(
+            task, TIMEPOINT, matching.drop(columns="split_fingerprint")
+        )
+
+
+def test_sensitivity_seeds_are_reproducible_across_processes():
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    slurm = Path(__file__).resolve().parent.parent / "slurm"
+    code = (
+        f"import sys; sys.path.insert(0, {str(slurm)!r}); "
+        "from fit_neuralsig_sensitivity import derive_seed; print(derive_seed('cs-cg', 100, 3))"
+    )
+    seeds = {
+        subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "PYTHONHASHSEED": salt},
+        ).stdout.strip()
+        for salt in ["1", "2"]
+    }
+    assert len(seeds) == 1

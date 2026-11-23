@@ -1,3 +1,5 @@
+import warnings
+
 import BPt as bp
 import matplotlib
 from matplotlib.cm import ScalarMappable
@@ -21,7 +23,7 @@ from brain_signature.brain_plots import (
     format_yabplot_data,
     generate_yabplot_collage,
 )
-from brain_signature.model import BaseTask, BehaviorModel, LongModel
+from brain_signature.model import BaseTask, BehaviorModel, LongModel, split_fingerprint
 
 
 def get_best_model(res: bp.EvalResults, metric="roc_auc"):
@@ -1074,6 +1076,31 @@ def assemble_neuralsig(model: BaseTask, timepoint: str) -> pd.DataFrame:
     return nsig
 
 
+def check_sensitivity_split(model: BaseTask, timepoint: str, sensitivity: pd.DataFrame) -> bool:
+    """Warn unless every contrast's subsamples came from the reference model's training split."""
+    if "split_fingerprint" not in sensitivity:
+        warnings.warn(
+            "Sensitivity results have no split_fingerprint (made before subsampling was "
+            "restricted to the training split); re-run fit_neuralsig_sensitivity.py.",
+            stacklevel=2,
+        )
+        return False
+
+    ok = True
+    for contrast, fps in sensitivity.groupby("contrast")["split_fingerprint"]:
+        if contrast not in model.contrasts:
+            continue
+        expected = split_fingerprint(model.data[timepoint][contrast]["dataset"])
+        if set(fps.unique()) != {expected}:
+            warnings.warn(
+                f"{model.task_name}/{contrast}: sensitivity subsamples were drawn from a "
+                "different training split than the reference signature.",
+                stacklevel=2,
+            )
+            ok = False
+    return ok
+
+
 def compute_sensitivity_correlation(
     model: BaseTask, timepoint: str, sensitivity: pd.DataFrame
 ) -> pd.DataFrame:
@@ -1089,8 +1116,12 @@ def compute_sensitivity_correlation(
     distinct from the across-run/across-timepoint reliability in
     BaseTask.compute_iccs().
 
+    Subsamples should be drawn from the same training split the reference
+    signature was refit on; a warning is raised if the recorded split differs.
+
     Returns a DataFrame with columns ['contrast', 'n', 'repeat', 'r'].
     """
+    check_sensitivity_split(model, timepoint, sensitivity)
     idx = ["feature", "timepoint", "task", "contrast"]
 
     joined = (

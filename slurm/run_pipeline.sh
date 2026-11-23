@@ -2,260 +2,221 @@
 #
 # run_pipeline.sh — Full brain_signature analysis pipeline driver
 #
-# Submits all SLURM jobs in dependency order:
-#   1. Data loading
-#   2a. Neural signature models (standard, per-timepoint)
-#   2b. Neural signature models (pooled)
-#   3a. Behavioral association models (standard)     — depends on 2a
-#   3b. Behavioral association models (pooled)       — depends on 2b
-#   4.  Longitudinal models                          — depends on 2a
-#   5.  Plots                                        — depends on 3a, 3b, 4
+# Submits every stage as SLURM jobs, each waiting only on the jobs whose outputs it reads:
 #
-# Stages 2a and 2b run independently. Within each stage, tasks run in parallel.
-# Toggle RUN_* flags below to enable/disable each stage.
+#   1   data          load + preprocess tabulated data              (no deps)
+#   2a  nsig          per-timepoint neural signature models         ← 1
+#   2b  nsig_pooled   pooled-timepoint models                       ← 1
+#   2c  nsig_cc       complete-case models                          ← 1
+#   2d  sensitivity   sample-size sensitivity fits (training split) ← 1
+#   3a  behavioral    behavioral associations                       ← 2a[task]
+#   3b  beh_pooled    pooled behavioral associations                ← 2b[task]
+#   4   longitudinal  longitudinal models                           ← 2a[task]
+#   5   subtypes      performance-subtype models                    ← 2a[task]
+#   6   joint         joint model                                   ← 4[task]
+#   7   plots         per-task figures (incl. sensitivity curve)    ← 2a 2b 2d 3a 3b 4 [task]
+#   8   cc_plots      complete-case figures                         ← 2c (all tasks)
+#   9   paper         manuscript figures + tables                   ← 2a 2b 3a 5 (all), after 7
+#   10  supplement    supplement PDF                                ← 9
+#
+# Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
+# computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
+#
+# A failed job cancels everything downstream of it (--kill-on-invalid-dep).
 #
 # Usage:
-#   bash run_pipeline.sh                        # dry-run (prints job IDs, no submission)
-#   bash run_pipeline.sh --submit               # actually submit jobs
-#   bash run_pipeline.sh --submit --no-deps     # submit stages 3a/3b/4/5 without waiting on 1/2
+#   bash run_pipeline.sh                    # dry run: print what would be submitted
+#   bash run_pipeline.sh --submit           # submit
+#   bash run_pipeline.sh --submit --no-deps # submit enabled stages without dependencies
 #
+# Toggle stages and tasks below. Disabled upstream stages are simply not waited on, so
+# you can re-run e.g. only the plots against existing models.
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -eo pipefail
 
 source "${HOME}/.bashrc" || true
+cd "$(dirname "$0")"
 
 # ── Submission toggle ─────────────────────────────────────────────────────────
 DRY_RUN=true
 SKIP_DEPS=false
 for arg in "$@"; do
     case "$arg" in
-        --submit)        DRY_RUN=false ;;
-        --no-deps)       SKIP_DEPS=true ;;
+        --submit)  DRY_RUN=false ;;
+        --no-deps) SKIP_DEPS=true ;;
+        *) echo "unknown argument: $arg" >&2; exit 1 ;;
     esac
 done
 
 # ── Stage toggles ─────────────────────────────────────────────────────────────
-RUN_DATA=false
-RUN_NEURALSIG_STANDARD=false   # per-timepoint models (required for longitudinal)
-RUN_NEURALSIG_POOLED=false      # pooled-timepoint models (required for pooled behavioral)
-RUN_BEHAVIORAL_STANDARD=false  # depends on RUN_NEURALSIG_STANDARD
-RUN_BEHAVIORAL_POOLED=true     # depends on RUN_NEURALSIG_POOLED
-RUN_LONGITUDINAL=true         # depends on RUN_NEURALSIG_STANDARD
+RUN_DATA=true
+RUN_NSIG=true
+RUN_NSIG_POOLED=true
+RUN_NSIG_CC=true
+RUN_SENSITIVITY=true
+RUN_BEHAVIORAL=true
+RUN_BEHAVIORAL_POOLED=true
+RUN_LONGITUDINAL=true
+RUN_SUBTYPES=true
+RUN_JOINT=true
 RUN_PLOTS=true
+RUN_CC_PLOTS=true
+RUN_PAPER=true
+RUN_SUPPLEMENT=true
 
-# ── Task lists ────────────────────────────────────────────────────────────────
-# NEURALSIG_STANDARD_TASKS=(mid sst nback)
-NEURALSIG_STANDARD_TASKS=(mid)
-NEURALSIG_POOLED_TASKS=(sst)
-BEHAVIORAL_STANDARD_TASKS=(mid sst nback)
-BEHAVIORAL_POOLED_TASKS=(sst nback mid)
-LONGITUDINAL_TASKS=(mid sst nback)
+TASKS=(mid sst nback)
 
-# ── Resource configs (time mem cpus) ─────────────────────────────────────────
-declare -A NSIG_STD_TIME=( [mid]="20:00:00" [sst]="6:00:00"  [nback]="3:00:00"  )
-declare -A NSIG_STD_MEM=(  [mid]="32G"       [sst]="32G"      [nback]="16G"      )
-declare -A NSIG_STD_CPUS=( [mid]="16"        [sst]="16"       [nback]="8"        )
+# FAIL keeps the inbox manageable across ~35 jobs; use ALL to hear about every job.
+MAIL_TYPE="FAIL"
 
-declare -A NSIG_POOL_TIME=( [mid]="6:00:00" [sst]="6:00:00"  [nback]="3:00:00"  )
-declare -A NSIG_POOL_MEM=(  [mid]="64G"      [sst]="64G"      [nback]="32G"      )
-declare -A NSIG_POOL_CPUS=( [mid]="16"       [sst]="16"       [nback]="8"        )
-
-declare -A BEH_STD_TIME=(  [mid]="00:30:00"  [sst]="00:30:00" [nback]="00:30:00" )
-declare -A BEH_STD_MEM=(   [mid]="32G"       [sst]="32G"      [nback]="32G"      )
-declare -A BEH_STD_CPUS=(  [mid]="8"         [sst]="8"        [nback]="8"        )
-
-declare -A BEH_POOL_TIME=( [mid]="00:30:00"  [sst]="00:30:00" [nback]="00:30:00" )
-declare -A BEH_POOL_MEM=(  [mid]="32G"       [sst]="32G"      [nback]="32G"      )
-declare -A BEH_POOL_CPUS=( [mid]="8"         [sst]="8"        [nback]="8"        )
-
-declare -A LONG_TIME=(     [mid]="1:00:00"   [sst]="1:00:00"  [nback]="1:00:00"  )
-declare -A LONG_MEM=(      [mid]="32G"       [sst]="32G"      [nback]="32G"      )
-declare -A LONG_CPUS=(     [mid]="8"         [sst]="8"        [nback]="8"        )
+# ── Resources: "time mem cpus" per task (from past runs, with headroom) ──────
+declare -A R_NSIG=(        [mid]="20:00:00 32G 16" [sst]="6:00:00 32G 16"  [nback]="3:00:00 16G 8" )
+declare -A R_NSIG_POOLED=( [mid]="24:00:00 64G 16" [sst]="6:00:00 64G 16"  [nback]="3:00:00 32G 8" )
+declare -A R_NSIG_CC=(     [mid]="15:00:00 32G 16" [sst]="3:00:00 32G 16"  [nback]="2:00:00 16G 8" )
+declare -A R_SENS=(        [mid]="4:00:00 16G 8"   [sst]="2:00:00 8G 4"    [nback]="2:00:00 8G 4"  )
+declare -A R_BEH=(         [mid]="1:00:00 32G 8"   [sst]="1:00:00 32G 8"   [nback]="1:00:00 32G 8" )
+declare -A R_LONG=(        [mid]="1:00:00 32G 8"   [sst]="1:00:00 32G 8"   [nback]="1:00:00 32G 8" )
+declare -A R_SUBTYPE=(     [mid]="1:00:00 32G 2"   [sst]="1:00:00 32G 2"   [nback]="1:00:00 32G 2" )
+declare -A R_JOINT=(       [mid]="1:00:00 16G 3"   [sst]="0:30:00 16G 3"   [nback]="0:30:00 16G 3" )
+declare -A R_PLOTS=(       [mid]="2:00:00 64G 4"   [sst]="1:00:00 32G 4"   [nback]="1:00:00 32G 4" )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-submit() {
-    # submit <sbatch-args...>
-    # Returns job ID, or a placeholder in dry-run mode.
-    if $DRY_RUN; then
-        echo "DRY_RUN_$$_${RANDOM}"
-    else
-        sbatch "$@" | awk '{print $NF}'
-    fi
-}
-
-dependency_flag() {
-    # dependency_flag <job_id> [<job_id> ...]
-    # Outputs "--dependency=afterok:ID:ID:..." if any IDs given.
-    local ids=("$@")
-    if [[ ${#ids[@]} -eq 0 ]]; then
-        echo ""
-    else
-        local joined
-        joined=$(IFS=":"; echo "${ids[*]}")
-        echo "--dependency=afterok:${joined}"
-    fi
-}
-
 log() { echo "[pipeline] $*"; }
 
-# ── Stage 1: Data loading ─────────────────────────────────────────────────────
-DATA_JOB_ID=""
-if $RUN_DATA; then
-    log "Submitting: data loading"
-    DATA_JOB_ID=$(submit \
-        --job-name="nsig_data" \
-        --partition=short \
-        --time="00:30:00" \
-        --mem="64G" \
-        --cpus-per-task=2 \
-        --output="logs/data_%j.out" \
-        --error="logs/data_%j.err" \
-        --mail-type=ALL \
-        --wrap="cd ../brain_signature && uv run python data.py"
-    )
-    log "  data → job $DATA_JOB_ID"
-fi
-
-DATA_DEP=$(dependency_flag ${DATA_JOB_ID:+$DATA_JOB_ID})
-
-# ── Stage 2a: Neural signature models (standard) ─────────────────────────────
-declare -A NSIG_STD_JOB_IDS=()
-if $RUN_NEURALSIG_STANDARD; then
-    for task in "${NEURALSIG_STANDARD_TASKS[@]}"; do
-        log "Submitting: neuralsig standard $task"
-        jid=$(submit \
-            $DATA_DEP \
-            --job-name="neuralsig_${task}" \
-            --time="${NSIG_STD_TIME[$task]}" \
-            --mem="${NSIG_STD_MEM[$task]}" \
-            --cpus-per-task="${NSIG_STD_CPUS[$task]}" \
-            --output="logs/neuralsig_${task}_%j.out" \
-            --error="logs/neuralsig_${task}_%j.err" \
-            --mail-type=ALL \
-            --wrap="uv run python fit_neuralsig.py --n_cores=${NSIG_STD_CPUS[$task]} $task"
-        )
-        NSIG_STD_JOB_IDS[$task]=$jid
-        log "  neuralsig standard $task → job $jid"
+# deps <afterok ids...> [-- <afterany ids...>]  → sbatch dependency flags, or nothing
+deps() {
+    $SKIP_DEPS && return 0
+    local ok=() any=() target=ok
+    for id in "$@"; do
+        if [[ $id == "--" ]]; then target=any; continue; fi
+        [[ -z $id ]] && continue
+        if [[ $target == ok ]]; then ok+=("$id"); else any+=("$id"); fi
     done
-fi
+    local parts=()
+    ((${#ok[@]})) && parts+=("afterok:$(IFS=:; echo "${ok[*]}")")
+    ((${#any[@]})) && parts+=("afterany:$(IFS=:; echo "${any[*]}")")
+    ((${#parts[@]})) || return 0
+    echo "--dependency=$(IFS=,; echo "${parts[*]}") --kill-on-invalid-dep=yes"
+}
 
-# ── Stage 2b: Neural signature models (pooled) ───────────────────────────────
-declare -A NSIG_POOL_JOB_IDS=()
-if $RUN_NEURALSIG_POOLED; then
-    for task in "${NEURALSIG_POOLED_TASKS[@]}"; do
-        log "Submitting: neuralsig pooled $task"
-        jid=$(submit \
-            $DATA_DEP \
-            --job-name="neuralsig_pooled_${task}" \
-            --time="${NSIG_POOL_TIME[$task]}" \
-            --mem="${NSIG_POOL_MEM[$task]}" \
-            --cpus-per-task="${NSIG_POOL_CPUS[$task]}" \
-            --output="logs/neuralsig_pooled_${task}_%j.out" \
-            --error="logs/neuralsig_pooled_${task}_%j.err" \
-            --mail-type=ALL \
-            --wrap="uv run python fit_neuralsig.py --n_cores=${NSIG_POOL_CPUS[$task]} --pool_timepoints $task"
-        )
-        NSIG_POOL_JOB_IDS[$task]=$jid
-        log "  neuralsig pooled $task → job $jid"
-    done
-fi
-
-# ── Stage 3a: Behavioral models (standard) ───────────────────────────────────
-declare -A BEH_STD_JOB_IDS=()
-if $RUN_BEHAVIORAL_STANDARD; then
-    for task in "${BEHAVIORAL_STANDARD_TASKS[@]}"; do
-        $SKIP_DEPS && dep="" || dep=$(dependency_flag ${NSIG_STD_JOB_IDS[$task]:+${NSIG_STD_JOB_IDS[$task]}})
-        log "Submitting: behavioral standard $task"
-        jid=$(submit \
-            $dep \
-            --job-name="nsbeh_${task}" \
-            --time="${BEH_STD_TIME[$task]}" \
-            --mem="${BEH_STD_MEM[$task]}" \
-            --cpus-per-task="${BEH_STD_CPUS[$task]}" \
-            --output="logs/nsigbehavior_${task}_%j.out" \
-            --error="logs/nsigbehavior_${task}_%j.err" \
-            --mail-type=ALL \
-            --wrap="uv run python fit_behavioral.py --n_cores=${BEH_STD_CPUS[$task]} $task"
-        )
-        BEH_STD_JOB_IDS[$task]=$jid
-        log "  behavioral standard $task → job $jid"
-    done
-fi
-
-# ── Stage 3b: Behavioral models (pooled) ─────────────────────────────────────
-declare -A BEH_POOL_JOB_IDS=()
-if $RUN_BEHAVIORAL_POOLED; then
-    for task in "${BEHAVIORAL_POOLED_TASKS[@]}"; do
-        $SKIP_DEPS && dep="" || dep=$(dependency_flag ${NSIG_POOL_JOB_IDS[$task]:+${NSIG_POOL_JOB_IDS[$task]}})
-        log "Submitting: behavioral pooled $task"
-        jid=$(submit \
-            $dep \
-            --job-name="nsbeh_pooled_${task}" \
-            --time="${BEH_POOL_TIME[$task]}" \
-            --mem="${BEH_POOL_MEM[$task]}" \
-            --cpus-per-task="${BEH_POOL_CPUS[$task]}" \
-            --output="logs/nsigbehavior_pooled_${task}_%j.out" \
-            --error="logs/nsigbehavior_pooled_${task}_%j.err" \
-            --mail-type=ALL \
-            --wrap="uv run python fit_behavioral.py --n_cores=${BEH_POOL_CPUS[$task]} --pool_timepoints $task"
-        )
-        BEH_POOL_JOB_IDS[$task]=$jid
-        log "  behavioral pooled $task → job $jid"
-    done
-fi
-
-# ── Stage 4: Longitudinal models ─────────────────────────────────────────────
-declare -A LONG_JOB_IDS=()
-if $RUN_LONGITUDINAL; then
-    for task in "${LONGITUDINAL_TASKS[@]}"; do
-        $SKIP_DEPS && dep="" || dep=$(dependency_flag ${NSIG_STD_JOB_IDS[$task]:+${NSIG_STD_JOB_IDS[$task]}})
-        log "Submitting: longitudinal $task"
-        jid=$(submit \
-            $dep \
-            --job-name="nslong_${task}" \
-            --time="${LONG_TIME[$task]}" \
-            --mem="${LONG_MEM[$task]}" \
-            --cpus-per-task="${LONG_CPUS[$task]}" \
-            --output="logs/nsiglong_${task}_%j.out" \
-            --error="logs/nsiglong_${task}_%j.err" \
-            --mail-type=ALL \
-            --wrap="uv run python fit_longitudinal.py $task"
-        )
-        LONG_JOB_IDS[$task]=$jid
-        log "  longitudinal $task → job $jid"
-    done
-fi
-
-# ── Stage 5: Plots ────────────────────────────────────────────────────────────
-if $RUN_PLOTS; then
-    # Collect all upstream job IDs as plot dependencies
-    plot_deps=()
-    if ! $SKIP_DEPS; then
-        for jid in "${BEH_STD_JOB_IDS[@]}"  ; do plot_deps+=("$jid"); done
-        for jid in "${BEH_POOL_JOB_IDS[@]}" ; do plot_deps+=("$jid"); done
-        for jid in "${LONG_JOB_IDS[@]}"     ; do plot_deps+=("$jid"); done
-        # If no upstream jobs were submitted, plots still depend on any neuralsig jobs
-        if [[ ${#plot_deps[@]} -eq 0 ]]; then
-            for jid in "${NSIG_STD_JOB_IDS[@]}"  ; do plot_deps+=("$jid"); done
-            for jid in "${NSIG_POOL_JOB_IDS[@]}" ; do plot_deps+=("$jid"); done
-        fi
+# submit <name> <"time mem cpus"> <dependency flags> <command> [extra sbatch args...]
+submit() {
+    local name=$1 res=$2 dep=$3 cmd=$4
+    shift 4
+    local time mem cpus
+    read -r time mem cpus <<< "$res"
+    local args=(--job-name="$name" --time="$time" --mem="$mem" --cpus-per-task="$cpus"
+                --output="logs/${name}_%j.out" --error="logs/${name}_%j.err"
+                --mail-type="$MAIL_TYPE" "$@")
+    # shellcheck disable=SC2206
+    [[ -n $dep ]] && args+=($dep)
+    if $DRY_RUN; then
+        local jid="dry${RANDOM}"
+        log "  $name → $jid  [$time $mem ${cpus}cpu] ${dep:-(no deps)}" >&2
+        echo "$jid"
+    else
+        local jid
+        jid=$(sbatch --parsable "${args[@]}" --wrap="$cmd")
+        log "  $name → $jid ${dep:+($dep)}" >&2
+        echo "$jid"
     fi
+}
 
-    dep=$(dependency_flag "${plot_deps[@]}")
-    log "Submitting: plots"
-    plot_jid=$(submit \
-        $dep \
-        --job-name="nsig_plots" \
-        --time="3:00:00" \
-        --mem="64G" \
-        --cpus-per-task=2 \
-        --output="logs/nsigplot_%j.out" \
-        --error="logs/nsigplot_%j.err" \
-        --mail-type=ALL \
-        --wrap="uv run python produce_plots.py"
-    )
-    log "  plots → job $plot_jid"
+mkdir -p logs
+declare -A NSIG NSIG_POOLED NSIG_CC SENS BEH BEH_POOLED LONG SUBTYPE JOINT PLOTS
+
+# ── 1: data ───────────────────────────────────────────────────────────────────
+DATA=""
+if $RUN_DATA; then
+    log "data"
+    DATA=$(submit nsig_data "0:30:00 64G 2" "" \
+        "cd ../brain_signature && uv run python data.py" --partition=short)
+fi
+
+# ── 2: neural signature fits ──────────────────────────────────────────────────
+for t in "${TASKS[@]}"; do
+    log "neural signatures: $t"
+    if $RUN_NSIG; then
+        cpus=$(awk '{print $3}' <<< "${R_NSIG[$t]}")
+        NSIG[$t]=$(submit "neuralsig_$t" "${R_NSIG[$t]}" "$(deps "$DATA")" \
+            "uv run python fit_neuralsig.py --n_cores=$cpus $t")
+    fi
+    if $RUN_NSIG_POOLED; then
+        cpus=$(awk '{print $3}' <<< "${R_NSIG_POOLED[$t]}")
+        NSIG_POOLED[$t]=$(submit "neuralsig_pooled_$t" "${R_NSIG_POOLED[$t]}" "$(deps "$DATA")" \
+            "uv run python fit_neuralsig.py --n_cores=$cpus --pool_timepoints $t")
+    fi
+    if $RUN_NSIG_CC; then
+        cpus=$(awk '{print $3}' <<< "${R_NSIG_CC[$t]}")
+        NSIG_CC[$t]=$(submit "neuralsig_cc_$t" "${R_NSIG_CC[$t]}" "$(deps "$DATA")" \
+            "uv run python fit_neuralsig.py --n_cores=$cpus --complete_cases=True $t")
+    fi
+    if $RUN_SENSITIVITY; then
+        cpus=$(awk '{print $3}' <<< "${R_SENS[$t]}")
+        SENS[$t]=$(submit "neuralsig_sensitivity_$t" "${R_SENS[$t]}" "$(deps "$DATA")" \
+            "uv run python fit_neuralsig_sensitivity.py --n_cores=$cpus $t")
+    fi
+done
+
+# ── 3–6: downstream models ────────────────────────────────────────────────────
+for t in "${TASKS[@]}"; do
+    log "downstream models: $t"
+    if $RUN_BEHAVIORAL; then
+        cpus=$(awk '{print $3}' <<< "${R_BEH[$t]}")
+        BEH[$t]=$(submit "nsigbehavior_$t" "${R_BEH[$t]}" "$(deps "${NSIG[$t]}")" \
+            "uv run python fit_behavioral.py --n_cores=$cpus $t")
+    fi
+    if $RUN_BEHAVIORAL_POOLED; then
+        cpus=$(awk '{print $3}' <<< "${R_BEH[$t]}")
+        BEH_POOLED[$t]=$(submit "nsigbehavior_pooled_$t" "${R_BEH[$t]}" "$(deps "${NSIG_POOLED[$t]}")" \
+            "uv run python fit_behavioral.py --n_cores=$cpus --pool_timepoints $t")
+    fi
+    if $RUN_LONGITUDINAL; then
+        LONG[$t]=$(submit "nsiglong_$t" "${R_LONG[$t]}" "$(deps "${NSIG[$t]}")" \
+            "uv run python fit_longitudinal.py $t")
+    fi
+    if $RUN_SUBTYPES; then
+        SUBTYPE[$t]=$(submit "subtypes_$t" "${R_SUBTYPE[$t]}" "$(deps "${NSIG[$t]}")" \
+            "uv run python fit_subtypes.py $t")
+    fi
+    if $RUN_JOINT; then
+        cpus=$(awk '{print $3}' <<< "${R_JOINT[$t]}")
+        JOINT[$t]=$(submit "joint_$t" "${R_JOINT[$t]}" "$(deps "${LONG[$t]}")" \
+            "uv run python fit_joint_model.py --n_jobs=$cpus $t")
+    fi
+done
+
+# ── 7: per-task plots ─────────────────────────────────────────────────────────
+if $RUN_PLOTS; then
+    for t in "${TASKS[@]}"; do
+        log "plots: $t"
+        PLOTS[$t]=$(submit "nsigplot_$t" "${R_PLOTS[$t]}" \
+            "$(deps "${NSIG[$t]}" "${NSIG_POOLED[$t]}" "${SENS[$t]}" \
+                    "${BEH[$t]}" "${BEH_POOLED[$t]}" "${LONG[$t]}")" \
+            "uv run python produce_plots.py $t" --partition=short)
+    done
+fi
+
+# ── 8: complete-case plots ────────────────────────────────────────────────────
+if $RUN_CC_PLOTS; then
+    log "complete-case plots"
+    submit plot_complete_cases "2:00:00 64G 4" "$(deps "${NSIG_CC[@]}")" \
+        "uv run python produce_complete_case_plots.py" > /dev/null
+fi
+
+# ── 9–10: paper figures and supplement ────────────────────────────────────────
+PAPER=""
+if $RUN_PAPER; then
+    log "paper figures"
+    PAPER=$(submit paper_figures "1:00:00 128G 4" \
+        "$(deps "${NSIG[@]}" "${NSIG_POOLED[@]}" "${BEH[@]}" "${SUBTYPE[@]}" -- "${PLOTS[@]}")" \
+        "uv run python produce_paper_figures.py")
+fi
+if $RUN_SUPPLEMENT; then
+    log "supplement"
+    submit ns_supplement "0:30:00 64G 2" "$(deps "$PAPER")" \
+        "cd .. && make supplement" --partition=short > /dev/null
 fi
 
 if $DRY_RUN; then

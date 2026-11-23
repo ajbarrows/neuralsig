@@ -44,7 +44,7 @@ def test_auc_table_orders_rows_by_pooled_auc():
     assert table.loc["c-d", "Pooled"] == "0.800 ± 0.010"
 
 
-def test_behavioral_table_column_labels():
+def test_behavioral_table_uses_en_back_label():
     summary = pd.DataFrame(
         [
             dict(
@@ -53,13 +53,9 @@ def test_behavioral_table_column_labels():
             for t in ["nback", "sst", "mid"]
         ]
     )
-    default = make_behavioral_table(summary)
-    custom = make_behavioral_table(
-        summary, column_labels={"nback": "N-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}
-    )
-    assert list(default.columns) == ["EN-Back (β)", "SST (β)", "MID (β)"]
-    assert list(custom.columns) == ["N-Back (β)", "SST (β)", "MID (β)"]
-    assert custom.loc[("G", "dv"), "SST (β)"] == "+0.100**"
+    table = make_behavioral_table(summary)
+    assert list(table.columns) == ["EN-Back (β)", "SST (β)", "MID (β)"]
+    assert table.loc[("G", "dv"), "SST (β)"] == "+0.100**"
 
 
 def test_save_plot_naming(tmp_path):

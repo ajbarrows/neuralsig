@@ -730,7 +730,7 @@ def compute_sample_size_table(
 
     Args:
         task_objects: Dict mapping display name -> BaseTask (per-timepoint
-            model), e.g. {"N-Back": nback, "SST": sst, "MID": mid}.
+            model), e.g. {"EN-Back": nback, "SST": sst, "MID": mid}.
         timepoint_labels: Dict mapping timepoint key -> display label.
             Defaults to _TIMEPOINT_LABELS.
     """
@@ -893,24 +893,19 @@ def stars(p: float) -> str:
     return ""
 
 
-def make_behavioral_table(
-    behavior_summary: pd.DataFrame, column_labels: Optional[dict] = None
-) -> pd.DataFrame:
+def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
     """Table 4 – behavioral associations (NS diff-score, standardized beta) by task.
 
     Args:
         behavior_summary: Output of reshape_behavioral_summary(), filtered to
             the desired contrasts/grouping (see notebooks/4.01 for the KSADS
             exclusion + phenotype/grouping name replacement applied upstream).
-        column_labels: {task_key: column header}. Defaults to EN-Back/SST/MID (β).
     """
-    if column_labels is None:
-        column_labels = {"nback": "EN-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}
     ns = (
         behavior_summary.query("scope == 'nsig_diff'")
         .assign(cell=lambda x: x["coef"].map("{:+.3f}".format) + x["pvalue"].apply(stars))
         .pivot(index="dep_var", columns="task_name", values="cell")[["nback", "sst", "mid"]]
-        .rename(columns=column_labels)
+        .rename(columns={"nback": "EN-Back (β)", "sst": "SST (β)", "mid": "MID (β)"})
     )
 
     # group rows by behavioral domain

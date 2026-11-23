@@ -48,21 +48,20 @@ FOCAL_CONTRAST_LIST = list(FOCAL_CONTRASTS.values())
 BASELINE = "baseline_year_1_arm_1"
 
 FIG2_ROW_LABELS = [
-    "N-Back\n\n2-back\nvs.\n0-back",
+    "EN-Back\n\n2-back\nvs.\n0-back",
     "SST\n\nCor. Stop\nvs.\nCor. Go",
     "MID\n\nReward Ant.\nvs. Neutral",
 ]
 FIG3_LABELS = [
-    "N-Back 2b vs. 0b.",
+    "EN-Back 2b vs. 0b.",
     "SST Correct Stop vs. Correct Go",
     "MID Reward Anticipation vs. Neutral",
 ]
 FIG4_COL_LABELS = [
-    "N-Back\n2-back vs. 0-back",
+    "EN-Back\n2-back vs. 0-back",
     "SST\nCor. Stop vs. Cor. Go",
     "MID\nReward Ant. vs. Neutral",
 ]
-TABLE4_COLUMNS = {"nback": "N-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}
 
 
 def load_models(filepaths):
@@ -171,7 +170,7 @@ def figure4(tasks):
 def figure5(filepaths, mappings, parameters):
     """Subtype / neural-signature concordance, from slurm/fit_subtypes.py output.
 
-    Column order matches the concordance narrative (MID, SST, N-Back).
+    Column order matches the concordance narrative (MID, SST, EN-Back).
     """
     subtype_dir = Path(filepaths["subtype_model_path"])
     subtype_data = []
@@ -192,7 +191,7 @@ def figure5(filepaths, mappings, parameters):
 
 
 def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names):
-    task_objects = {"N-Back": tasks["nback"], "SST": tasks["sst"], "MID": tasks["mid"]}
+    task_objects = {"EN-Back": tasks["nback"], "SST": tasks["sst"], "MID": tasks["mid"]}
     compute_sample_size_table(task_objects).to_csv(str(FIGURES / "table1_sample_sizes.csv"))
 
     table2 = pd.concat([make_auc_table(summary, t).assign(task=t) for t in TASK_ORDER])
@@ -206,7 +205,7 @@ def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_nam
     )
     table3.to_csv(str(FIGURES / "table3_icc.csv"))
 
-    make_behavioral_table(behavior_summary, column_labels=TABLE4_COLUMNS).to_csv(
+    make_behavioral_table(behavior_summary).to_csv(
         str(FIGURES / "table4_behavioral_associations.csv")
     )
 

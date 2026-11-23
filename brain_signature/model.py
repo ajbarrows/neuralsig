@@ -700,6 +700,10 @@ class BaseTask:
 
         fpath = Path(savepath).joinpath(self.task_name)
 
+        # Complete-case models share timepoint/contrast names with the full-sample
+        # models; without a distinct suffix they overwrite the full-sample exports.
+        suffix = "_complete_cases" if getattr(self, "complete_cases", False) else ""
+
         for timepoint in self.timepoints:
 
             # clean timepoint underscores
@@ -713,7 +717,7 @@ class BaseTask:
 
             for contrast in self.contrasts:
                 
-                fstem = fpath.joinpath(f'{self.task_name}_{contrast}_{tpt}')
+                fstem = fpath.joinpath(f'{self.task_name}_{contrast}_{tpt}{suffix}')
                 fstem.mkdir(parents=True, exist_ok=True)
 
                 res = self.neural_signature[timepoint][contrast]

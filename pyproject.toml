@@ -52,6 +52,10 @@ override-dependencies = [
     "scikit-image==0.24.0",
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
 [tool.ruff]
 line-length = 99
 src = ["brain_signature"]

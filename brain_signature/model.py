@@ -1055,7 +1055,8 @@ class BehaviorModel:
                     x = x.remove_categories(category)
         return x
 
-    def fit_behavioral_models(self):
+    def fit_behavioral_models(self, n_jobs: int = -1):
+        """Fit every timepoint x contrast; dependent variables run in parallel via joblib."""
 
         for timepoint in self.timepoints:
             self.model_results[timepoint] = {}
@@ -1063,7 +1064,7 @@ class BehaviorModel:
             for contrast in self.contrasts:
                 self.model_results[timepoint][contrast] = {}
 
-                self.fit_lme(timepoint, contrast)
+                self.fit_lme(timepoint, contrast, n_jobs=n_jobs)
 
         _ = self.get_model_summary()
 

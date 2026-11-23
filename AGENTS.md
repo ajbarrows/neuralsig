@@ -86,7 +86,7 @@ Data flow: raw tabulated CSVs → `data.py` → processed parquet → `BaseTask.
 
 ```bash
 make requirements   # uv sync --all-groups
-make test           # pytest (via uv run --with pytest)
+make test           # pytest (synthetic data)
 make format         # ruff check --fix + ruff format
 make lint           # ruff format --check + ruff check
 make clean          # remove caches
@@ -96,10 +96,6 @@ make supplement     # supplement PDF
 ```
 
 Run Python with `uv run python ...`. Ruff line length is 99.
-
-**Lockfile caveat:** `uv.lock` predates `abcd-tools` declaring a `glmnet` dependency, and
-`glmnet` fails to build here. Re-locking (`uv lock`, `uv add`) pulls it in and breaks `uv run`,
-so don't re-lock casually. That's why pytest runs via `--with` rather than from the dev group.
 
 ## Architecture notes
 
@@ -112,8 +108,11 @@ so don't re-lock casually. That's why pytest runs via `--with` rather than from 
 - `parameters.yaml` defines the fitted contrasts (`{task}_contrasts`, currently 10 for MID) and,
   separately, the subset that is plotted (`contrast_names`). Plot scripts filter a loaded model's
   contrasts to `contrast_names`, so older pickles fitted on more contrasts still plot cleanly.
-- Fitting scripts take `n_jobs` from `SLURM_CPUS_PER_TASK` (else the CPU count). LME-heavy plotting stays
-  sequential because statsmodels `conf_int()` deadlocks under parallel BLAS.
+- Fitting scripts take `n_jobs` from `--n_cores` or `SLURM_CPUS_PER_TASK` (else the CPU count).
+  Behavioral LMEs run in parallel across dependent variables (joblib); plotting stays sequential
+  because statsmodels `conf_int()` deadlocks under parallel BLAS there.
+- Paper figures and tables label the N-Back task "EN-Back" (emotional N-Back); keep new paper
+  labels consistent with `paper_figures.TASK_NAME_MAP` and `mappings.yaml`.
 - Key dependencies: BPt (forked: `tony/fix-residualizer`), abcd_tools, bp-neurotools, yabplot,
   statsmodels, scikit-learn 1.1, pandas 1.5, nilearn.
 

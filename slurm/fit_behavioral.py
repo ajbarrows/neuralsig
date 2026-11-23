@@ -26,11 +26,11 @@ def fit_model(
         except (TypeError, ValueError):
             n_jobs = os.cpu_count()
     else:
-        n_jobs = n_cores  # noqa: F841 TODO: never passed to fit_behavioral_models()
+        n_jobs = n_cores
 
     behavior_model = BehaviorModel(task)
     behavior_model._load_data(filepaths, parameters)
-    behavior_model.fit_behavioral_models()
+    behavior_model.fit_behavioral_models(n_jobs=n_jobs)
     behavior_model.save(filepaths)
 
 

@@ -103,3 +103,14 @@ subtype_model_path: ../models/subtypes/
 ### REPORTS ###
 figure_path: ../reports/figures/
 complete_case_figure_path: ../reports/complete_cases/
+### BRAIN PLOTTING (yabplot / Connectome Workbench) ###
+# Templates live in ../resources/ (gitignored; provenance still being documented).
+wb_command: /gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command
+resources_path: ../resources/
+brain_plot_resources:
+  annot: lh.aparc.a2009s.annot
+  lh_sphere_fsavg: lh.sphere.reg.surf.gii
+  rh_sphere_fsavg: rh.sphere.reg.surf.gii
+  lh_sphere_fslr: fs_LR-deformed_to-fsaverage.L.sphere.32k_fs_LR.surf.gii
+  rh_sphere_fslr: fs_LR-deformed_to-fsaverage.R.sphere.32k_fs_LR.surf.gii
+  aseg_atlas: aseg_custom/aseg

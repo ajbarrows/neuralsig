@@ -1,394 +1,238 @@
-import matplotlib
-
-matplotlib.use('Agg')
+"""Produce manuscript figures (Fig 1-5, Fig S) and tables. Run from slurm/."""
 
 from pathlib import Path
 import pickle
 
-from abcd_tools.utils.config_loader import load_yaml
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-import pyvista as pv
-import seaborn as sns
-import yabplot as yab
+import matplotlib
 
-from brain_signature.brain_plots import (
-    PolydataPaths,
+matplotlib.use("Agg")
+
+from abcd_tools.utils.config_loader import load_yaml  # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
+import pyvista as pv  # noqa: E402
+import seaborn as sns  # noqa: E402
+
+from brain_signature.brain_plots import (  # noqa: E402
     format_yabplot_data,
     generate_yabplot_collage,
+    load_polydata_paths,
 )
-from brain_signature.model import BaseTask, BehaviorModel
-from brain_signature.paper_figures import (
+from brain_signature.model import BaseTask, BehaviorModel  # noqa: E402
+from brain_signature.paper_figures import (  # noqa: E402
     GROUPINGS_MAP,
     build_contrast_names,
+    compute_sample_size_table,
     format_logistic_table,
     get_behavior_summary,
     get_complete_case_subjects,
     get_mid_contrasts,
+    make_auc_table,
+    make_behavioral_table,
+    make_icc_table,
     plot_classifier_performance,
     plot_developmental_figure,
     plot_phenotype_associations,
     prepare_performance_summary,
     reshape_behavioral_summary,
 )
-from brain_signature.subtypes import plot_concordance, plot_subtype_diagnostics
+from brain_signature.subtypes import plot_concordance, plot_subtype_diagnostics  # noqa: E402
 
-sns.set_context("paper")
 pv.OFF_SCREEN = True
 
-SLURM_DIR  = Path(__file__).resolve().parent
-PROJ_ROOT  = SLURM_DIR.parent
-RESOURCES  = PROJ_ROOT / "resources"
-FIGURES    = PROJ_ROOT / "reports" / "figures" / "paper"
-FIGURES.mkdir(parents=True, exist_ok=True)
+FIGURES = Path(__file__).resolve().parent.parent / "reports" / "figures" / "paper"
 
-filepaths  = load_yaml("../conf/filepaths.yaml")
-parameters = load_yaml("../conf/parameters.yaml")
-mappings   = load_yaml("../conf/mappings.yaml")
-
-contrast_names = build_contrast_names(parameters)
-mid_contrasts  = get_mid_contrasts(parameters)
-
-# ---------------------------------------------------------------------------
-# Load models
-# ---------------------------------------------------------------------------
-
-mid         = BaseTask.load(filepaths["nsig_model_path"] + "mid.pkl")
-nback       = BaseTask.load(filepaths["nsig_model_path"] + "nback.pkl")
-sst         = BaseTask.load(filepaths["nsig_model_path"] + "sst.pkl")
-mid_pooled  = BaseTask.load(filepaths["nsig_model_path"] + "mid_pooled.pkl")
-nback_pooled = BaseTask.load(filepaths["nsig_model_path"] + "nback_pooled.pkl")
-sst_pooled  = BaseTask.load(filepaths["nsig_model_path"] + "sst_pooled.pkl")
-
-mid_behavior   = BehaviorModel.load(filepaths["behavioral_model_path"] + "mid.pkl")
-nback_behavior = BehaviorModel.load(filepaths["behavioral_model_path"] + "nback.pkl")
-sst_behavior   = BehaviorModel.load(filepaths["behavioral_model_path"] + "sst.pkl")
-
-tasks = [nback, sst, mid]
-pooled_tasks = {"nback": nback_pooled, "sst": sst_pooled, "mid": mid_pooled}
-
-# ---------------------------------------------------------------------------
-# Compute ICCs (if not already done)
-# ---------------------------------------------------------------------------
-
-for task in tasks:
-    if not task.icc:
-        task.compute_iccs()
-        task.save(filepaths)
-
-for task in pooled_tasks.values():
-    if not task.icc:
-        task.compute_iccs()
-        task.save(filepaths, append="_pooled")
-
-# ---------------------------------------------------------------------------
-# Figure 1 – Classifier performance
-# ---------------------------------------------------------------------------
-
-summary = prepare_performance_summary(
-    *tasks, *pooled_tasks.values(),
-    contrast_names=contrast_names,
-)
-
-plot_classifier_performance(
-    tasks=tasks,
-    pooled_tasks=pooled_tasks,
-    summary=summary,
-    contrast_names=contrast_names,
-    mid_contrasts=mid_contrasts,
-    spacer_height=3,
-    row_height_per_contrast=0.5,
-    save_path=str(FIGURES / "fig1_classifier_performance.png"),
-)
-plt.close("all")
-
-# ---------------------------------------------------------------------------
-# Figure 2 – Phenotype associations
-# ---------------------------------------------------------------------------
-
-CONTRASTS_INCLUDE = ["2b-0b", "cs-cg", "ra-na"]
+TASK_ORDER = ["nback", "sst", "mid"]
+FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
+FOCAL_CONTRAST_LIST = list(FOCAL_CONTRASTS.values())
 BASELINE = "baseline_year_1_arm_1"
 
-_full_behavior_summary = (
-    get_behavior_summary(nback_behavior, sst_behavior, mid_behavior)
-    .query("contrast in @CONTRASTS_INCLUDE")
-    .pipe(reshape_behavioral_summary, mappings)
-    .query("timepoint == @BASELINE")
-    .dropna(subset=["grouping"])
-    .replace(mappings["phenotype_maps"])
-    .replace(GROUPINGS_MAP)
-)
-
-behavior_summary = _full_behavior_summary.query("grouping != 'KSADS'")
-ksads_summary    = _full_behavior_summary.query("grouping == 'KSADS'")
-
-ROW_LABELS = [
+FIG2_ROW_LABELS = [
     "N-Back\n\n2-back\nvs.\n0-back",
     "SST\n\nCor. Stop\nvs.\nCor. Go",
     "MID\n\nReward Ant.\nvs. Neutral",
 ]
-
-plot_phenotype_associations(
-    summary=behavior_summary,
-    task_order=["nback", "sst", "mid"],
-    row_labels=ROW_LABELS,
-    save_path=str(FIGURES / "fig2_phenotype_associations.png"),
-)
-plt.close("all")
-
-# ---------------------------------------------------------------------------
-# Figure 3 – Brain plots
-# ---------------------------------------------------------------------------
-
-
-WB_COMMAND  = "/gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command"
-ANNOT_PATH  = str(RESOURCES / "lh.aparc.a2009s.annot")
-LH_SPHERE_FSAVG = str(RESOURCES / "lh.sphere.reg.surf.gii")
-RH_SPHERE_FSAVG = str(RESOURCES / "rh.sphere.reg.surf.gii")
-LH_SPHERE_FSLR  = str(RESOURCES / "fs_LR-deformed_to-fsaverage.L.sphere.32k_fs_LR.surf.gii")
-RH_SPHERE_FSLR  = str(RESOURCES / "fs_LR-deformed_to-fsaverage.R.sphere.32k_fs_LR.surf.gii")
-ASEG_ATLAS      = str(RESOURCES / "aseg_custom" / "aseg")
-LH_SURF, RH_SURF = yab.data.get_surface_paths('midthickness', 'bmesh')
-
-datapaths = PolydataPaths(
-    annot_path=ANNOT_PATH,
-    lh_sphere_fsavg=LH_SPHERE_FSAVG,
-    rh_sphere_fsavg=RH_SPHERE_FSAVG,
-    lh_sphere_fslr=LH_SPHERE_FSLR,
-    rh_sphere_fslr=RH_SPHERE_FSLR,
-    lh_surf=LH_SURF,
-    rh_surf=RH_SURF,
-    wb_command=WB_COMMAND,
-)
-
-task_features = {
-    "nback": nback_pooled.neural_signature['pooled']['2b-0b']['haufe_features'],
-    "sst":   sst_pooled.neural_signature['pooled']['cs-cg']['haufe_features'],
-    "mid":   mid_pooled.neural_signature['pooled']['ra-na']['haufe_features'],
-}
-LABELS = [
+FIG3_LABELS = [
     "N-Back 2b vs. 0b.",
     "SST Correct Stop vs. Correct Go",
     "MID Reward Anticipation vs. Neutral",
 ]
+FIG4_COL_LABELS = [
+    "N-Back\n2-back vs. 0-back",
+    "SST\nCor. Stop vs. Cor. Go",
+    "MID\nReward Ant. vs. Neutral",
+]
+TABLE4_COLUMNS = {"nback": "N-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}
 
-fig3, axes = plt.subplots(2, 3, figsize=(18, 8))
-for i, (label, features) in enumerate(zip(LABELS, task_features.values())):
-    lh, rh, aseg_map, vlim = format_yabplot_data(features, datapaths)
-    axes[0, i].set_title(label, fontsize=14, fontweight='bold')
-    generate_yabplot_collage(
-        lh, rh, aseg_map, vlim, axes[0, i], axes[1, i],
-        scale=3, aseg_atlas_path=ASEG_ATLAS, surpress_scalar_bar=False,
+
+def load_models(filepaths):
+    nsig_path = filepaths["nsig_model_path"]
+    behav_path = filepaths["behavioral_model_path"]
+    tasks = {t: BaseTask.load(nsig_path + f"{t}.pkl") for t in TASK_ORDER}
+    pooled = {t: BaseTask.load(nsig_path + f"{t}_pooled.pkl") for t in TASK_ORDER}
+    behavior = {t: BehaviorModel.load(behav_path + f"{t}.pkl") for t in TASK_ORDER}
+
+    for task in tasks.values():
+        if not task.icc:
+            task.compute_iccs()
+            task.save(filepaths)
+    for task in pooled.values():
+        if not task.icc:
+            task.compute_iccs()
+            task.save(filepaths, append="_pooled")
+
+    return tasks, pooled, behavior
+
+
+def figure1(tasks, pooled, contrast_names, mid_contrasts):
+    summary = prepare_performance_summary(
+        *tasks.values(), *pooled.values(), contrast_names=contrast_names
+    )
+    plot_classifier_performance(
+        tasks=list(tasks.values()),
+        pooled_tasks=pooled,
+        summary=summary,
+        contrast_names=contrast_names,
+        mid_contrasts=mid_contrasts,
+        spacer_height=3,
+        row_height_per_contrast=0.5,
+        save_path=str(FIGURES / "fig1_classifier_performance.png"),
+    )
+    plt.close("all")
+    return summary
+
+
+def figure2(behavior, mappings):
+    full = (
+        get_behavior_summary(*behavior.values())
+        .query("contrast in @FOCAL_CONTRAST_LIST")
+        .pipe(reshape_behavioral_summary, mappings)
+        .query("timepoint == @BASELINE")
+        .dropna(subset=["grouping"])
+        .replace(mappings["phenotype_maps"])
+        .replace(GROUPINGS_MAP)
+    )
+    behavior_summary = full.query("grouping != 'KSADS'")
+    ksads_summary = full.query("grouping == 'KSADS'")
+
+    plot_phenotype_associations(
+        summary=behavior_summary,
+        task_order=TASK_ORDER,
+        row_labels=FIG2_ROW_LABELS,
+        save_path=str(FIGURES / "fig2_phenotype_associations.png"),
+    )
+    plt.close("all")
+    return behavior_summary, ksads_summary
+
+
+def figure3(pooled, filepaths):
+    datapaths, aseg_atlas = load_polydata_paths(filepaths)
+    features = [
+        pooled[t].neural_signature["pooled"][FOCAL_CONTRASTS[t]]["haufe_features"]
+        for t in TASK_ORDER
+    ]
+
+    _, axes = plt.subplots(2, 3, figsize=(18, 8))
+    for i, (label, feats) in enumerate(zip(FIG3_LABELS, features)):
+        lh, rh, aseg_map, vlim = format_yabplot_data(feats, datapaths)
+        axes[0, i].set_title(label, fontsize=14, fontweight="bold")
+        generate_yabplot_collage(
+            lh, rh, aseg_map, vlim, axes[0, i], axes[1, i],
+            scale=3, aseg_atlas_path=aseg_atlas, surpress_scalar_bar=False,
+        )
+
+    plt.tight_layout()
+    plt.subplots_adjust(hspace=-0.5)
+    plt.savefig(str(FIGURES / "fig3_example_feature_plots.png"), dpi=300, bbox_inches="tight")
+    plt.close("all")
+
+
+def figure4(tasks):
+    for task in tasks.values():
+        n = len(get_complete_case_subjects(task, FOCAL_CONTRASTS[task.task_name]))
+        print(f"  {task.task_name} complete cases: {n:,}")
+
+    plot_developmental_figure(
+        tasks=list(tasks.values()),
+        focal_contrasts=FOCAL_CONTRASTS,
+        col_labels=FIG4_COL_LABELS,
+        save_path=str(FIGURES / "fig4_developmental_trajectories.png"),
+    )
+    plt.close("all")
+
+
+def figure5(filepaths, mappings, parameters):
+    """Subtype / neural-signature concordance, from slurm/fit_subtypes.py output.
+
+    Column order matches the concordance narrative (MID, SST, N-Back).
+    """
+    subtype_dir = Path(filepaths["subtype_model_path"])
+    subtype_data = []
+    for task_name in ["mid", "sst", "nback"]:
+        with open(subtype_dir / f"{task_name}.pkl", "rb") as f:
+            subtype_data.append(pickle.load(f))
+
+    plot_concordance(
+        subtype_data, mappings, parameters, save_path=str(FIGURES / "fig5_concordance.png")
+    )
+    plt.close("all")
+
+    # Supplement – KMeans cluster-selection diagnostics (elbow / silhouette / ARI)
+    plot_subtype_diagnostics(
+        subtype_data, mappings, save_path=str(FIGURES / "figS_subtype_diagnostics.png")
+    )
+    plt.close("all")
+
+
+def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names):
+    task_objects = {"N-Back": tasks["nback"], "SST": tasks["sst"], "MID": tasks["mid"]}
+    compute_sample_size_table(task_objects).to_csv(str(FIGURES / "table1_sample_sizes.csv"))
+
+    table2 = pd.concat([make_auc_table(summary, t).assign(task=t) for t in TASK_ORDER])
+    table2.to_csv(str(FIGURES / "table2_classifier_performance.csv"))
+
+    table3 = pd.concat([
+        make_icc_table(tasks[t], pooled[t], summary, contrast_names).assign(task=t)
+        for t in TASK_ORDER
+    ])
+    table3.to_csv(str(FIGURES / "table3_icc.csv"))
+
+    make_behavioral_table(behavior_summary, column_labels=TABLE4_COLUMNS).to_csv(
+        str(FIGURES / "table4_behavioral_associations.csv")
     )
 
-plt.tight_layout()
-plt.subplots_adjust(hspace=-0.5)
-plt.savefig(str(FIGURES / "fig3_example_feature_plots.png"), dpi=300, bbox_inches='tight')
-plt.close("all")
-
-# ---------------------------------------------------------------------------
-# Figure 4 – Developmental trajectories
-# ---------------------------------------------------------------------------
-
-print("Figure 4...")
-FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
-
-for task in tasks:
-    contrast = FOCAL_CONTRASTS[task.task_name]
-    n = len(get_complete_case_subjects(task, contrast))
-    print(f"  {task.task_name} complete cases: {n:,}")
-
-plot_developmental_figure(
-    tasks=tasks,
-    focal_contrasts=FOCAL_CONTRASTS,
-    col_labels=[
-        "N-Back\n2-back vs. 0-back",
-        "SST\nCor. Stop vs. Cor. Go",
-        "MID\nReward Ant. vs. Neutral",
-    ],
-    save_path=str(FIGURES / "fig4_developmental_trajectories.png"),
-)
-plt.close("all")
-
-# ---------------------------------------------------------------------------
-# Figure 5 – Task-performance subtype / neural-signature concordance
-# ---------------------------------------------------------------------------
-# Reads the pre-fit subtype models written by slurm/fit_subtypes.py. Column
-# order matches the concordance narrative (MID, SST, N-Back).
-
-print("Figure 5...")
-subtype_dir = Path(filepaths["subtype_model_path"])
-subtype_data = {}
-for task_name in ["mid", "sst", "nback"]:
-    with open(subtype_dir / f"{task_name}.pkl", "rb") as f:
-        subtype_data[task_name] = pickle.load(f)
-
-plot_concordance(
-    [subtype_data["mid"], subtype_data["sst"], subtype_data["nback"]],
-    mappings,
-    parameters,
-    save_path=str(FIGURES / "fig5_concordance.png"),
-)
-plt.close("all")
-
-# Supplement – KMeans cluster-selection diagnostics (elbow / silhouette / ARI)
-plot_subtype_diagnostics(
-    [subtype_data["mid"], subtype_data["sst"], subtype_data["nback"]],
-    mappings,
-    save_path=str(FIGURES / "figS_subtype_diagnostics.png"),
-)
-plt.close("all")
-
-# ---------------------------------------------------------------------------
-# Tables
-# ---------------------------------------------------------------------------
-
-TIMEPOINT_LABELS = {
-    "baseline_year_1_arm_1":    "Baseline",
-    "2_year_follow_up_y_arm_1": "Year 2",
-    "4_year_follow_up_y_arm_1": "Year 4",
-    "6_year_follow_up_y_arm_1": "Year 6",
-}
-TASK_OBJECTS = {"N-Back": nback, "SST": sst, "MID": mid}
-COL_ORDER = ["Baseline", "Year 2", "Year 4", "Year 6", "Pooled"]
-COL_MAP = {**{k: v for k, v in TIMEPOINT_LABELS.items()}, "pooled": "Pooled"}
-
-
-def wave_stats(task, timepoint):
-    c0 = list(task.contrasts.keys())[0]
-    subs = (
-        task.data[timepoint][c0]["dataset"][["sex", "age"]]
-        .reset_index()
-        .drop_duplicates(subset=["src_subject_id", "eventname"])
-        .dropna(subset=["sex", "age"])
+    format_logistic_table(ksads_summary).replace(contrast_names).to_csv(
+        str(FIGURES / "table_ksads_logistic.csv"), index=False
     )
-    n = len(subs)
-    n_female = (subs["sex"].astype(str) == "2").sum()
-    return n, subs["age"].mean(), subs["age"].std(), int(n_female), 100 * n_female / n
 
 
-# Table 1
-rows = []
-for label, tp in TIMEPOINT_LABELS.items():
-    stats = {name: wave_stats(task, label) for name, task in TASK_OBJECTS.items()}
-    ages = [s[1] for s in stats.values()]
-    sds  = [s[2] for s in stats.values()]
-    pcts = [s[4] for s in stats.values()]
-    age_str = (
-        f"{np.mean(ages):.2f} ± {np.mean(sds):.2f}"
-        if max(ages) - min(ages) < 0.02
-        else f"{min(ages):.2f}–{max(ages):.2f} ± {np.mean(sds):.2f}"
-    )
-    rows.append({
-        "Timepoint":  tp,
-        "N-Back N":   f"{stats['N-Back'][0]:,}",
-        "SST N":      f"{stats['SST'][0]:,}",
-        "MID N":      f"{stats['MID'][0]:,}",
-        "Age (M±SD)": age_str,
-        "Female (%)": f"{min(pcts):.1f}–{max(pcts):.1f}%",
-    })
+def main():
+    sns.set_context("paper")
+    FIGURES.mkdir(parents=True, exist_ok=True)
 
-unique_per_task = {}
-for name, task in TASK_OBJECTS.items():
-    c0 = list(task.contrasts.keys())[0]
-    subs = set()
-    for tp in task.timepoints:
-        subs.update(task.data[tp][c0]["dataset"].reset_index()["src_subject_id"].unique())
-    unique_per_task[name] = subs
+    filepaths = load_yaml("../conf/filepaths.yaml")
+    parameters = load_yaml("../conf/parameters.yaml")
+    mappings = load_yaml("../conf/mappings.yaml")
 
-overall_unique = set.union(*unique_per_task.values())
-rows.append({"Timepoint": "Total unique",
-             "N-Back N": f"{len(unique_per_task['N-Back']):,}",
-             "SST N": f"{len(unique_per_task['SST']):,}",
-             "MID N": f"{len(unique_per_task['MID']):,}",
-             "Age (M±SD)": "", "Female (%)": ""})
-rows.append({"Timepoint": "Overall unique",
-             "N-Back N": f"{len(overall_unique):,}",
-             "SST N": "", "MID N": "", "Age (M±SD)": "", "Female (%)": ""})
+    contrast_names = build_contrast_names(parameters)
+    mid_contrasts = get_mid_contrasts(parameters)
 
-table1 = pd.DataFrame(rows).set_index("Timepoint")
-table1.to_csv(str(FIGURES / "table1_sample_sizes.csv"))
+    tasks, pooled, behavior = load_models(filepaths)
+
+    print("Figure 1...")
+    summary = figure1(tasks, pooled, contrast_names, mid_contrasts)
+    print("Figure 2...")
+    behavior_summary, ksads_summary = figure2(behavior, mappings)
+    print("Figure 3...")
+    figure3(pooled, filepaths)
+    print("Figure 4...")
+    figure4(tasks)
+    print("Figure 5...")
+    figure5(filepaths, mappings, parameters)
+    print("Tables...")
+    tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names)
+    print("done")
 
 
-def stars(p):
-    if p < 0.001: return "***"
-    if p < 0.01:  return "**"
-    if p < 0.05:  return "*"
-    return ""
-
-
-def make_auc_table(summary, task_name):
-    sub = (
-        summary
-        .query("task == @task_name and scope == 'both'")
-        .assign(col=lambda x: x["timepoint"].map(COL_MAP),
-                cell=lambda x: x["mean_scores_roc_auc"].map("{:.3f}".format)
-                               + " ± " + x["std_scores_roc_auc"].map("{:.3f}".format))
-        .pivot(index="contrast", columns="col", values="cell")[COL_ORDER]
-    )
-    pooled_order = (
-        summary.query("task == @task_name and scope == 'both' and timepoint == 'pooled'")
-        .set_index("contrast")["mean_scores_roc_auc"]
-        .sort_values(ascending=False).index
-    )
-    return sub.reindex(pooled_order)
-
-
-# Table 2
-table2 = pd.concat(
-    [make_auc_table(summary, t).assign(task=t) for t in ["nback", "sst", "mid"]]
-)
-table2.to_csv(str(FIGURES / "table2_classifier_performance.csv"))
-
-
-def make_icc_table(task, pooled_task):
-    ns_iccs = pd.concat([task.icc["ns_iccs"], pooled_task.icc["ns_iccs"]])
-    sub = (
-        ns_iccs
-        .assign(col=lambda x: x["timepoint"].map(COL_MAP),
-                cell=lambda x: x["icc"].map("{:.2f}".format)
-                               + " [" + x["lower"].map("{:.2f}".format)
-                               + ", " + x["upper"].map("{:.2f}".format) + "]")
-        .replace(contrast_names)
-        .pivot(index="contrast", columns="col", values="cell")[COL_ORDER]
-    )
-    pooled_order = (
-        summary.query("task == @task.task_name and scope == 'both' and timepoint == 'pooled'")
-        .set_index("contrast")["mean_scores_roc_auc"]
-        .sort_values(ascending=False).index
-    )
-    return sub.reindex(pooled_order)
-
-
-# Table 3
-table3 = pd.concat([
-    make_icc_table(nback, nback_pooled).assign(task="nback"),
-    make_icc_table(sst,   sst_pooled).assign(task="sst"),
-    make_icc_table(mid,   mid_pooled).assign(task="mid"),
-])
-table3.to_csv(str(FIGURES / "table3_icc.csv"))
-
-
-# Table 4
-def make_behavioral_table(behavior_summary):
-    ns = (
-        behavior_summary
-        .query("scope == 'nsig_diff'")
-        .assign(cell=lambda x: x["coef"].map("{:+.3f}".format) + x["pvalue"].apply(stars))
-        .pivot(index="dep_var", columns="task_name", values="cell")
-        [["nback", "sst", "mid"]]
-        .rename(columns={"nback": "N-Back (β)", "sst": "SST (β)", "mid": "MID (β)"})
-    )
-    grouping = (
-        behavior_summary.query("scope == 'nsig_diff'")[["dep_var", "grouping"]]
-        .drop_duplicates().set_index("dep_var")["grouping"]
-    )
-    return ns.assign(Domain=grouping).set_index("Domain", append=True).swaplevel()
-
-
-make_behavioral_table(behavior_summary).to_csv(str(FIGURES / "table4_behavioral_associations.csv"))
-
-# Table 5
-ksads_table = format_logistic_table(ksads_summary)
-ksads_table.replace(contrast_names).to_csv(str(FIGURES / "table_ksads_logistic.csv"), index=False)
+if __name__ == "__main__":
+    main()

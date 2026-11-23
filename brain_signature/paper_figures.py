@@ -875,14 +875,18 @@ def stars(p: float) -> str:
     return ""
 
 
-def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
+def make_behavioral_table(behavior_summary: pd.DataFrame,
+                          column_labels: Optional[dict] = None) -> pd.DataFrame:
     """Table 4 – behavioral associations (NS diff-score, standardized beta) by task.
 
     Args:
         behavior_summary: Output of reshape_behavioral_summary(), filtered to
             the desired contrasts/grouping (see notebooks/4.01 for the KSADS
             exclusion + phenotype/grouping name replacement applied upstream).
+        column_labels: {task_key: column header}. Defaults to EN-Back/SST/MID (β).
     """
+    if column_labels is None:
+        column_labels = {"nback": "EN-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}
     ns = (
         behavior_summary
         .query("scope == 'nsig_diff'")
@@ -891,7 +895,7 @@ def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
         )
         .pivot(index="dep_var", columns="task_name", values="cell")
         [["nback", "sst", "mid"]]
-        .rename(columns={"nback": "EN-Back (β)", "sst": "SST (β)", "mid": "MID (β)"})
+        .rename(columns=column_labels)
     )
 
     # group rows by behavioral domain

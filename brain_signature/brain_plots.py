@@ -21,6 +21,30 @@ class PolydataPaths:
     rh_surf: str
     wb_command: str = "wb_command"
 
+def load_polydata_paths(filepaths: dict, surface: str = "midthickness",
+                        mesh: str = "bmesh") -> tuple["PolydataPaths", str]:
+    """Build PolydataPaths and the custom ASEG atlas path from conf/filepaths.yaml.
+
+    Paths in the yaml are relative to slurm/, like every other entry there.
+    """
+    from pathlib import Path
+
+    root = Path(filepaths["resources_path"])
+    res = {k: str(root / v) for k, v in filepaths["brain_plot_resources"].items()}
+    lh_surf, rh_surf = yab.data.get_surface_paths(surface, mesh)
+    paths = PolydataPaths(
+        annot_path=res["annot"],
+        lh_sphere_fsavg=res["lh_sphere_fsavg"],
+        rh_sphere_fsavg=res["rh_sphere_fsavg"],
+        lh_sphere_fslr=res["lh_sphere_fslr"],
+        rh_sphere_fslr=res["rh_sphere_fslr"],
+        lh_surf=lh_surf,
+        rh_surf=rh_surf,
+        wb_command=filepaths.get("wb_command", "wb_command"),
+    )
+    return paths, res["aseg_atlas"]
+
+
 # ABCD uses "thalamus.proper" but the custom atlas mesh is named "Thalamus" (no ".Proper")
 _ASEG_NAME_FIXES = {
     "Thalamus.Proper": "Thalamus",

@@ -16,14 +16,27 @@ def test_stars(p, expected):
 
 
 def test_auc_table_orders_rows_by_pooled_auc():
-    tps = ["baseline_year_1_arm_1", "2_year_follow_up_y_arm_1",
-           "4_year_follow_up_y_arm_1", "6_year_follow_up_y_arm_1", "pooled"]
+    tps = [
+        "baseline_year_1_arm_1",
+        "2_year_follow_up_y_arm_1",
+        "4_year_follow_up_y_arm_1",
+        "6_year_follow_up_y_arm_1",
+        "pooled",
+    ]
     rows = []
     for contrast, pooled_auc in [("a-b", 0.6), ("c-d", 0.8)]:
         for tp in tps:
             auc = pooled_auc if tp == "pooled" else 0.5
-            rows.append(dict(task="sst", scope="both", contrast=contrast, timepoint=tp,
-                             mean_scores_roc_auc=auc, std_scores_roc_auc=0.01))
+            rows.append(
+                dict(
+                    task="sst",
+                    scope="both",
+                    contrast=contrast,
+                    timepoint=tp,
+                    mean_scores_roc_auc=auc,
+                    std_scores_roc_auc=0.01,
+                )
+            )
     table = make_auc_table(pd.DataFrame(rows), "sst")
 
     assert list(table.index) == ["c-d", "a-b"]
@@ -32,10 +45,14 @@ def test_auc_table_orders_rows_by_pooled_auc():
 
 
 def test_behavioral_table_column_labels():
-    summary = pd.DataFrame([
-        dict(scope="nsig_diff", dep_var="dv", task_name=t, coef=0.1, pvalue=0.005, grouping="G")
-        for t in ["nback", "sst", "mid"]
-    ])
+    summary = pd.DataFrame(
+        [
+            dict(
+                scope="nsig_diff", dep_var="dv", task_name=t, coef=0.1, pvalue=0.005, grouping="G"
+            )
+            for t in ["nback", "sst", "mid"]
+        ]
+    )
     default = make_behavioral_table(summary)
     custom = make_behavioral_table(
         summary, column_labels={"nback": "N-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}

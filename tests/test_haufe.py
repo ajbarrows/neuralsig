@@ -11,8 +11,8 @@ def _synthetic(n=400, p=5, seed=0):
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 2, n)
     X = rng.normal(size=(n, p))
-    X[:, 0] += 1.5 * y   # higher in condition_1 (y == 1)
-    X[:, 1] -= 1.5 * y   # lower in condition_1
+    X[:, 0] += 1.5 * y  # higher in condition_1 (y == 1)
+    X[:, 1] -= 1.5 * y  # lower in condition_1
     return X, y
 
 

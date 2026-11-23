@@ -1,14 +1,14 @@
+from dataclasses import asdict, dataclass
 import subprocess
 import tempfile
-from dataclasses import asdict, dataclass
-
-import numpy as np
-import pandas as pd
-import nibabel as nib
 
 import matplotlib as mpl
+import nibabel as nib
+import numpy as np
+import pandas as pd
 import pyvista as pv
 import yabplot as yab
+
 
 @dataclass
 class PolydataPaths:
@@ -21,8 +21,10 @@ class PolydataPaths:
     rh_surf: str
     wb_command: str = "wb_command"
 
-def load_polydata_paths(filepaths: dict, surface: str = "midthickness",
-                        mesh: str = "bmesh") -> tuple["PolydataPaths", str]:
+
+def load_polydata_paths(
+    filepaths: dict, surface: str = "midthickness", mesh: str = "bmesh"
+) -> tuple["PolydataPaths", str]:
     """Build PolydataPaths and the custom ASEG atlas path from conf/filepaths.yaml.
 
     Paths in the yaml are relative to slurm/, like every other entry there.
@@ -50,6 +52,7 @@ _ASEG_NAME_FIXES = {
     "Thalamus.Proper": "Thalamus",
 }
 
+
 def map_abcd_to_freesurfer(s, atlas="destrieux"):
     def _map(col, hemi=None):
         if "destrieux_" in col and atlas == "destrieux":
@@ -66,14 +69,15 @@ def map_abcd_to_freesurfer(s, atlas="destrieux"):
         return None
 
     if atlas == "destrieux":
-        lh = s.filter(regex=r'\.lh$').rename(index=lambda c: _map(c))
-        rh = s.filter(regex=r'\.rh$').rename(index=lambda c: _map(c))
+        lh = s.filter(regex=r"\.lh$").rename(index=lambda c: _map(c))
+        rh = s.filter(regex=r"\.rh$").rename(index=lambda c: _map(c))
         return lh[lh.index.notnull()], rh[rh.index.notnull()]
     else:
-        lh = s.filter(regex=r'\.lh$').rename(index=lambda c: _map(c, "Left"))
-        rh = s.filter(regex=r'\.rh$').rename(index=lambda c: _map(c, "Right"))
+        lh = s.filter(regex=r"\.lh$").rename(index=lambda c: _map(c, "Left"))
+        rh = s.filter(regex=r"\.rh$").rename(index=lambda c: _map(c, "Right"))
         combined = pd.concat([lh, rh])
         return combined[combined.index.notnull()]
+
 
 def expand_roi_values_to_vertices(roi_values, annot_path):
     labels, ctab, names = nib.freesurfer.read_annot(annot_path)
@@ -85,18 +89,27 @@ def expand_roi_values_to_vertices(roi_values, annot_path):
     return vertex_values
 
 
-def resample_metric_to_fslr(vertex_values, sphere_fsavg, sphere_fslr, out_path,
-                             wb_command="wb_command"):
+def resample_metric_to_fslr(
+    vertex_values, sphere_fsavg, sphere_fslr, out_path, wb_command="wb_command"
+):
     tmp = out_path.replace(".func.gii", "_fsavg.func.gii")
     arr = nib.gifti.GiftiDataArray(
         vertex_values.astype(np.float32),
-        intent=nib.nifti1.intent_codes['NIFTI_INTENT_NONE'],
+        intent=nib.nifti1.intent_codes["NIFTI_INTENT_NONE"],
     )
     nib.save(nib.gifti.GiftiImage(darrays=[arr]), tmp)
-    subprocess.run([
-        wb_command, "-metric-resample",
-        tmp, sphere_fsavg, sphere_fslr, "BARYCENTRIC", out_path,
-    ], check=True)
+    subprocess.run(
+        [
+            wb_command,
+            "-metric-resample",
+            tmp,
+            sphere_fsavg,
+            sphere_fslr,
+            "BARYCENTRIC",
+            out_path,
+        ],
+        check=True,
+    )
 
 
 def fslr_gifti_to_polydata(surf_gii, metric_gii):
@@ -110,9 +123,18 @@ def fslr_gifti_to_polydata(surf_gii, metric_gii):
     mesh["values"] = scalars
     return mesh
 
-def abcd_to_polydata(s, annot_path, lh_sphere_fsavg, rh_sphere_fsavg,
-                     lh_sphere_fslr, rh_sphere_fslr, lh_surf, rh_surf,
-                     wb_command="wb_command"):
+
+def abcd_to_polydata(
+    s,
+    annot_path,
+    lh_sphere_fsavg,
+    rh_sphere_fsavg,
+    lh_sphere_fslr,
+    rh_sphere_fslr,
+    lh_surf,
+    rh_surf,
+    wb_command="wb_command",
+):
     lh_vals, rh_vals = map_abcd_to_freesurfer(s)
     results = []
     for vals, sphere_fsavg, sphere_fslr, surf in zip(
@@ -124,10 +146,12 @@ def abcd_to_polydata(s, annot_path, lh_sphere_fsavg, rh_sphere_fsavg,
         with tempfile.NamedTemporaryFile(suffix=".func.gii", delete=False) as f:
             tmp_path = f.name
         vertex_values = expand_roi_values_to_vertices(vals, annot_path)
-        resample_metric_to_fslr(vertex_values, sphere_fsavg, sphere_fslr,
-                                 tmp_path, wb_command=wb_command)
+        resample_metric_to_fslr(
+            vertex_values, sphere_fsavg, sphere_fslr, tmp_path, wb_command=wb_command
+        )
         results.append(fslr_gifti_to_polydata(surf, tmp_path))
     return tuple(results)
+
 
 def crop_whitespace(img, pad=10):
     mask = np.any(img < 255, axis=2)
@@ -135,6 +159,7 @@ def crop_whitespace(img, pad=10):
     r0, r1 = max(0, rows.min() - pad), min(img.shape[0], rows.max() + pad)
     c0, c1 = max(0, cols.min() - pad), min(img.shape[1], cols.max() + pad)
     return img[r0:r1, c0:c1]
+
 
 def format_yabplot_data(features, paths: PolydataPaths):
     limit = np.max(np.abs(features.values))
@@ -145,14 +170,32 @@ def format_yabplot_data(features, paths: PolydataPaths):
 
     return lh, rh, aseg_map, vlim
 
-def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=5,
-    aseg_atlas_path="./", scalar_bar_title=None, surpress_scalar_bar=False, label_format='%.2f',
-    vertexwise_kwargs={}, subcortical_kwargs={}):
+
+def generate_yabplot_collage(
+    lh,
+    rh,
+    aseg_map,
+    vlim,
+    ax_cort,
+    ax_subcort,
+    scale=5,
+    aseg_atlas_path="./",
+    scalar_bar_title=None,
+    surpress_scalar_bar=False,
+    label_format="%.2f",
+    vertexwise_kwargs={},
+    subcortical_kwargs={},
+):
 
     cortical_pl = yab.plot_vertexwise(
-        lh, rh, views=['left_lateral', 'superior', 'left_medial'],
-        scalars='values', display_type='object', figsize=(1000, 400), vminmax=vlim,
-        **vertexwise_kwargs
+        lh,
+        rh,
+        views=["left_lateral", "superior", "left_medial"],
+        scalars="values",
+        display_type="object",
+        figsize=(1000, 400),
+        vminmax=vlim,
+        **vertexwise_kwargs,
     )
 
     if surpress_scalar_bar:
@@ -163,19 +206,23 @@ def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=
         sbar = cortical_pl.scalar_bar
         sbar.GetLabelTextProperty().SetFontSize(25)
 
-        sbar.SetHeight(.9) 
+        sbar.SetHeight(0.9)
         sbar.SetLabelFormat(label_format)
 
-        if not scalar_bar_title is None:
+        if scalar_bar_title is not None:
             sbar.SetTitle(scalar_bar_title)
             sbar.GetTitleTextProperty().SetFontSize(20)
 
         cortical_pl.render()
 
     subcort_pl = yab.plot_subcortical(
-        aseg_map, views=['left_lateral', 'superior', 'left_medial'],
-        custom_atlas_path=aseg_atlas_path, display_type='object',
-        figsize=(1000, 400), vminmax=vlim, **subcortical_kwargs
+        aseg_map,
+        views=["left_lateral", "superior", "left_medial"],
+        custom_atlas_path=aseg_atlas_path,
+        display_type="object",
+        figsize=(1000, 400),
+        vminmax=vlim,
+        **subcortical_kwargs,
     )
     subcort_pl.remove_scalar_bar()
     subcort_pl.reset_camera()
@@ -183,11 +230,15 @@ def generate_yabplot_collage(lh, rh, aseg_map, vlim, ax_cort, ax_subcort, scale=
     cortical_img = crop_whitespace(cortical_pl.screenshot(return_img=True, scale=scale))
     subcort_img = crop_whitespace(subcort_pl.screenshot(return_img=True, scale=scale))
 
-    ax_cort.imshow(cortical_img); ax_cort.axis('off')
-    ax_subcort.imshow(subcort_img); ax_subcort.axis('off')
+    ax_cort.imshow(cortical_img)
+    ax_cort.axis("off")
+    ax_subcort.imshow(subcort_img)
+    ax_subcort.axis("off")
 
-def add_col_colorbar(fig, cax, vlim, cmap, label='', shrink=0.25, nbins=5, width_scale=0.3,
-                     fmt='%.2f'):
+
+def add_col_colorbar(
+    fig, cax, vlim, cmap, label="", shrink=0.25, nbins=5, width_scale=0.3, fmt="%.2f"
+):
     pos = cax.get_position()
     new_height = pos.height * shrink
     new_width = pos.width * width_scale
@@ -197,7 +248,7 @@ def add_col_colorbar(fig, cax, vlim, cmap, label='', shrink=0.25, nbins=5, width
 
     norm = mpl.colors.Normalize(vmin=vlim[0], vmax=vlim[1])
     sm = mpl.cm.ScalarMappable(norm=norm, cmap=cmap)
-    cbar = fig.colorbar(sm, cax=cax, format=fmt, label=label, orientation='vertical')
+    cbar = fig.colorbar(sm, cax=cax, format=fmt, label=label, orientation="vertical")
     cbar.locator = mpl.ticker.MaxNLocator(nbins=nbins)
     cbar.update_ticks()
     return cbar

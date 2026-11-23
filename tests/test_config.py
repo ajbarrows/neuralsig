@@ -23,8 +23,14 @@ def test_filepaths_has_key(filepaths, key):
 
 
 def test_brain_plot_resources_complete(filepaths):
-    expected = {"annot", "lh_sphere_fsavg", "rh_sphere_fsavg", "lh_sphere_fslr",
-                "rh_sphere_fslr", "aseg_atlas"}
+    expected = {
+        "annot",
+        "lh_sphere_fsavg",
+        "rh_sphere_fsavg",
+        "lh_sphere_fslr",
+        "rh_sphere_fslr",
+        "aseg_atlas",
+    }
     assert expected <= set(filepaths["brain_plot_resources"])
 
 

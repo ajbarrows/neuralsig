@@ -1,14 +1,9 @@
+from abcd_tools.image.preprocess import compute_average_roi_betas
+from abcd_tools.utils.config_loader import load_yaml
+from abcd_tools.utils.io import apply_nda_names, pd_query_parquet
 import numpy as np
 import pandas as pd
 
-from scipy.stats import zscore
-from sklearn.decomposition import PCA
-
-from abcd_tools.image.preprocess import compute_average_roi_betas
-from abcd_tools.utils.config_loader import load_yaml
-from abcd_tools.utils.io import apply_nda_names, pd_query_parquet, parse_vol_info
-
-from nilearn.datasets import fetch_atlas_surf_destrieux
 
 def load_dof(df_run1, df_run2):
     """Load degrees of freedom
@@ -27,6 +22,7 @@ def load_dof(df_run1, df_run2):
     dof.columns = ["run1_dof", "run2_dof"]
 
     return dof
+
 
 def drop_cols(df: pd.DataFrame, drop_strings: list) -> pd.DataFrame:
     """Helper function to drop columns containing a given string.
@@ -114,12 +110,8 @@ def load_single_run(
     dfs = {}
     conditions = df.columns.str.split("_").str[3].unique()
     for condition in conditions:
-        if not '.vs.' in condition:
-            dfs[condition] = (
-                df
-                    .pipe(drop_cols, ['.vs.'])
-                    .filter(like=condition)
-            )
+        if ".vs." not in condition:
+            dfs[condition] = df.pipe(drop_cols, [".vs."]).filter(like=condition)
         else:
             dfs[condition] = df.filter(like=condition)
 
@@ -362,31 +354,31 @@ def map_hemisphere(
     suffix: str = None,
     decode_ascii: bool = True,
 ) -> pd.DataFrame:
-    
+
     if decode_ascii:
         labels = [label.decode() for label in labels]
-    
+
     # Get unique ROI indices
     unique_rois = np.unique(mapping)
-    
+
     roi_dict = {}
     for roi_idx in unique_rois:
         # Get all vertices belonging to this ROI
         roi_mask = mapping == roi_idx
         roi_vertices = vertices.loc[:, roi_mask]
-        
+
         # Mask zeros and compute mean
         masked = np.ma.masked_equal(roi_vertices.values, 0)
         roi_dict[roi_idx] = np.nanmean(masked, axis=1)
-    
+
     rois = pd.DataFrame(roi_dict)
     rois = rois.reindex(sorted(rois.columns), axis=1)
-    
+
     if len(labels) > rois.shape[1]:
         labels = labels[1:]
     labels = [prefix + str(label).lower() + suffix for label in labels]
     rois.columns = labels
-    
+
     return rois
 
 
@@ -411,51 +403,52 @@ def load_mid_betas(
 
     return dfs
 
+
 def make_mid_contrasts(tabular_recovery: dict, filepaths: dict):
     for label, conditions in tabular_recovery.items():
         save_betas(
             {
                 label: recover_conditions(
                     pd.read_parquet(filepaths[conditions[0]]),
-                    pd.read_parquet(filepaths[conditions[1]])
+                    pd.read_parquet(filepaths[conditions[1]]),
                 )
             },
-            filepaths
+            filepaths,
         )
 
 
-def load_tabular(fpath_in: str, fpath_out:str, 
-                variables: dict, session_map: dict,
-                pipe_fn=None, pipe_fn_arg=None) -> None:
-    
+def load_tabular(
+    fpath_in: str,
+    fpath_out: str,
+    variables: dict,
+    session_map: dict,
+    pipe_fn=None,
+    pipe_fn_arg=None,
+) -> None:
+
     if pipe_fn is None:
+
         def pipe_fn(df, arg):
             return df
 
-    na_dict = {
-        888: np.NaN,
-        999: np.NaN,
-        '888': np.NaN,
-        '999': np.NaN
-    }
+    na_dict = {888: np.NaN, 999: np.NaN, "888": np.NaN, "999": np.NaN}
 
     # flatten if necessary
     if any(isinstance(v, dict) for v in variables.values()):
         variables = {k: v for d in variables.values() for k, v in d.items()}
     (
         pd_query_parquet(fpath_in, columns=variables)
-            .query("eventname in @session_map")
-            .replace(mappings["session_map"])
-            .assign(src_subject_id=lambda x: 
-                    x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
-            .set_index(["src_subject_id", "eventname"])
-            .pipe(pipe_fn, pipe_fn_arg)
-            .replace(na_dict)
-            .to_parquet(fpath_out)
+        .query("eventname in @session_map")
+        .replace(mappings["session_map"])
+        .assign(src_subject_id=lambda x: x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
+        .set_index(["src_subject_id", "eventname"])
+        .pipe(pipe_fn, pipe_fn_arg)
+        .replace(na_dict)
+        .to_parquet(fpath_out)
     )
 
 
-def compute_behavioral(df: pd.DataFrame, keys: dict, key: str='cbcl_dp_sum') -> pd.DataFrame:
+def compute_behavioral(df: pd.DataFrame, keys: dict, key: str = "cbcl_dp_sum") -> pd.DataFrame:
     """Create CBCL-DP scale.
 
     Divide each component scale by its total number of response items,
@@ -471,57 +464,46 @@ def compute_behavioral(df: pd.DataFrame, keys: dict, key: str='cbcl_dp_sum') -> 
     """
 
     # make mapping
-    compute_map = {column: lambda x: x[column] / normalizer 
-                for column, normalizer in keys[key].items()}
+    compute_map = {
+        column: lambda x: x[column] / normalizer for column, normalizer in keys[key].items()
+    }
     return (
-        df
-        .filter(items=keys[key])
+        df.filter(items=keys[key])
         .assign(**compute_map)
         .assign(**{key: lambda x: x.sum(axis=1)})
         .drop(columns=keys[key])
         .join(df)
     )
 
+
 def load_structural_mri(filepaths):
 
     smri = (
-        pd.read_csv(filepaths['surface_area'])
-        .pipe(apply_nda_names, filepaths['abcd_dict'])
-        .set_index(['src_subject_id', 'eventname'])
+        pd.read_csv(filepaths["surface_area"])
+        .pipe(apply_nda_names, filepaths["abcd_dict"])
+        .set_index(["src_subject_id", "eventname"])
     )
 
-    smri = smri.drop(smri.filter(regex='total|mean').columns, axis=1)
+    smri = smri.drop(smri.filter(regex="total|mean").columns, axis=1)
+
+    (smri.filter(like="area").to_parquet(filepaths["area"]))
+    (smri.filter(like="thick").to_parquet(filepaths["thickness"]))
 
     (
-        smri
-        .filter(like='area')
-        .to_parquet(filepaths['area'])
-    )
-    (
-        smri
-        .filter(like='thick')
-        .to_parquet(filepaths['thickness'])
+        pd.read_csv(filepaths["cortical_thickness"])
+        .pipe(apply_nda_names, filepaths["abcd_dict"])
+        .set_index(["src_subject_id", "eventname"])
+        .filter(like="cranial")
+        .to_parquet(filepaths["icv"])
     )
 
-    (
-        pd.read_csv(filepaths['cortical_thickness'])
-        .pipe(apply_nda_names, filepaths['abcd_dict'])
-        .set_index(['src_subject_id', 'eventname'])
-        .filter(like='cranial')
-        .to_parquet(filepaths['icv'])
-    )
 
 def join_imageincl(covars: pd.DataFrame, filepaths: dict):
-    return (
-        covars.join(
-            pd.read_csv(filepaths['imgincl'])
-            .set_index(['src_subject_id', 'eventname'])
-            .filter(regex='sst|mid|nback')
-        )
+    return covars.join(
+        pd.read_csv(filepaths["imgincl"])
+        .set_index(["src_subject_id", "eventname"])
+        .filter(regex="sst|mid|nback")
     )
-
-
-        
 
 
 if __name__ == "__main__":
@@ -554,10 +536,10 @@ if __name__ == "__main__":
 
     # make_mid_contrasts(mappings['mid_tabular_recovery'], filepaths)
 
-#    covariates
+    #    covariates
     # load_tabular(
-    #     filepaths['abcd6'], 
-    #     filepaths['covariates'], 
+    #     filepaths['abcd6'],
+    #     filepaths['covariates'],
     #     mappings['covariates'],
     #     mappings['session_map'],
     #     pipe_fn=join_imageincl,
@@ -574,11 +556,12 @@ if __name__ == "__main__":
     #         )
 
     # # task-specific behavioral
-    load_tabular(filepaths['abcd6'],
-                filepaths['task_specific_behavioral'],
-                mappings['task_specific_behavioral'],
-                mappings['session_map'])
-
+    load_tabular(
+        filepaths["abcd6"],
+        filepaths["task_specific_behavioral"],
+        mappings["task_specific_behavioral"],
+        mappings["session_map"],
+    )
 
     # sst QC
     # load_tabular(filepaths['abcd6'],

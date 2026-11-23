@@ -137,8 +137,15 @@ def figure3(pooled, filepaths):
         lh, rh, aseg_map, vlim = format_yabplot_data(feats, datapaths)
         axes[0, i].set_title(label, fontsize=14, fontweight="bold")
         generate_yabplot_collage(
-            lh, rh, aseg_map, vlim, axes[0, i], axes[1, i],
-            scale=3, aseg_atlas_path=aseg_atlas, surpress_scalar_bar=False,
+            lh,
+            rh,
+            aseg_map,
+            vlim,
+            axes[0, i],
+            axes[1, i],
+            scale=3,
+            aseg_atlas_path=aseg_atlas,
+            surpress_scalar_bar=False,
         )
 
     plt.tight_layout()
@@ -191,10 +198,12 @@ def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_nam
     table2 = pd.concat([make_auc_table(summary, t).assign(task=t) for t in TASK_ORDER])
     table2.to_csv(str(FIGURES / "table2_classifier_performance.csv"))
 
-    table3 = pd.concat([
-        make_icc_table(tasks[t], pooled[t], summary, contrast_names).assign(task=t)
-        for t in TASK_ORDER
-    ])
+    table3 = pd.concat(
+        [
+            make_icc_table(tasks[t], pooled[t], summary, contrast_names).assign(task=t)
+            for t in TASK_ORDER
+        ]
+    )
     table3.to_csv(str(FIGURES / "table3_icc.csv"))
 
     make_behavioral_table(behavior_summary, column_labels=TABLE4_COLUMNS).to_csv(

@@ -1,32 +1,28 @@
 import warnings
-warnings.simplefilter(action='ignore', category=FutureWarning)
+
+warnings.simplefilter(action="ignore", category=FutureWarning)
 
 import logging
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-import pickle
 from itertools import product
 from pathlib import Path
-from typing import Tuple, Union, List, Literal
-
-from joblib import Parallel, delayed
-from multiprocessing import Pool
-
-import numpy as np
-import pandas as pd
+import pickle
+from typing import List, Literal, Tuple, Union
 
 import BPt as bp
 from BPt.extensions import LinearResidualizer
 from BPt.main.funcs import get_pipeline, pipeline_check, problem_spec_check
-
+from joblib import Parallel, delayed
+import numpy as np
+import pandas as pd
+from pyrelimri.icc import sumsq_icc
+from scipy.stats import zscore
 from sklearn.preprocessing import OneHotEncoder
-
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
-
-from scipy.stats import zscore
-from pyrelimri.icc import sumsq_icc
 
 from brain_signature.data import strip_names
 
@@ -55,7 +51,7 @@ def subsample_participants(dataset: bp.Dataset, n: int, random_state) -> bp.Data
     """Restrict a bp.Dataset to a random subset of n unique src_subject_id values."""
     rng = np.random.default_rng(random_state)
     subjects = dataset.index.get_level_values("src_subject_id").unique()
-    chosen = rng.choice(subjects, size=n, replace=False)
+    chosen = rng.choice(subjects, size=n, replace=False)  # noqa: F841 (used in .query string)
     return dataset.query("src_subject_id in @chosen")
 
 
@@ -66,8 +62,8 @@ class BaseTask:
         timepoints: list = None,
         contrasts: list = None,
         filepaths: dict = None,
-        complete_cases: bool=False,
-        pool_timepoints: bool=False
+        complete_cases: bool = False,
+        pool_timepoints: bool = False,
     ):
         self.task_name = task_name
         self.timepoints = []
@@ -89,7 +85,7 @@ class BaseTask:
     def load(cls, file):
         return pickle.load(open(file, "rb"))
 
-    def save(self, filepaths, append: str=""):
+    def save(self, filepaths, append: str = ""):
         fname = f"{filepaths['nsig_model_path']}{self.task_name}{append}.pkl"
 
         with open(fname, "wb") as handle:
@@ -143,15 +139,14 @@ class BaseTask:
 
         ds.ordinalize(["scanner", "site"], inplace=True)
 
-        return {'dataset': ds.dropna(), 'scopes': scopes}
-    
+        return {"dataset": ds.dropna(), "scopes": scopes}
 
     def find_complete_cases(self):
         ids = {}
         for contrast in self.contrasts.keys():
             print(f"Processing contrast: {contrast}")
             for timepoint in self.timepoints:
-                ds = self.data[timepoint][contrast]['dataset']
+                ds = self.data[timepoint][contrast]["dataset"]
                 subjects = set(ds.index.get_level_values("src_subject_id"))
                 print(f"  Timepoint {timepoint}: {len(subjects)} subjects")
                 try:
@@ -162,19 +157,14 @@ class BaseTask:
                     print(f"  First timepoint, setting to: {len(subjects)} subjects")
         self.ids = ids
 
-    
     def set_test_split(self, test_prop=0.2, random_state=42):
 
         for timepoint in self.timepoints:
-
             for contrast in self.contrasts.keys():
+                print(f"Splitting {timepoint}/{contrast}")
 
-                print(f'Splitting {timepoint}/{contrast}')
-
-                self.data[timepoint][contrast]['dataset'].set_test_split(
-                    test_prop,
-                    random_state=random_state,
-                    inplace=True
+                self.data[timepoint][contrast]["dataset"].set_test_split(
+                    test_prop, random_state=random_state, inplace=True
                 )
 
     def _load(self, condition, filepaths, timepoint=None):
@@ -183,41 +173,33 @@ class BaseTask:
         if timepoint is not None:
             df = df.query("eventname == @timepoint")
         return df
-    
-        
+
     def _filter_complete(self):
 
         for contrast in self.contrasts.keys():
-
-            subjects = self.ids[contrast]
+            subjects = self.ids[contrast]  # noqa: F841 (used in .query string)
 
             for timepoint in self.timepoints:
+                ds = self.data[timepoint][contrast]["dataset"]
 
-                ds = self.data[timepoint][contrast]['dataset']
-
-                self.data[timepoint][contrast]['dataset'] = ds.query(
-                    "src_subject_id in @subjects"
-                    )
-
+                self.data[timepoint][contrast]["dataset"] = ds.query("src_subject_id in @subjects")
 
     def _load_data(self, filepaths, complete_cases=False, pool_timepoints=False):
         covars = self._load_covars(filepaths)
-    
-        image = f'imgincl_{self.task_name}_include' # includes behavior
+
+        image = f"imgincl_{self.task_name}_include"  # includes behavior
         # behavior = f'include_{self.task_name}_behavior'
-    
 
         # join covars, filter for recommended image inclusion
         def prep(df, covars, include_image, include_behavior=None):
             return (
-                df
-                    .join(covars)
-                    # .query(f"{include_image} == 1 and {include_behavior} == 1")
-                    .query(f"{include_image} == 1")
-                    # .drop(columns=[include_image, include_behavior])
-                    .drop(columns=include_image)
+                df.join(covars)
+                # .query(f"{include_image} == 1 and {include_behavior} == 1")
+                .query(f"{include_image} == 1")
+                # .drop(columns=[include_image, include_behavior])
+                .drop(columns=include_image)
             )
-        
+
         def ensure_unique(df, cond1, cond0):
             # Require both conditions to be present within the same wave (eventname),
             # not just anywhere across all waves. This prevents subjects who have
@@ -225,35 +207,33 @@ class BaseTask:
             # given wave's training/evaluation set.
             df_reset = df.reset_index()
 
-            cond1_pairs = set(zip(
-                df_reset.query("cond == @cond1")['src_subject_id'],
-                df_reset.query("cond == @cond1")['eventname'],
-            ))
-            cond0_pairs = set(zip(
-                df_reset.query("cond == @cond0")['src_subject_id'],
-                df_reset.query("cond == @cond0")['eventname'],
-            ))
+            cond1_pairs = set(
+                zip(
+                    df_reset.query("cond == @cond1")["src_subject_id"],
+                    df_reset.query("cond == @cond1")["eventname"],
+                )
+            )
+            cond0_pairs = set(
+                zip(
+                    df_reset.query("cond == @cond0")["src_subject_id"],
+                    df_reset.query("cond == @cond0")["eventname"],
+                )
+            )
             valid_pairs = cond1_pairs & cond0_pairs
 
             mask = [
                 (s, e) in valid_pairs
-                for s, e in zip(df_reset['src_subject_id'], df_reset['eventname'])
+                for s, e in zip(df_reset["src_subject_id"], df_reset["eventname"])
             ]
             result = df_reset[mask]
 
             index_cols = [c for c in df.index.names if c is not None]
             return result.set_index(index_cols) if index_cols else result
 
-
         # binarize condition (predictably)
         def binarize(df, cond1, cond0):
             mapping = {cond1: 1, cond0: 0}
-            return (
-                df.assign(
-                    condition=lambda x: (x['cond'].replace(mapping)).astype('category')
-                )
-            )
-
+            return df.assign(condition=lambda x: (x["cond"].replace(mapping)).astype("category"))
 
         if not pool_timepoints:
             for timepoint in self.timepoints:
@@ -267,13 +247,13 @@ class BaseTask:
                         pd.concat(
                             [
                                 self._load(cond1, filepaths, timepoint=timepoint),
-                                self._load(cond0, filepaths, timepoint=timepoint)
+                                self._load(cond0, filepaths, timepoint=timepoint),
                             ]
                         )
-                            # .pipe(prep, covars, image, behavior)
-                            .pipe(prep, covars, image)
-                            .pipe(ensure_unique, cond1, cond0)
-                            .pipe(binarize, cond1, cond0)
+                        # .pipe(prep, covars, image, behavior)
+                        .pipe(prep, covars, image)
+                        .pipe(ensure_unique, cond1, cond0)
+                        .pipe(binarize, cond1, cond0)
                     )
 
                     self.data[timepoint][key] = self._prepare_data(df, covars)
@@ -290,21 +270,15 @@ class BaseTask:
                 cond1 = self.task_name + "_" + value[0]
                 cond0 = self.task_name + "_" + value[1]
                 df = (
-                    pd.concat(
-                        [
-                            self._load(cond1, filepaths),
-                            self._load(cond0, filepaths)
-                        ]
-                    )
-                        .pipe(prep, covars, image)
-                        .pipe(ensure_unique, cond1, cond0)
-                        .pipe(binarize, cond1, cond0)
+                    pd.concat([self._load(cond1, filepaths), self._load(cond0, filepaths)])
+                    .pipe(prep, covars, image)
+                    .pipe(ensure_unique, cond1, cond0)
+                    .pipe(binarize, cond1, cond0)
                 )
                 self.data["pooled"][key] = self._prepare_data(df, covars)
                 self.model_results["pooled"][key] = None
 
         self.set_test_split()
-
 
     def _define_regression_pipeline(self, ds: bp.Dataset, scopes: dict) -> bp.Pipeline:
         """Define ElasticNet Regression pipeline.
@@ -386,21 +360,28 @@ class BaseTask:
 
         with open(fname, "wb") as handle:
             pickle.dump(self.model_results[timepoint][contrast], handle)
-        
+
         print(f"Saved model to {fname}")
 
     def fit_all_models(self, filepaths, n_jobs=8, save_intermediate=False):
         tasks = list(product(self.timepoints, self.contrasts))
 
-        for (timepoint, contrast) in tasks:
+        for timepoint, contrast in tasks:
             result = self.fit_model(timepoint=timepoint, contrast=contrast, n_jobs=n_jobs)
             self.model_results[timepoint][contrast] = result
 
             if save_intermediate:
                 self._save_model(timepoint, contrast, filepaths)
 
-    def fit_single_model(self, timepoint: str, contrast: str, dataset: bp.Dataset = None,
-                          scope: str = 'both', n_jobs: int = 1, random_state: int = 42):
+    def fit_single_model(
+        self,
+        timepoint: str,
+        contrast: str,
+        dataset: bp.Dataset = None,
+        scope: str = "both",
+        n_jobs: int = 1,
+        random_state: int = 42,
+    ):
         """Fit a single hyperparameter-tuned model on the whole (sub-sampled) dataset.
 
         Unlike fit_model(), this skips the outer bp.evaluate/bp.CV loop entirely: it
@@ -442,14 +423,15 @@ class BaseTask:
 
         estimator = get_pipeline(pipe_spec, ps, dataset)
 
-        ds = dataset[[scope, 'target']]
+        ds = dataset[[scope, "target"]]
         X, y = ds.get_Xy()
 
         estimator.fit(X, y)
         return estimator, X
 
-    def get_haufe_features_single_fit(self, estimator, X, condition_1: str,
-                                       condition_0: str) -> pd.Series:
+    def get_haufe_features_single_fit(
+        self, estimator, X, condition_1: str, condition_0: str
+    ) -> pd.Series:
         """Haufe-transformed feature importances for a single fitted estimator.
 
         Mirrors the Haufe-feature computation in get_neural_signature(), but for a
@@ -463,32 +445,29 @@ class BaseTask:
         class_1_idx = list(estimator.classes_).index(1)
         y_pred = estimator.predict_proba(X)[:, class_1_idx]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
-        return pd.Series(
-            haufe_features,
-            index=[x.replace('_all', '') for x in X.columns]
-        )
+        return pd.Series(haufe_features, index=[x.replace("_all", "") for x in X.columns])
 
-    def strip_index_names(self,
-                    data: Union[pd.DataFrame, pd.Series], 
-                    names: List[str]) -> Union[pd.DataFrame, pd.Series]:
+    def strip_index_names(
+        self, data: Union[pd.DataFrame, pd.Series], names: List[str]
+    ) -> Union[pd.DataFrame, pd.Series]:
         """Remove strings from index names."""
-    
+
         def _remove_substrings(text: str, substrings: List[str]) -> str:
             """Remove all occurrences of substrings from text."""
             for substring in substrings:
-                text = text.replace(substring, '')
+                text = text.replace(substring, "")
             return text
 
         data.index = [_remove_substrings(str(idx), names) for idx in data.index]
         return data
 
-    def get_best_model(self, res, metric: str = 'roc_auc') -> Tuple:
+    def get_best_model(self, res, metric: str = "roc_auc") -> Tuple:
         """Return single model with best performance on validation set.
-        
+
         Args:
             res: Fitted model results with scores and estimators attributes.
             metric: Metric to maximize. Defaults to 'roc_auc'.
-            
+
         Returns:
             Tuple of (best_model, best_model_idx)
         """
@@ -496,62 +475,68 @@ class BaseTask:
         best_model = res.estimators[best_model_idx]
         return best_model, best_model_idx
 
-
-    def _get_predictions(self, best_model, X: pd.DataFrame, y: np.ndarray, 
-                         condition_1: str, condition_0: str) -> pd.DataFrame:
+    def _get_predictions(
+        self, best_model, X: pd.DataFrame, y: np.ndarray, condition_1: str, condition_0: str
+    ) -> pd.DataFrame:
         """Generate and format predictions from the best model."""
         colname = f"pred_{condition_1}"
         preds = best_model.predict_proba(X)[:, 1]
         preds_df = pd.DataFrame(preds, columns=[colname], index=X.index)
-        
+
         # Pivot predictions and calculate difference
-        preds_pivot = (preds_df
-                    .reset_index()
-                    .pivot(index=['src_subject_id', 'eventname'], 
-                            columns='cond', values=colname))
-        preds_pivot['diff'] = preds_pivot[condition_1] - preds_pivot[condition_0]
-        
+        preds_pivot = preds_df.reset_index().pivot(
+            index=["src_subject_id", "eventname"], columns="cond", values=colname
+        )
+        preds_pivot["diff"] = preds_pivot[condition_1] - preds_pivot[condition_0]
+
         return preds_pivot
 
-
-    def _process_feature_importance(self, coefs: pd.DataFrame, X: pd.DataFrame, 
-                                train_subjects: List, scopes_values: List[str],
-                                return_avg: bool) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    def _process_feature_importance(
+        self,
+        coefs: pd.DataFrame,
+        X: pd.DataFrame,
+        train_subjects: List,
+        scopes_values: List[str],
+        return_avg: bool,
+    ) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """Process feature importance using Haufe transformation."""
         # Filter for relevant columns
-        coef_cols = [c for c in coefs.columns if 'tfmri' in c]
+        coef_cols = [c for c in coefs.columns if "tfmri" in c]
         coefs_filtered = coefs[coef_cols]
-        
+
         # # Apply Haufe transformation across folds
         # haufe_features = pd.Series(dtype='float64', name=-1)
-        
+
         # for fold_idx in range(len(coefs_filtered)):
         #     features = coefs_filtered.iloc[fold_idx]
         #     fold_X = X[X.index.isin(train_subjects[fold_idx])]
-            
+
         #     haufe = pd.Series(
-        #         haufe_transform(features, fold_X), 
-        #         index=fold_X.columns, 
+        #         haufe_transform(features, fold_X),
+        #         index=fold_X.columns,
         #         name=fold_idx
         #     )
         #     haufe = self.strip_index_names(haufe, scopes_values)
         #     haufe_features = pd.concat([haufe_features, haufe], axis=1)
-        
+
         # Remove the initial empty series
         # haufe_features = haufe_features.drop(columns=[-1])
 
-        def _pivot_results(df: pd.DataFrame, 
-                    idx: str = 'cv_fold', 
-                    id_var: str = 'cv_fold', 
-                    var_name: str = 'variable') -> pd.DataFrame:
+        def _pivot_results(
+            df: pd.DataFrame,
+            idx: str = "cv_fold",
+            id_var: str = "cv_fold",
+            var_name: str = "variable",
+        ) -> pd.DataFrame:
             """Pivot dataframe for cross-validation results."""
-            return (df
-                    .reset_index(names=idx)
-                    .dropna(axis=1, how='all')
-                    .melt(id_vars=[id_var], var_name=var_name)
-                    .sort_values('variable')
-                    .set_index(['cv_fold', 'variable']))
-        
+            return (
+                df.reset_index(names=idx)
+                .dropna(axis=1, how="all")
+                .melt(id_vars=[id_var], var_name=var_name)
+                .sort_values("variable")
+                .set_index(["cv_fold", "variable"])
+            )
+
         if return_avg:
             # haufe_avg = haufe_features.mean(axis=1)
             coefs_avg = coefs_filtered.mean(axis=0)
@@ -561,59 +546,57 @@ class BaseTask:
         else:
             coefs_pivot = _pivot_results(coefs_filtered)
             # haufe_pivot = _pivot_results(
-            #     haufe_features, 
-            #     idx='variable', 
-            #     id_var='variable', 
+            #     haufe_features,
+            #     idx='variable',
+            #     id_var='variable',
             #     var_name='cv_fold'
             # )
         # return coefs_pivot, haufe_pivot
         return coefs_pivot
 
-
-    def get_neural_signature(self, res,
-                            scope: str,
-                            condition_1: str,
-                            condition_0: str,
-                            model_idx='best',
-                            metric: str = 'roc_auc',
-                            return_avg: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    def get_neural_signature(
+        self,
+        res,
+        scope: str,
+        condition_1: str,
+        condition_0: str,
+        model_idx="best",
+        metric: str = "roc_auc",
+        return_avg: bool = True,
+    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """Return feature importance score from fitted BPt object.
-        
+
         Args:
-            res: Fitted neural signature model with _dataset, train_subjects, 
+            res: Fitted neural signature model with _dataset, train_subjects,
                 scores, estimators, and get_fis() method.
             scope: Scope for data extraction.
-            condition_0: 
+            condition_0:
             condition_1:
-            model_idx: "best" or integer index for validation fold 
+            model_idx: "best" or integer index for validation fold
             metric: Scoring metric to maximize for model selection. Defaults to 'roc_auc'.
             return_avg: Whether to return averaged results. Defaults to True.
-            
+
         Returns:
             Tuple of (coefficients, haufe_features, predictions)
         """
         # Define scope mappings
-        scopes = {
-            'both': 'all_',
-            'run1': 'run1_',
-            'run2': 'run2_'
-        }
-        
+        scopes = {"both": "all_", "run1": "run1_", "run2": "run2_"}
+
         # Extract and prepare data
-        ds = res._dataset[[scope, 'target']]
+        ds = res._dataset[[scope, "target"]]
         X, y = ds.get_Xy()
         y = np.where(y > 0, condition_1, condition_0)
         train_subjects = res.train_subjects
- 
+
         # model switching logic
         if isinstance(model_idx, int):
             eval_model = res.estimators[model_idx]
-            
+
         elif isinstance(model_idx, str):
-            if model_idx != 'best':
+            if model_idx != "best":
                 logger.warning("`model_idx` value not recognized. defaulting to 'best'")
             eval_model, eval_model_idx = self.get_best_model(res, metric)
-        
+
         # Generate predictions
         predictions = self._get_predictions(eval_model, X, y, condition_1, condition_0)
 
@@ -626,12 +609,11 @@ class BaseTask:
         y_pred = eval_model.predict_proba(X)[:, class_1_idx]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         haufe_features = pd.Series(
-            haufe_features, 
-            index=[x.replace('_all', '') for x in X.columns]
-            )
-        
+            haufe_features, index=[x.replace("_all", "") for x in X.columns]
+        )
+
         # Process feature importance
-        
+
         if return_avg:
             coefs = res.get_fis()
         else:
@@ -644,23 +626,21 @@ class BaseTask:
         processed_coefs = self._process_feature_importance(
             coefs, X, train_subjects, list(scopes.values()), return_avg
         )
-        
+
         return processed_coefs, haufe_features, predictions
 
+    def compute_neural_signature(self, scope="both"):
 
-    def compute_neural_signature(self, scope='both'):
-
-        if not hasattr(self, 'neural_signature'):
-            setattr(self, 'neural_signature', {})
+        if not hasattr(self, "neural_signature"):
+            setattr(self, "neural_signature", {})
 
         for timepoint in self.timepoints:
             self.neural_signature[timepoint] = {}
 
             for contrast, tag in self.contrasts.items():
-                
                 # first in tag is "1"
-                condition_0 = f'{self.task_name}_{tag[1]}'
-                condition_1 = f'{self.task_name}_{tag[0]}'
+                condition_0 = f"{self.task_name}_{tag[1]}"
+                condition_1 = f"{self.task_name}_{tag[0]}"
 
                 comp_res = self.model_results[timepoint][contrast][scope]
 
@@ -669,20 +649,18 @@ class BaseTask:
                 )
 
                 self.neural_signature[timepoint][contrast] = {
-                    'features': features,
-                    'haufe_features': haufe_features,
-                    'predictions': predictions
+                    "features": features,
+                    "haufe_features": haufe_features,
+                    "predictions": predictions,
                 }
 
-
-    def get_signature_std(self, timepoint: str, contrast: str,
-                          scope: str = 'both') -> pd.Series:
+    def get_signature_std(self, timepoint: str, contrast: str, scope: str = "both") -> pd.Series:
         """Per-feature SD of the Haufe signature across CV folds."""
         tag = self.contrasts[contrast]
 
         # first in tag is "1"
-        condition_0 = f'{self.task_name}_{tag[1]}'
-        condition_1 = f'{self.task_name}_{tag[0]}'
+        condition_0 = f"{self.task_name}_{tag[1]}"
+        condition_1 = f"{self.task_name}_{tag[0]}"
 
         res = self.model_results[timepoint][contrast][scope]
 
@@ -693,10 +671,9 @@ class BaseTask:
             )
             coefs = pd.concat([coefs, haufe_features.rename(i)], axis=1)
 
-        return coefs.agg('std', axis=1)
+        return coefs.agg("std", axis=1)
 
-
-    def write_neural_signature(self, savepath: str="../data/exported/"):
+    def write_neural_signature(self, savepath: str = "../data/exported/"):
 
         fpath = Path(savepath).joinpath(self.task_name)
 
@@ -705,89 +682,78 @@ class BaseTask:
         suffix = "_complete_cases" if getattr(self, "complete_cases", False) else ""
 
         for timepoint in self.timepoints:
-
             # clean timepoint underscores
-            split = timepoint.split('_')
+            split = timepoint.split("_")
             if len(split) > 1:
                 tpt = split[0]
                 if len(tpt) == 1:
-                    tpt = f'year{tpt}'
+                    tpt = f"year{tpt}"
             else:
                 tpt = timepoint
 
             for contrast in self.contrasts:
-                
-                fstem = fpath.joinpath(f'{self.task_name}_{contrast}_{tpt}{suffix}')
+                fstem = fpath.joinpath(f"{self.task_name}_{contrast}_{tpt}{suffix}")
                 fstem.mkdir(parents=True, exist_ok=True)
 
                 res = self.neural_signature[timepoint][contrast]
 
                 for key, value in res.items():
-                    value.to_csv(fstem.joinpath(f'{key}.csv'))
+                    value.to_csv(fstem.joinpath(f"{key}.csv"))
 
-    def get_avg_activation(self, timepoint: str, contrast: str,
-                       scope='both', return_avg=True,
-                       subjects: list[str] | None = None) -> pd.Series:
+    def get_avg_activation(
+        self,
+        timepoint: str,
+        contrast: str,
+        scope="both",
+        return_avg=True,
+        subjects: list[str] | None = None,
+    ) -> pd.Series:
 
         # Define scope mappings
-        scopes = {
-            'both': 'all_',
-            'run1': 'run1_',
-            'run2': 'run2_'
-        }
+        scopes = {"both": "all_", "run1": "run1_", "run2": "run2_"}
 
         contrasts = self.contrasts[contrast]
-        cond1 = f'{self.task_name}_{contrasts[0]}'
-        cond0 = f'{self.task_name}_{contrasts[1]}'
-        df = self.data[timepoint][contrast]['dataset'][scope]
+        cond1 = f"{self.task_name}_{contrasts[0]}"
+        cond0 = f"{self.task_name}_{contrasts[1]}"
+        df = self.data[timepoint][contrast]["dataset"][scope]
 
         if subjects is not None:
-            df = df[df.index.get_level_values('src_subject_id').isin(subjects)]
+            df = df[df.index.get_level_values("src_subject_id").isin(subjects)]
 
         def subset_condition(df, cond: str):
             return (
-                df
-                .reset_index()
+                df.reset_index()
                 .query("cond == @cond")
-                .drop(columns=['cond'])
-                .set_index(['src_subject_id', 'eventname'])
-                
+                .drop(columns=["cond"])
+                .set_index(["src_subject_id", "eventname"])
             )
 
         def cohen_d(df):
             return df.mean() / df.std()
-        
-        df1, df2 = (
-            df
-            .pipe(subset_condition, cond1)
-            .align(df.pipe(subset_condition, cond0))
-        )
 
-        contrast = (
-            df1
-            .subtract(df2)
-            .pipe(strip_names, [scopes[scope]], set_index=False, reset_index=False)
+        df1, df2 = df.pipe(subset_condition, cond1).align(df.pipe(subset_condition, cond0))
+
+        contrast = df1.subtract(df2).pipe(
+            strip_names, [scopes[scope]], set_index=False, reset_index=False
         )
 
         if return_avg:
-            return(
-                contrast.pipe(cohen_d)
-            )
+            return contrast.pipe(cohen_d)
         else:
             return contrast
-            
+
     def _get_icc_data(
         self,
         contrast: str,
         mode: Literal["run", "timepoint"] = "run",
-        timepoint: str | None = None,          # required if mode="run"
+        timepoint: str | None = None,  # required if mode="run"
         timepoints: tuple[str, ...] | list[str] = None,  # required if mode="timepoint"
-        subjects: list[str] | None = None,     # optional: restrict to a subset of subjects
+        subjects: list[str] | None = None,  # optional: restrict to a subset of subjects
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Build the long-form ns_df and brain_df DataFrames used for ICC computation."""
         tag = self.contrasts[contrast]
-        condition_0 = f'{self.task_name}_{tag[1]}'
-        condition_1 = f'{self.task_name}_{tag[0]}'
+        condition_0 = f"{self.task_name}_{tag[1]}"
+        condition_1 = f"{self.task_name}_{tag[0]}"
 
         # Define the two sessions to compare
         if mode == "run":
@@ -796,7 +762,7 @@ class BaseTask:
             sessions = [(tp, tp, "both") for tp in timepoints]
 
         ns_df, brain_df = pd.DataFrame(), pd.DataFrame()
-        idx = ['src_subject_id', 'eventname']
+        idx = ["src_subject_id", "eventname"]
 
         for sess_id, tp, run in sessions:
             _, _, predictions = self.get_neural_signature(
@@ -805,30 +771,38 @@ class BaseTask:
                 condition_1=condition_1,
                 condition_0=condition_0,
             )
-            ns_df = pd.concat([
-                ns_df,
-                predictions.reset_index().melt(id_vars=idx, value_vars='diff').assign(session=sess_id)
-            ])
-            brain_df = pd.concat([
-                brain_df,
-                self.get_avg_activation(tp, contrast, run, return_avg=False)
-                    .reset_index().melt(id_vars=idx).assign(session=sess_id)
-            ])
+            ns_df = pd.concat(
+                [
+                    ns_df,
+                    predictions.reset_index()
+                    .melt(id_vars=idx, value_vars="diff")
+                    .assign(session=sess_id),
+                ]
+            )
+            brain_df = pd.concat(
+                [
+                    brain_df,
+                    self.get_avg_activation(tp, contrast, run, return_avg=False)
+                    .reset_index()
+                    .melt(id_vars=idx)
+                    .assign(session=sess_id),
+                ]
+            )
 
         if subjects is not None:
-            ns_df = ns_df[ns_df['src_subject_id'].isin(subjects)]
-            brain_df = brain_df[brain_df['src_subject_id'].isin(subjects)]
+            ns_df = ns_df[ns_df["src_subject_id"].isin(subjects)]
+            brain_df = brain_df[brain_df["src_subject_id"].isin(subjects)]
 
         # Filter to subjects with complete data across all sessions
         session_ids = [s[0] for s in sessions]
         for df_name, df in [("ns", ns_df), ("brain", brain_df)]:
-            complete = set.intersection(*[
-                set(df[df['session'] == s]['src_subject_id']) for s in session_ids
-            ])
+            complete = set.intersection(
+                *[set(df[df["session"] == s]["src_subject_id"]) for s in session_ids]
+            )
             if df_name == "ns":
-                ns_df = ns_df[ns_df['src_subject_id'].isin(complete)]
+                ns_df = ns_df[ns_df["src_subject_id"].isin(complete)]
             else:
-                brain_df = brain_df[brain_df['src_subject_id'].isin(complete)]
+                brain_df = brain_df[brain_df["src_subject_id"].isin(complete)]
 
         return ns_df, brain_df
 
@@ -836,9 +810,9 @@ class BaseTask:
         self,
         contrast: str,
         mode: Literal["run", "timepoint"] = "run",
-        timepoint: str | None = None,          # required if mode="run"
+        timepoint: str | None = None,  # required if mode="run"
         timepoints: tuple[str, ...] | list[str] = None,  # required if mode="timepoint"
-        subjects: list[str] | None = None,     # optional: restrict to a subset of subjects
+        subjects: list[str] | None = None,  # optional: restrict to a subset of subjects
     ):
         ns_df, brain_df = self._get_icc_data(
             contrast=contrast,
@@ -852,31 +826,39 @@ class BaseTask:
         # subject×session cell has >1 row — one per eventname. sumsq_icc expects
         # exactly one observation per (subject, session) pair, so we use a composite
         # key to treat each (subject, timepoint) as an independent unit.
-        multi_tpt = (ns_df.groupby(['src_subject_id', 'session']).size() > 1).any()
+        multi_tpt = (ns_df.groupby(["src_subject_id", "session"]).size() > 1).any()
         if multi_tpt:
             ns_df = ns_df.copy()
             brain_df = brain_df.copy()
-            ns_df['_subject_key'] = ns_df['src_subject_id'] + '_' + ns_df['eventname']
-            brain_df['_subject_key'] = brain_df['src_subject_id'] + '_' + brain_df['eventname']
-            sub_var = '_subject_key'
+            ns_df["_subject_key"] = ns_df["src_subject_id"] + "_" + ns_df["eventname"]
+            brain_df["_subject_key"] = brain_df["src_subject_id"] + "_" + brain_df["eventname"]
+            sub_var = "_subject_key"
         else:
-            sub_var = 'src_subject_id'
+            sub_var = "src_subject_id"
 
         def sumsq_single(df: pd.DataFrame):
-            return sumsq_icc(df, sub_var=sub_var, sess_var='session', value_var='value')[0]
+            return sumsq_icc(df, sub_var=sub_var, sess_var="session", value_var="value")[0]
 
-        icc, lower, upper, *_ = sumsq_icc(ns_df, sub_var=sub_var, sess_var='session', value_var='value')
+        icc, lower, upper, *_ = sumsq_icc(
+            ns_df, sub_var=sub_var, sess_var="session", value_var="value"
+        )
         meta = dict(contrast=contrast, timepoint=timepoint or "all_timepoints")
 
-        ns_icc = pd.DataFrame({'icc': icc, 'lower': lower, 'upper': upper}, index=[0]).assign(**meta)
-        brain_icc = (
-            brain_df.groupby('variable').apply(sumsq_single)
-            .pipe(pd.DataFrame).set_axis(['icc'], axis=1).assign(**meta)
+        ns_icc = pd.DataFrame({"icc": icc, "lower": lower, "upper": upper}, index=[0]).assign(
+            **meta
         )
-        return {'ns_icc': ns_icc, 'brain_icc': brain_icc}
+        brain_icc = (
+            brain_df.groupby("variable")
+            .apply(sumsq_single)
+            .pipe(pd.DataFrame)
+            .set_axis(["icc"], axis=1)
+            .assign(**meta)
+        )
+        return {"ns_icc": ns_icc, "brain_icc": brain_icc}
 
-    def compute_iccs(self, mode: Literal["run", "timepoint"] = "run",
-                     subjects: list[str] | None = None):
+    def compute_iccs(
+        self, mode: Literal["run", "timepoint"] = "run", subjects: list[str] | None = None
+    ):
 
         ns_iccs = pd.DataFrame()
         brain_iccs = pd.DataFrame()
@@ -884,24 +866,30 @@ class BaseTask:
         if mode == "run":
             for timepoint in self.timepoints:
                 for contrast in self.contrasts:
-                    iccs = self._get_icc(contrast=contrast, mode="run", timepoint=timepoint,
-                                         subjects=subjects)
-                    ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
-                    brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
+                    iccs = self._get_icc(
+                        contrast=contrast, mode="run", timepoint=timepoint, subjects=subjects
+                    )
+                    ns_iccs = pd.concat([ns_iccs, iccs["ns_icc"]])
+                    brain_iccs = pd.concat([brain_iccs, iccs["brain_icc"]])
         else:
             for contrast in self.contrasts:
-                iccs = self._get_icc(contrast=contrast, mode="timepoint", timepoints=self.timepoints,
-                                     subjects=subjects)
-                ns_iccs = pd.concat([ns_iccs, iccs['ns_icc']])
-                brain_iccs = pd.concat([brain_iccs, iccs['brain_icc']])
+                iccs = self._get_icc(
+                    contrast=contrast,
+                    mode="timepoint",
+                    timepoints=self.timepoints,
+                    subjects=subjects,
+                )
+                ns_iccs = pd.concat([ns_iccs, iccs["ns_icc"]])
+                brain_iccs = pd.concat([brain_iccs, iccs["brain_icc"]])
 
-        self.icc['ns_iccs'] = ns_iccs
-        self.icc['brain_iccs'] = brain_iccs
+        self.icc["ns_iccs"] = ns_iccs
+        self.icc["brain_iccs"] = brain_iccs
+
 
 class BehaviorModel:
-    def __init__(self, BaseTask, filepaths: dict=None, parameters: dict=None):
+    def __init__(self, BaseTask, filepaths: dict = None, parameters: dict = None):
         self.__dict__.update(vars(BaseTask))
-        self.pool_timepoints = getattr(self, 'pool_timepoints', False)
+        self.pool_timepoints = getattr(self, "pool_timepoints", False)
         self.model_results = {}
         self.model_summary = {}
 
@@ -918,21 +906,23 @@ class BehaviorModel:
 
     def _load_data(self, filepaths, parameters, dump_original=True):
         self.model_data = self.data.copy()
-        self.model_data['behavioral'] = pd.read_parquet(filepaths['behavioral'])
+        self.model_data["behavioral"] = pd.read_parquet(filepaths["behavioral"])
 
         # add task-related behavior
-        task_targets = parameters[f'{self.task_name}_behavioral_targets']
+        task_targets = parameters[f"{self.task_name}_behavioral_targets"]
         task_specific_behavioral = (
-            pd.read_parquet(filepaths['task_specific_behavioral'])
+            pd.read_parquet(filepaths["task_specific_behavioral"])
             .filter(task_targets)
             .reset_index()
         )
 
-        idx = ['src_subject_id', 'eventname']
-        self.model_data['behavioral'] = (
-            self.model_data['behavioral']
+        idx = ["src_subject_id", "eventname"]
+        self.model_data["behavioral"] = (
+            self.model_data["behavioral"]
             .reset_index()
-            .merge(task_specific_behavioral, on=idx, how='right') # limit to pts with task-related data
+            .merge(
+                task_specific_behavioral, on=idx, how="right"
+            )  # limit to pts with task-related data
             .set_index(idx)
         )
 
@@ -940,15 +930,13 @@ class BehaviorModel:
             # min==0/max==1 alone also matches continuous proportions (e.g. accuracy
             # rates) that happen to include a subject at 0% or 100% -- require exactly
             # two distinct values so only genuinely binary variables get recoded.
-            numeric_cols = df.select_dtypes(include=['number']).columns
+            numeric_cols = df.select_dtypes(include=["number"]).columns
             binary_cols = numeric_cols[df[numeric_cols].nunique() == 2]
-            return df.assign(**{col: df[col].astype('category') for col in binary_cols})
+            return df.assign(**{col: df[col].astype("category") for col in binary_cols})
 
         # ensure numeric, categorical as scategorical
-        self.model_data['behavioral'] = (
-            self.model_data['behavioral']
-            .astype('float')
-            .pipe(convert_binary_to_categorical)
+        self.model_data["behavioral"] = (
+            self.model_data["behavioral"].astype("float").pipe(convert_binary_to_categorical)
         )
 
         self.data = {}
@@ -956,38 +944,38 @@ class BehaviorModel:
             self.data[timepoint] = {}
 
             for contrast in self.contrasts.items():
-
                 self.data[timepoint][contrast[0]] = self._prepare_data(
-                    timepoint, contrast, parameters)
-        
+                    timepoint, contrast, parameters
+                )
+
         self.model_data = {}
 
     def _prepare_data(self, timepoint, contrast, parameters, na_thresh=0.85):
 
         def filter_timepoint(df, timepoint):
-            return (df
-                .reset_index()
+            return (
+                df.reset_index()
                 .query("eventname == @timepoint")
-                .set_index(['src_subject_id', 'eventname'])
+                .set_index(["src_subject_id", "eventname"])
             )
 
         # For pooled models, brain data spans all timepoints; anchor behavioral
         # outcomes and brain predictors to the final available timepoint.
-        behavioral_timepoint = parameters['timepoints'][-1] if timepoint == "pooled" else timepoint
+        behavioral_timepoint = parameters["timepoints"][-1] if timepoint == "pooled" else timepoint
 
-        model_data = self.model_data[timepoint][contrast[0]]['dataset']
+        model_data = self.model_data[timepoint][contrast[0]]["dataset"]
 
         # nuisance covariates
-        covars_df, _ = self._split_df(model_data['covariates'], contrast)
-        covars_df = covars_df.filter(items=parameters['behavioral_covars'])
+        covars_df, _ = self._split_df(model_data["covariates"], contrast)
+        covars_df = covars_df.filter(items=parameters["behavioral_covars"])
 
         # neural signature
         nsig = self.neural_signature[timepoint][contrast[0]]
-        nsig_diff = nsig['predictions'].filter(items=['diff']) # "difference" score
-        nsig_haufe_weights = nsig['haufe_features']
+        nsig_diff = nsig["predictions"].filter(items=["diff"])  # "difference" score
+        nsig_haufe_weights = nsig["haufe_features"]
 
         # ROI Beta weights
-        contrast_df = self._make_contrast(*self._split_df(model_data[['both']], contrast))
+        contrast_df = self._make_contrast(*self._split_df(model_data[["both"]], contrast))
 
         # ROI Betas weighted by neural signature
         weighted_contrast_df = self._weight_rois(contrast_df, nsig_haufe_weights)
@@ -995,87 +983,73 @@ class BehaviorModel:
         # For pooled: filter all brain/neural DataFrames to behavioral_timepoint
         # so each subject contributes exactly one row before joining with behavior.
         if timepoint == "pooled":
-            covars_df            = filter_timepoint(covars_df, behavioral_timepoint)
-            contrast_df          = filter_timepoint(contrast_df, behavioral_timepoint)
+            covars_df = filter_timepoint(covars_df, behavioral_timepoint)
+            contrast_df = filter_timepoint(contrast_df, behavioral_timepoint)
             weighted_contrast_df = filter_timepoint(weighted_contrast_df, behavioral_timepoint)
-            nsig_diff            = filter_timepoint(nsig_diff, behavioral_timepoint)
+            nsig_diff = filter_timepoint(nsig_diff, behavioral_timepoint)
 
         # behavioral targets (always from behavioral_timepoint)
-        behavioral_df = self.model_data['behavioral'].pipe(filter_timepoint, behavioral_timepoint)
+        behavioral_df = self.model_data["behavioral"].pipe(filter_timepoint, behavioral_timepoint)
 
         scopes = {
-            'contrast_rois': list(contrast_df),
-            'weighted_contrast_rois': list(weighted_contrast_df),
-            'nsig_diff': list(nsig_diff),
-            'covariates': list(covars_df),
-            'dependent_vars': list(behavioral_df)
+            "contrast_rois": list(contrast_df),
+            "weighted_contrast_rois": list(weighted_contrast_df),
+            "nsig_diff": list(nsig_diff),
+            "covariates": list(covars_df),
+            "dependent_vars": list(behavioral_df),
         }
 
-
         return (
-            contrast_df
-                .join(weighted_contrast_df)
-                .join(behavioral_df)
-                .join(covars_df)
-                .join(nsig_diff)
-                .pipe(pd.DataFrame) # may still be bp.Dataset object
-                .apply(self.clean_categorical)
-                .pipe(self._drop_duplicates)
-                .pipe(lambda df: df.loc[:, df.notna().mean() >= na_thresh])
-                .dropna()
-                .pipe(self._assemble_predictors, scopes)
+            contrast_df.join(weighted_contrast_df)
+            .join(behavioral_df)
+            .join(covars_df)
+            .join(nsig_diff)
+            .pipe(pd.DataFrame)  # may still be bp.Dataset object
+            .apply(self.clean_categorical)
+            .pipe(self._drop_duplicates)
+            .pipe(lambda df: df.loc[:, df.notna().mean() >= na_thresh])
+            .dropna()
+            .pipe(self._assemble_predictors, scopes)
         )
 
     def _assemble_predictors(self, df: pd.DataFrame, scopes: dict):
         collection = {}
 
         for scope, data in scopes.items():
-
-            data = [d for d in data if d in list(df)]    
+            data = [d for d in data if d in list(df)]
 
             collection[scope] = df[data]
 
         return collection
-    
+
     def _split_df(self, df, contrast):
-        
-        key1 = f'{self.task_name}_{contrast[1][0]}'
-        key0 = f'{self.task_name}_{contrast[1][1]}'
+
+        key1 = f"{self.task_name}_{contrast[1][0]}"
+        key0 = f"{self.task_name}_{contrast[1][1]}"
 
         c1 = df.loc[slice(None), slice(None), key1, :]
         c0 = df.loc[slice(None), slice(None), key0, :]
 
         return c1, c0
-    
 
-    def _drop_duplicates(self, df: pd.DataFrame, idx=['src_subject_id', 'eventname']):
-        return (
-            df
-                .reset_index()
-                .drop_duplicates(subset=idx)
-                .set_index(idx)
-        )
-        
-    
+    def _drop_duplicates(self, df: pd.DataFrame, idx=["src_subject_id", "eventname"]):
+        return df.reset_index().drop_duplicates(subset=idx).set_index(idx)
+
     def _make_contrast(self, c1, c0):
 
         def _strip_names(df):
-            df.columns = [c.replace('_all_', '_') for c in df.columns]
+            df.columns = [c.replace("_all_", "_") for c in df.columns]
             return df
 
         return _strip_names(c1) - _strip_names(c0)
 
     def _weight_rois(self, rois: pd.DataFrame, nsig_features: pd.Series):
 
-        return (
-            (rois * nsig_features)
-                .set_axis([c + '_weighted' for c in rois.columns], axis=1)  
-        )
+        return (rois * nsig_features).set_axis([c + "_weighted" for c in rois.columns], axis=1)
 
-    def clean_categorical(self, x: pd.Series, categories=['555', '888']):
+    def clean_categorical(self, x: pd.Series, categories=["555", "888"]):
 
         if pd.api.types.is_categorical_dtype(x):
-
             for category in categories:
                 if category in x.cat.categories:
                     x = x.remove_categories(category)
@@ -1084,11 +1058,9 @@ class BehaviorModel:
     def fit_behavioral_models(self):
 
         for timepoint in self.timepoints:
-
             self.model_results[timepoint] = {}
 
             for contrast in self.contrasts:
-
                 self.model_results[timepoint][contrast] = {}
 
                 self.fit_lme(timepoint, contrast)
@@ -1104,36 +1076,37 @@ class BehaviorModel:
             is_num = pd.api.types.is_numeric_dtype
 
             return (
-                data_scopes['covariates']
-                    .join(data_scopes[scope])
-                    .apply(lambda x: zscore(x) if is_num(x) else x)
-                    .pipe(pd.get_dummies, drop_first=True)
-                )
+                data_scopes["covariates"]
+                .join(data_scopes[scope])
+                .apply(lambda x: zscore(x) if is_num(x) else x)
+                .pipe(pd.get_dummies, drop_first=True)
+            )
 
         def extract_relevant_coefficients(mod, scope_vars, dep_var, scope):
             # LME exposes fixed-effect indices via fe_params; GLM/Logit uses params directly
-            idx = mod.fe_params.index if hasattr(mod, 'fe_params') else mod.params.index
+            idx = mod.fe_params.index if hasattr(mod, "fe_params") else mod.params.index
             params = mod.params.loc[idx]
             pvalues = mod.pvalues.loc[idx]
             ci = mod.conf_int().loc[idx]
 
-            return (pd.DataFrame()
-                        .assign(
-                            coef=params,
-                            pvalue=pvalues,
-                            aic=mod.aic,
-                            bic=mod.bic,
-                            dep_var=dep_var,
-                            scope=scope
-                            )
-                        .join(ci.set_axis(['ci_low', 'ci_high'], axis=1))
-                        .reset_index(names='predictor')
-                        .query("predictor in @scope_vars")
-                    )
+            return (
+                pd.DataFrame()
+                .assign(
+                    coef=params,
+                    pvalue=pvalues,
+                    aic=mod.aic,
+                    bic=mod.bic,
+                    dep_var=dep_var,
+                    scope=scope,
+                )
+                .join(ci.set_axis(["ci_low", "ci_high"], axis=1))
+                .reset_index(names="predictor")
+                .query("predictor in @scope_vars")
+            )
 
         def fit_model(dep_var, X, groups, scope):
 
-            y = data_scopes['dependent_vars'][dep_var]
+            y = data_scopes["dependent_vars"][dep_var]
 
             scope_vars = list(data_scopes[scope])
             is_binary = pd.api.types.is_categorical_dtype(y)
@@ -1146,7 +1119,7 @@ class BehaviorModel:
             else:
                 y = zscore(y)
 
-            X_const = sm.add_constant(X, has_constant='add')
+            X_const = sm.add_constant(X, has_constant="add")
 
             try:
                 if is_binary:
@@ -1160,59 +1133,50 @@ class BehaviorModel:
                 coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
             except (np.linalg.LinAlgError, Exception) as e:
                 print(
-                    f"WARNING: skipping fit "
-                    f"[{timepoint} / {contrast} / {scope} / {dep_var}]: {e}"
+                    f"WARNING: skipping fit [{timepoint} / {contrast} / {scope} / {dep_var}]: {e}"
                 )
                 coefs = pd.DataFrame()
 
-            return {'coefs': coefs}
+            return {"coefs": coefs}
 
-        groups = data_scopes['covariates'].reset_index()['src_subject_id']
-        dep_vars = list(data_scopes['dependent_vars'])
+        groups = data_scopes["covariates"].reset_index()["src_subject_id"]
+        dep_vars = list(data_scopes["dependent_vars"])
 
         for scope, data in data_scopes.items():
-
-            if not scope in ['covariates', 'dependent_vars']:
-
+            if scope not in ["covariates", "dependent_vars"]:
                 X = prepare_predictors(data_scopes, scope)
 
                 res = Parallel(n_jobs=n_jobs)(
-                    delayed(fit_model)(y, X, groups, scope)
-                    for y in dep_vars
+                    delayed(fit_model)(y, X, groups, scope) for y in dep_vars
                 )
 
                 self.model_results[timepoint][contrast][scope] = res
-        
+
     def get_model_summary(self):
-    
+
         for timepoint in self.timepoints:
-
             self.model_summary[timepoint] = {}
-            
-            for contrast in self.contrasts:
 
+            for contrast in self.contrasts:
                 self.model_summary[timepoint][contrast] = {}
-                
+
                 res = pd.DataFrame()
                 tpt_cont = self.model_results[timepoint][contrast]
-                
+
                 for scope in tpt_cont.keys():
                     for item in tpt_cont[scope]:
-                        res = pd.concat([
-                            res,
-                            item['coefs']
-                        ])
+                        res = pd.concat([res, item["coefs"]])
                 self.model_summary[timepoint][contrast] = res
 
         return self.model_summary
 
 
 class LongModel:
-    def __init__(self, BaseTask, filepaths: dict=None):
+    def __init__(self, BaseTask, filepaths: dict = None):
         self.__dict__.update(vars(BaseTask))
         self.long_individual_models = {}
         self.long_group_models = {}
-        
+
         self._load_data()
 
     @classmethod
@@ -1232,52 +1196,48 @@ class LongModel:
         def reshape_features(features: pd.Series, timepoint: str):
             return (
                 pd.DataFrame(features)
-                    .set_axis(['haufe_transform'], axis=1)
-                    .reset_index(names=['feature'])
-                    .assign(eventname=timepoint)
-                )
+                .set_axis(["haufe_transform"], axis=1)
+                .reset_index(names=["feature"])
+                .assign(eventname=timepoint)
+            )
 
         for contrast in self.contrasts:
-            self.data[contrast] = {'ind': pd.DataFrame(), 'group': pd.DataFrame()}
+            self.data[contrast] = {"ind": pd.DataFrame(), "group": pd.DataFrame()}
 
             for timepoint in self.timepoints:
-                
-                covars = self.model_data[timepoint][contrast]['dataset']['covariates']
+                covars = self.model_data[timepoint][contrast]["dataset"]["covariates"]
                 covars = covars.drop_duplicates()
 
                 nsig = self.neural_signature[timepoint][contrast]
-                ind = nsig['predictions']
-                group = reshape_features(nsig['haufe_features'], timepoint)
-      
-                self.data[contrast]['ind'] = pd.concat([
-                    self.data[contrast]['ind'],
-                    ind.join(covars)
-                ])
+                ind = nsig["predictions"]
+                group = reshape_features(nsig["haufe_features"], timepoint)
 
-                self.data[contrast]['group'] = pd.concat([
-                    self.data[contrast]['group'],
-                    group
-                ])
+                self.data[contrast]["ind"] = pd.concat(
+                    [self.data[contrast]["ind"], ind.join(covars)]
+                )
 
-            self.data[contrast]['ind'].reset_index(inplace=True)
-    
+                self.data[contrast]["group"] = pd.concat([self.data[contrast]["group"], group])
+
+            self.data[contrast]["ind"].reset_index(inplace=True)
+
     def fit_all_models(self):
         for contrast in self.contrasts:
             self.fit_ind_lme(contrast)
             self.fit_group_slope_model(contrast)
 
-    def fit_ind_lme(self, contrast: str, tpt_ref='baseline_year_1_arm_1',
-            sex_ref=1, re_struct='subject'):
+    def fit_ind_lme(
+        self, contrast: str, tpt_ref="baseline_year_1_arm_1", sex_ref=1, re_struct="subject"
+    ):
         """
         re_struct: 'subject' | 'nested' | 'slopes'
         """
+
         def _define_baseline_age(df):
-            df = df.set_index('src_subject_id')
+            df = df.set_index("src_subject_id")
             return (
-                df
-                .query("eventname == 'baseline_year_1_arm_1'")
-                .filter(['age'])
-                .rename(columns={'age': 'baseline_age'})
+                df.query("eventname == 'baseline_year_1_arm_1'")
+                .filter(["age"])
+                .rename(columns={"age": "baseline_age"})
                 .join(df)
                 .reset_index()
             )
@@ -1287,45 +1247,54 @@ class LongModel:
         motion_var = f"{self.task_name}_motion"
 
         df = (
-            self.data[contrast]['ind']
+            self.data[contrast]["ind"]
             .pipe(_define_baseline_age)
-            .dropna(subset=['diff', motion_var, 'sex', 'eventname'])
+            .dropna(subset=["diff", motion_var, "sex", "eventname"])
             .reset_index(drop=True)
         )
 
         fm = f"diff ~ {tpt_var} + {sex_var} + {motion_var}"
 
-        if re_struct == 'subject':
-            mod = smf.mixedlm(fm, data=df, groups='src_subject_id', re_formula="1")
+        if re_struct == "subject":
+            mod = smf.mixedlm(fm, data=df, groups="src_subject_id", re_formula="1")
 
-        elif re_struct == 'nested':
+        elif re_struct == "nested":
             # site-level random intercepts, subject nested within
-            mod = smf.mixedlm(fm, data=df, groups='site', re_formula="1",
-                            vc_formula={'src_subject_id': '0+C(src_subject_id)'})
+            mod = smf.mixedlm(
+                fm,
+                data=df,
+                groups="site",
+                re_formula="1",
+                vc_formula={"src_subject_id": "0+C(src_subject_id)"},
+            )
 
-        elif re_struct == 'slopes':
-            mod = smf.mixedlm(fm, data=df, groups='src_subject_id',
-                            vc_formula={'src_subject_id': '0+C(src_subject_id)'},
-                            re_formula='~eventname')
+        elif re_struct == "slopes":
+            mod = smf.mixedlm(
+                fm,
+                data=df,
+                groups="src_subject_id",
+                vc_formula={"src_subject_id": "0+C(src_subject_id)"},
+                re_formula="~eventname",
+            )
 
         self.long_individual_models[contrast] = mod.fit(reml=False)
 
     def fit_group_slope_model(self, contrast: str):
 
         def fit_ols(df):
-            ref = 'baseline_year_1_arm_1'
+            ref = "baseline_year_1_arm_1"
             fm = f"haufe_transform ~ C(eventname, Treatment('{ref}'))"
 
             return smf.ols(fm, data=df).fit()
 
         self.long_group_models[contrast] = (
-            self.data[contrast]['group']
-                .groupby('feature')
-                .apply(fit_ols)
-                .reset_index()
-                .set_axis(['feature', 'models'], axis=1)
-                .assign(
-                    slope=lambda x: x['models'].apply(lambda m: m.params[-1])
-                    # p_slope=lambda x: x['models'].apply(lambda m: m.pvalues[-1])
-                )
+            self.data[contrast]["group"]
+            .groupby("feature")
+            .apply(fit_ols)
+            .reset_index()
+            .set_axis(["feature", "models"], axis=1)
+            .assign(
+                slope=lambda x: x["models"].apply(lambda m: m.params[-1])
+                # p_slope=lambda x: x['models'].apply(lambda m: m.pvalues[-1])
+            )
         )

@@ -2,11 +2,11 @@
 
 from typing import Optional
 
+from matplotlib.font_manager import FontProperties
 import matplotlib.pyplot as plt
+from matplotlib.textpath import TextPath
 import numpy as np
 import pandas as pd
-from matplotlib.font_manager import FontProperties
-from matplotlib.textpath import TextPath
 from pandas.api.types import CategoricalDtype
 from scipy.stats import false_discovery_control, gaussian_kde
 import seaborn as sns
@@ -21,10 +21,10 @@ TASK_NAME_MAP = {
 }
 
 _TIMEPOINT_LABELS = {
-    "baseline_year_1_arm_1":       "Baseline",
-    "2_year_follow_up_y_arm_1":    "Year 2",
-    "4_year_follow_up_y_arm_1":    "Year 4",
-    "6_year_follow_up_y_arm_1":    "Year 6",
+    "baseline_year_1_arm_1": "Baseline",
+    "2_year_follow_up_y_arm_1": "Year 2",
+    "4_year_follow_up_y_arm_1": "Year 4",
+    "6_year_follow_up_y_arm_1": "Year 6",
 }
 
 GROUPINGS_MAP = {
@@ -40,6 +40,7 @@ GROUPINGS_MAP = {
 # ---------------------------------------------------------------------------
 # Config helpers
 # ---------------------------------------------------------------------------
+
 
 def build_contrast_names(parameters: dict) -> dict:
     """Flatten parameters['contrast_names'] into a single {key: display} dict."""
@@ -58,6 +59,7 @@ def get_mid_contrasts(parameters: dict) -> list:
 # ---------------------------------------------------------------------------
 # Data helpers
 # ---------------------------------------------------------------------------
+
 
 def get_performance_summary(*tasks) -> pd.DataFrame:
     """Build AUC summary DataFrame across tasks, timepoints, and contrasts."""
@@ -85,8 +87,7 @@ def prepare_performance_summary(*tasks, contrast_names: dict) -> pd.DataFrame:
     """
     summary = get_performance_summary(*tasks)
     return (
-        summary
-        .sort_values(["task", "timepoint", "mean_scores_roc_auc"], ascending=False)
+        summary.sort_values(["task", "timepoint", "mean_scores_roc_auc"], ascending=False)
         .assign(
             lower=lambda x: x["mean_scores_roc_auc"] - x["std_scores_roc_auc"],
             upper=lambda x: x["mean_scores_roc_auc"] + x["std_scores_roc_auc"],
@@ -102,29 +103,22 @@ def get_behavior_summary(*behavior_tasks) -> pd.DataFrame:
         for timepoint in task.timepoints:
             for contrast in task.contrasts:
                 rows.append(
-                    task.model_summary[timepoint][contrast]
-                    .assign(contrast=contrast, timepoint=timepoint, task_name=task.task_name)
+                    task.model_summary[timepoint][contrast].assign(
+                        contrast=contrast, timepoint=timepoint, task_name=task.task_name
+                    )
                 )
     return pd.concat(rows, ignore_index=True)
 
 
 def reshape_behavioral_summary(summary: pd.DataFrame, mappings: dict) -> pd.DataFrame:
     """Add a `grouping` column mapping dep_var to its behavioral category."""
-    group_map = {
-        value: k
-        for k, v in mappings["behavioral"].items()
-        for value in v.values()
-    }
-    return (
-        summary
-        .assign(
-            grouping=lambda x: pd.Categorical(
-                x["dep_var"].replace(group_map),
-                categories=set(group_map.values()),
-            )
+    group_map = {value: k for k, v in mappings["behavioral"].items() for value in v.values()}
+    return summary.assign(
+        grouping=lambda x: pd.Categorical(
+            x["dep_var"].replace(group_map),
+            categories=set(group_map.values()),
         )
-        .query("scope != 'covariates'")
-    )
+    ).query("scope != 'covariates'")
 
 
 # ---------------------------------------------------------------------------
@@ -187,11 +181,9 @@ def plot_classifier_performance(
         col_labels = ["Baseline", "Year 2", "Year 4", "Year 6"]
 
     def _order_contrasts(task_name, contrasts):
-        auc_order = (
-            summary
-            .query(f"task == '{task_name}' and timepoint == 'pooled' and scope == 'both'")
-            .set_index("contrast")["mean_scores_roc_auc"]
-        )
+        auc_order = summary.query(
+            f"task == '{task_name}' and timepoint == 'pooled' and scope == 'both'"
+        ).set_index("contrast")["mean_scores_roc_auc"]
         return sorted(
             [contrast_names[c] for c in contrasts],
             key=lambda name: auc_order.get(name, 0),
@@ -246,13 +238,16 @@ def plot_classifier_performance(
     tick_label_width = _max_text_width_inches(all_contrast_labels, fontsize)
     task_label_width = _max_text_width_inches(
         [TASK_NAME_MAP.get(t.task_name, t.task_name) for t in tasks],
-        fontsize, weight="semibold",
+        fontsize,
+        weight="semibold",
     )
     label_col_width = task_label_width + tick_label_width + 0.75
     fig_width = label_col_width + (n_cols - 1) * data_col_width
 
     fig, axs = plt.subplots(
-        nrows=n_rows, ncols=n_cols, figsize=(fig_width, fig_height),
+        nrows=n_rows,
+        ncols=n_cols,
+        figsize=(fig_width, fig_height),
         gridspec_kw={
             "height_ratios": height_ratios,
             "width_ratios": [label_col_width] + [data_col_width] * (n_cols - 1),
@@ -281,8 +276,14 @@ def plot_classifier_performance(
     axs[0, 0].set_axis_off()
     for j, label in enumerate(all_col_labels[1:], start=1):
         axs[0, j].text(
-            0.5, 0.75, label, ha="center", va="bottom",
-            fontsize=fontsize, fontstyle="normal", weight="semibold"
+            0.5,
+            0.75,
+            label,
+            ha="center",
+            va="bottom",
+            fontsize=fontsize,
+            fontstyle="normal",
+            weight="semibold",
         )
         axs[0, j].set_axis_off()
 
@@ -300,17 +301,11 @@ def plot_classifier_performance(
                 ax = axs[row, j + 1]
 
                 if partition == "auc":
-                    sub = (
-                        summary
-                        .query(
-                            "task == @task.task_name"
-                            " and timepoint == @timepoint"
-                            " and scope == 'both'"
-                        )
-                        .assign(
-                            lower_err=lambda x: x["mean_scores_roc_auc"] - x["lower"],
-                            upper_err=lambda x: x["upper"] - x["mean_scores_roc_auc"],
-                        )
+                    sub = summary.query(
+                        "task == @task.task_name and timepoint == @timepoint and scope == 'both'"
+                    ).assign(
+                        lower_err=lambda x: x["mean_scores_roc_auc"] - x["lower"],
+                        upper_err=lambda x: x["upper"] - x["mean_scores_roc_auc"],
                     )
                     sub = sub.query("contrast in @ordered_contrasts")
                     sub = sub.assign(contrast=lambda x: x["contrast"].astype(cat_dtype))
@@ -322,8 +317,12 @@ def plot_classifier_performance(
                         fmt="o",
                     )
                     sns.pointplot(
-                        data=sub, x="mean_scores_roc_auc", y="contrast",
-                        linestyles="none", scale=0.25, ax=ax,
+                        data=sub,
+                        x="mean_scores_roc_auc",
+                        y="contrast",
+                        linestyles="none",
+                        scale=0.25,
+                        ax=ax,
                     )
                     ax.axvline(x=0.5, linestyle="--", color="lightgrey")
                     ax.xaxis.tick_top()
@@ -332,7 +331,7 @@ def plot_classifier_performance(
 
                 else:  # icc
                     icc_source = pooled_task if timepoint == "pooled" else task
-                    icc_timepoint = "pooled" if timepoint == "pooled" else timepoint
+                    icc_timepoint = "pooled" if timepoint == "pooled" else timepoint  # noqa: F841 (used in .query string)
 
                     brain = (
                         icc_source.icc["brain_iccs"]
@@ -353,12 +352,19 @@ def plot_classifier_performance(
                     )
 
                     ax.errorbar(
-                        x=ns["icc"], y=ns["contrast"].cat.codes,
+                        x=ns["icc"],
+                        y=ns["contrast"].cat.codes,
                         xerr=[ns["icc"] - ns["lower"], ns["upper"] - ns["icc"]],
-                        fmt="o", color="black", capsize=2, markersize=3, linewidth=1,
+                        fmt="o",
+                        color="black",
+                        capsize=2,
+                        markersize=3,
+                        linewidth=1,
                     )
                     sns.violinplot(
-                        data=brain, x="icc", y="contrast",
+                        data=brain,
+                        x="icc",
+                        y="contrast",
                         inner=None,
                         palette=task_palettes.get(task.task_name, "Set2"),
                         ax=ax,
@@ -379,13 +385,16 @@ def plot_classifier_performance(
         icc_row = 2 + i * 3
         axs[auc_row, 0].remove()
         axs[icc_row, 0].remove()
-        ax_name = fig.add_subplot(gs[auc_row:icc_row + 1, 0])
+        ax_name = fig.add_subplot(gs[auc_row : icc_row + 1, 0])
         ax_name.set_axis_off()
         ax_name.text(
-            0.15 / label_col_width, 0.5,
+            0.15 / label_col_width,
+            0.5,
             TASK_NAME_MAP.get(task.task_name, task.task_name),
-            ha="left", va="center",
-            fontsize=fontsize, fontweight="semibold",
+            ha="left",
+            va="center",
+            fontsize=fontsize,
+            fontweight="semibold",
         )
 
     sns.despine()
@@ -425,11 +434,7 @@ def _ridge_cell(
             before scaling.  This is standard ridgeline convention and avoids
             very tall ridges for narrow distributions.
     """
-    dep_vars = (
-        summary_cell.query("scope == 'contrast_rois'")["dep_var"]
-        .unique()
-        .tolist()
-    )
+    dep_vars = summary_cell.query("scope == 'contrast_rois'")["dep_var"].unique().tolist()
     if not dep_vars:
         ax.set_visible(False)
         return
@@ -441,9 +446,7 @@ def _ridge_cell(
     effective_scale = scale * len(dep_vars)
 
     for k, dv in enumerate(dep_vars):
-        vals = summary_cell.query(
-            "scope == 'contrast_rois' and dep_var == @dv"
-        )["coef"].dropna()
+        vals = summary_cell.query("scope == 'contrast_rois' and dep_var == @dv")["coef"].dropna()
 
         if len(vals) >= 2:
             kde = gaussian_kde(vals)
@@ -465,15 +468,22 @@ def _ridge_cell(
             continue
         k = pos[row["dep_var"]]
         ax.errorbar(
-            x=row["coef"], y=k,
+            x=row["coef"],
+            y=k,
             xerr=[[row["coef"] - row["ci_low"]], [row["ci_high"] - row["coef"]]],
-            fmt="o", color="tomato", capsize=3, markersize=4,
-            linewidth=1, zorder=5,
+            fmt="o",
+            color="tomato",
+            capsize=3,
+            markersize=4,
+            linewidth=1,
+            zorder=5,
         )
 
     ax.set_yticks(range(len(dep_vars)))
     ax.set_yticklabels(dep_vars, fontsize=12)
     ax.axvline(x=0, linestyle="dashed", color="lightgrey", zorder=0)
+
+
 def plot_phenotype_associations(
     summary: pd.DataFrame,
     row_labels: Optional[list] = None,
@@ -512,9 +522,12 @@ def plot_phenotype_associations(
     n_cols = len(col_labels)
 
     fig, axs = plt.subplots(
-        ncols=n_cols, nrows=n_rows, figsize=(22, 10),
+        ncols=n_cols,
+        nrows=n_rows,
+        figsize=(22, 10),
         gridspec_kw={
-            "wspace": 1.25, "hspace": 0.25,
+            "wspace": 1.25,
+            "hspace": 0.25,
             "height_ratios": [0.2] + [1] * (n_rows - 1),
             "width_ratios": [0.5] + [1] * (n_cols - 1),
         },
@@ -530,14 +543,13 @@ def plot_phenotype_associations(
             ax = axs[i, j]
 
             if j == 0:
-                ax.text(0.01, 0.5, row_display[i], fontsize=12,fontstyle="normal", weight="semibold")
+                ax.text(
+                    0.01, 0.5, row_display[i], fontsize=12, fontstyle="normal", weight="semibold"
+                )
                 ax.set_axis_off()
 
             elif i == 0:
-                ax.text(
-                    0.25, 0.5, group,
-                    fontsize=12,fontstyle="normal", weight="semibold"
-                )
+                ax.text(0.25, 0.5, group, fontsize=12, fontstyle="normal", weight="semibold")
                 ax.set_axis_off()
 
             else:
@@ -562,6 +574,7 @@ def plot_phenotype_associations(
 # Logistic regression table (binary outcomes)
 # ---------------------------------------------------------------------------
 
+
 def format_logistic_table(
     summary: pd.DataFrame,
     scope: str = "nsig_diff",
@@ -584,8 +597,8 @@ def format_logistic_table(
     """
     sub = summary.query("scope == @scope").copy()
 
-    sub["OR"]      = np.exp(sub["coef"])
-    sub["CI_low"]  = np.exp(sub["ci_low"])
+    sub["OR"] = np.exp(sub["coef"])
+    sub["CI_low"] = np.exp(sub["ci_low"])
     sub["CI_high"] = np.exp(sub["ci_high"])
     sub["OR (95% CI)"] = (
         sub["OR"].map("{:.2f}".format)
@@ -600,18 +613,24 @@ def format_logistic_table(
         sub["p_fdr"] = false_discovery_control(sub["pvalue"])
 
     return (
-        sub
-        .rename(columns={
-            "task_name": "Task",
-            "contrast":  "Contrast",
-            "dep_var":   "Outcome",
-            "pvalue":    "p",
-        })
-        .filter(items=[
-            "Task", "Contrast", "Outcome",
-            "OR (95% CI)", "p",
-            *(["p_fdr"] if fdr and len(sub) > 1 else []),
-        ])
+        sub.rename(
+            columns={
+                "task_name": "Task",
+                "contrast": "Contrast",
+                "dep_var": "Outcome",
+                "pvalue": "p",
+            }
+        )
+        .filter(
+            items=[
+                "Task",
+                "Contrast",
+                "Outcome",
+                "OR (95% CI)",
+                "p",
+                *(["p_fdr"] if fdr and len(sub) > 1 else []),
+            ]
+        )
         .replace(TASK_NAME_MAP)
         .sort_values(["Task", "Contrast", "Outcome"])
         .reset_index(drop=True)
@@ -621,6 +640,7 @@ def format_logistic_table(
 # ---------------------------------------------------------------------------
 # Figure 3 – Example neural signature feature maps
 # ---------------------------------------------------------------------------
+
 
 def plot_neural_signatures(
     tasks: dict,
@@ -657,7 +677,8 @@ def plot_neural_signatures(
         lh, rh, aseg_map, vlim = format_yabplot_data(features, paths)
 
         cortical_pl = yab.plot_vertexwise(
-            lh, rh,
+            lh,
+            rh,
             views=["left_lateral", "superior", "left_medial"],
             scalars="values",
             display_type="object",
@@ -692,13 +713,14 @@ def plot_neural_signatures(
         axes[1, i].axis("off")
 
     plt.tight_layout()
-    plt.subplots_adjust(hspace=-.5)
+    plt.subplots_adjust(hspace=-0.5)
     plt.savefig(out_path, dpi=400, bbox_inches="tight")
 
 
 # ---------------------------------------------------------------------------
 # Table 1 – Sample sizes
 # ---------------------------------------------------------------------------
+
 
 def compute_sample_size_table(
     task_objects: dict,
@@ -735,7 +757,7 @@ def compute_sample_size_table(
 
         # Age and sex are nearly identical across tasks; report the range
         ages = [s[1] for s in stats_by_task.values()]
-        sds  = [s[2] for s in stats_by_task.values()]
+        sds = [s[2] for s in stats_by_task.values()]
         pcts = [s[4] for s in stats_by_task.values()]
         age_sd = np.mean(sds)
 
@@ -759,9 +781,7 @@ def compute_sample_size_table(
         c0 = list(task.contrasts.keys())[0]
         subs = set()
         for tp in task.timepoints:
-            subs.update(
-                task.data[tp][c0]["dataset"].reset_index()["src_subject_id"].unique()
-            )
+            subs.update(task.data[tp][c0]["dataset"].reset_index()["src_subject_id"].unique())
         unique_per_task[name] = subs
 
     overall_unique = set.union(*unique_per_task.values())
@@ -800,21 +820,20 @@ def make_auc_table(summary: pd.DataFrame, task_name: str) -> pd.DataFrame:
         task_name: Task key to filter to, e.g. "nback".
     """
     sub = (
-        summary
-        .query("task == @task_name and scope == 'both'")
+        summary.query("task == @task_name and scope == 'both'")
         .assign(col=lambda x: x["timepoint"].map(_COL_MAP))
-        .assign(cell=lambda x:
-            x["mean_scores_roc_auc"].map("{:.3f}".format)
-            + " ± "
-            + x["std_scores_roc_auc"].map("{:.3f}".format)
+        .assign(
+            cell=lambda x: (
+                x["mean_scores_roc_auc"].map("{:.3f}".format)
+                + " ± "
+                + x["std_scores_roc_auc"].map("{:.3f}".format)
+            )
         )
-        .pivot(index="contrast", columns="col", values="cell")
-        [_COL_ORDER]
+        .pivot(index="contrast", columns="col", values="cell")[_COL_ORDER]
     )
     # order rows by pooled AUC descending
     pooled_order = (
-        summary
-        .query("task == @task_name and scope == 'both' and timepoint == 'pooled'")
+        summary.query("task == @task_name and scope == 'both' and timepoint == 'pooled'")
         .set_index("contrast")["mean_scores_roc_auc"]
         .sort_values(ascending=False)
         .index
@@ -822,8 +841,7 @@ def make_auc_table(summary: pd.DataFrame, task_name: str) -> pd.DataFrame:
     return sub.reindex(pooled_order)
 
 
-def make_icc_table(task, pooled_task, summary: pd.DataFrame,
-                    contrast_names: dict) -> pd.DataFrame:
+def make_icc_table(task, pooled_task, summary: pd.DataFrame, contrast_names: dict) -> pd.DataFrame:
     """Table 3 – neural signature run1-run2 ICC (95% CI), pivoted to timepoint columns.
 
     Args:
@@ -835,24 +853,23 @@ def make_icc_table(task, pooled_task, summary: pd.DataFrame,
     """
     ns_iccs = pd.concat([task.icc["ns_iccs"], pooled_task.icc["ns_iccs"]])
     sub = (
-        ns_iccs
-        .assign(col=lambda x: x["timepoint"].map(_COL_MAP))
-        .assign(cell=lambda x:
-            x["icc"].map("{:.2f}".format)
-            + " ["
-            + x["lower"].map("{:.2f}".format)
-            + ", "
-            + x["upper"].map("{:.2f}".format)
-            + "]"
+        ns_iccs.assign(col=lambda x: x["timepoint"].map(_COL_MAP))
+        .assign(
+            cell=lambda x: (
+                x["icc"].map("{:.2f}".format)
+                + " ["
+                + x["lower"].map("{:.2f}".format)
+                + ", "
+                + x["upper"].map("{:.2f}".format)
+                + "]"
+            )
         )
         .replace(contrast_names)
-        .pivot(index="contrast", columns="col", values="cell")
-        [_COL_ORDER]
+        .pivot(index="contrast", columns="col", values="cell")[_COL_ORDER]
     )
     # order rows to match AUC table (pooled AUC descending)
     pooled_order = (
-        summary
-        .query("task == @task.task_name and scope == 'both' and timepoint == 'pooled'")
+        summary.query("task == @task.task_name and scope == 'both' and timepoint == 'pooled'")
         .set_index("contrast")["mean_scores_roc_auc"]
         .sort_values(ascending=False)
         .index
@@ -863,6 +880,7 @@ def make_icc_table(task, pooled_task, summary: pd.DataFrame,
 # ---------------------------------------------------------------------------
 # Table 4 – Behavioral associations
 # ---------------------------------------------------------------------------
+
 
 def stars(p: float) -> str:
     """Significance stars for a p-value: * <.05, ** <.01, *** <.001."""
@@ -875,8 +893,9 @@ def stars(p: float) -> str:
     return ""
 
 
-def make_behavioral_table(behavior_summary: pd.DataFrame,
-                          column_labels: Optional[dict] = None) -> pd.DataFrame:
+def make_behavioral_table(
+    behavior_summary: pd.DataFrame, column_labels: Optional[dict] = None
+) -> pd.DataFrame:
     """Table 4 – behavioral associations (NS diff-score, standardized beta) by task.
 
     Args:
@@ -888,21 +907,15 @@ def make_behavioral_table(behavior_summary: pd.DataFrame,
     if column_labels is None:
         column_labels = {"nback": "EN-Back (β)", "sst": "SST (β)", "mid": "MID (β)"}
     ns = (
-        behavior_summary
-        .query("scope == 'nsig_diff'")
-        .assign(cell=lambda x:
-            x["coef"].map("{:+.3f}".format) + x["pvalue"].apply(stars)
-        )
-        .pivot(index="dep_var", columns="task_name", values="cell")
-        [["nback", "sst", "mid"]]
+        behavior_summary.query("scope == 'nsig_diff'")
+        .assign(cell=lambda x: x["coef"].map("{:+.3f}".format) + x["pvalue"].apply(stars))
+        .pivot(index="dep_var", columns="task_name", values="cell")[["nback", "sst", "mid"]]
         .rename(columns=column_labels)
     )
 
     # group rows by behavioral domain
     grouping = (
-        behavior_summary
-        .query("scope == 'nsig_diff'")
-        [["dep_var", "grouping"]]
+        behavior_summary.query("scope == 'nsig_diff'")[["dep_var", "grouping"]]
         .drop_duplicates()
         .set_index("dep_var")["grouping"]
     )
@@ -913,11 +926,11 @@ def make_behavioral_table(behavior_summary: pd.DataFrame,
 # Figure 4 – Developmental trajectories
 # ---------------------------------------------------------------------------
 
+
 def get_complete_case_subjects(task, contrast: str) -> list:
     """Return subjects with neural signature predictions at every timepoint."""
     sets = [
-        set(task.neural_signature[tp][contrast]["predictions"]
-            .reset_index()["src_subject_id"])
+        set(task.neural_signature[tp][contrast]["predictions"].reset_index()["src_subject_id"])
         for tp in task.timepoints
     ]
     return list(set.intersection(*sets))
@@ -959,14 +972,13 @@ def plot_developmental_figure(
     if task_palettes is None:
         task_palettes = {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}
 
-    tp_keys   = list(_TIMEPOINT_LABELS.keys())
+    tp_keys = list(_TIMEPOINT_LABELS.keys())
     tp_labels = list(_TIMEPOINT_LABELS.values())
-    n_tasks   = len(tasks)
+    n_tasks = len(tasks)
 
     if col_labels is None:
         col_labels = [
-            f"{TASK_NAME_MAP.get(t.task_name, t.task_name)}\n"
-            f"{focal_contrasts[t.task_name]}"
+            f"{TASK_NAME_MAP.get(t.task_name, t.task_name)}\n{focal_contrasts[t.task_name]}"
             for t in tasks
         ]
 
@@ -975,39 +987,47 @@ def plot_developmental_figure(
     for task in tasks:
         contrast_key = focal_contrasts[task.task_name]
         fm = pd.concat(
-            {tp_labels[i]: task.neural_signature[tp][contrast_key]["haufe_features"]
-             for i, tp in enumerate(tp_keys)},
+            {
+                tp_labels[i]: task.neural_signature[tp][contrast_key]["haufe_features"]
+                for i, tp in enumerate(tp_keys)
+            },
             axis=1,
         )
         corr_matrices.append(fm.corr())
-    all_off_diag = np.concatenate([
-        c.values[~np.eye(len(c), dtype=bool)] for c in corr_matrices
-    ])
+    all_off_diag = np.concatenate([c.values[~np.eye(len(c), dtype=bool)] for c in corr_matrices])
     shared_vmin = np.floor(all_off_diag.min() * 10) / 10
 
     fig, axs = plt.subplots(
-        nrows=3, ncols=n_tasks,
+        nrows=3,
+        ncols=n_tasks,
         figsize=(5 * n_tasks, 13),
         gridspec_kw={"height_ratios": [1.1, 1.4, 1.0]},
     )
 
     for j, (task, corr) in enumerate(zip(tasks, corr_matrices)):
         contrast = focal_contrasts[task.task_name]
-        palette  = task_palettes.get(task.task_name, "Blues")
-        colors   = sns.color_palette(palette, n_colors=6)
+        palette = task_palettes.get(task.task_name, "Blues")
+        colors = sns.color_palette(palette, n_colors=6)
 
         # ------------------------------------------------------------------ #
         # Row 1 – feature pattern correlation heatmap
         # ------------------------------------------------------------------ #
-        ax   = axs[0, j]
+        ax = axs[0, j]
         mask = np.triu(np.ones_like(corr, dtype=bool), k=1)  # hide upper triangle
-        show_cbar = (j == n_tasks - 1)
+        show_cbar = j == n_tasks - 1
 
         sns.heatmap(
-            corr, mask=mask, ax=ax,
-            vmin=shared_vmin, vmax=1, cmap="viridis",
-            annot=True, fmt=".3f", annot_kws={"size": 9},
-            square=True, linewidths=0.5,
+            corr,
+            mask=mask,
+            ax=ax,
+            vmin=shared_vmin,
+            vmax=1,
+            cmap="viridis",
+            annot=True,
+            fmt=".3f",
+            annot_kws={"size": 9},
+            square=True,
+            linewidths=0.5,
             cbar=show_cbar,
             cbar_kws={"shrink": 0.75, "label": "Pearson r"} if show_cbar else {},
         )
@@ -1021,18 +1041,26 @@ def plot_developmental_figure(
         # Row 2 – score development violins
         # ------------------------------------------------------------------ #
         ax = axs[1, j]
-        score_df = pd.concat([
-            task.neural_signature[tp][contrast]["predictions"][["diff"]]
-            .reset_index(level="src_subject_id", drop=True)
-            .reset_index(drop=True)
-            .assign(Timepoint=tp_labels[i])
-            for i, tp in enumerate(tp_keys)
-        ], ignore_index=True)
+        score_df = pd.concat(
+            [
+                task.neural_signature[tp][contrast]["predictions"][["diff"]]
+                .reset_index(level="src_subject_id", drop=True)
+                .reset_index(drop=True)
+                .assign(Timepoint=tp_labels[i])
+                for i, tp in enumerate(tp_keys)
+            ],
+            ignore_index=True,
+        )
 
         sns.violinplot(
-            data=score_df, x="Timepoint", y="diff",
-            order=tp_labels, ax=ax,
-            palette=palette, inner=None, alpha=0.7,
+            data=score_df,
+            x="Timepoint",
+            y="diff",
+            order=tp_labels,
+            ax=ax,
+            palette=palette,
+            inner=None,
+            alpha=0.7,
         )
         means = (
             score_df.groupby("Timepoint", sort=False)["diff"]
@@ -1040,8 +1068,15 @@ def plot_developmental_figure(
             .reindex(tp_labels)
         )
         ax.errorbar(
-            range(len(tp_labels)), means["mean"], yerr=means["sem"],
-            fmt="o-", color="black", capsize=4, linewidth=1.5, markersize=5, zorder=5,
+            range(len(tp_labels)),
+            means["mean"],
+            yerr=means["sem"],
+            fmt="o-",
+            color="black",
+            capsize=4,
+            linewidth=1.5,
+            markersize=5,
+            zorder=5,
         )
         ax.axhline(0, linestyle="--", color="lightgrey", zorder=0)
         ax.set_xlabel("")
@@ -1055,20 +1090,20 @@ def plot_developmental_figure(
         # ------------------------------------------------------------------ #
         ax = axs[2, j]
         icc_result = compute_timepoint_icc(task, contrast)
-        ns_icc     = icc_result["ns_icc"]
-        brain_icc  = icc_result["brain_icc"]
+        ns_icc = icc_result["ns_icc"]
+        brain_icc = icc_result["brain_icc"]
 
         vals = brain_icc["icc"].dropna().values
         if len(vals) >= 2:
             x_grid = np.linspace(-0.15, 1.0, 300)
-            y_kde  = gaussian_kde(vals)(x_grid)
+            y_kde = gaussian_kde(vals)(x_grid)
             ax.fill_between(x_grid, 0, y_kde, alpha=0.6, color=colors[3])
             ax.plot(x_grid, y_kde, color=colors[3], linewidth=1.0)
 
         # NS score ICC as vertical line + shaded CI
         ns_val = ns_icc["icc"].values[0]
-        ns_lo  = ns_icc["lower"].values[0]
-        ns_hi  = ns_icc["upper"].values[0]
+        ns_lo = ns_icc["lower"].values[0]
+        ns_hi = ns_icc["upper"].values[0]
         ax.axvspan(ns_lo, ns_hi, alpha=0.25, color="black", zorder=4, label="NS score ICC 95% CI")
         ax.axvline(ns_val, color="black", linewidth=1.5, zorder=5, label="NS score ICC")
 
@@ -1094,6 +1129,7 @@ def plot_developmental_figure(
 # Table 6 – Developmental trajectories (all contrasts)
 # ---------------------------------------------------------------------------
 
+
 def make_developmental_table(
     tasks: list,
     contrast_names: Optional[dict] = None,
@@ -1108,7 +1144,7 @@ def make_developmental_table(
         compute_icc: If True (default), compute timepoint ICCs for all contrasts.
             Set False to skip ICC columns for a faster preview.
     """
-    tp_keys   = list(_TIMEPOINT_LABELS.keys())
+    tp_keys = list(_TIMEPOINT_LABELS.keys())
     tp_labels = list(_TIMEPOINT_LABELS.values())
     tp_abbrev = ["BL", "Y2", "Y4", "Y6"]
     adj_pairs = [(0, 1), (1, 2), (2, 3)]
@@ -1117,11 +1153,7 @@ def make_developmental_table(
     for task in tasks:
         task_label = TASK_NAME_MAP.get(task.task_name, task.task_name)
         for contrast in task.contrasts:
-            contrast_label = (
-                contrast_names.get(contrast, contrast)
-                if contrast_names
-                else contrast
-            )
+            contrast_label = contrast_names.get(contrast, contrast) if contrast_names else contrast
             row = {"Task": task_label, "Contrast": contrast_label}
 
             # --- complete cases ---
@@ -1145,14 +1177,14 @@ def make_developmental_table(
             for i, tp in enumerate(tp_keys):
                 scores = task.neural_signature[tp][contrast]["predictions"]["diff"]
                 mean = scores.mean()
-                se   = scores.sem()
+                se = scores.sem()
                 row[f"NS {tp_labels[i]}"] = f"{mean:.2f} ± {se:.2f}"
 
             # --- timepoint ICC ---
             if compute_icc:
                 icc_result = compute_timepoint_icc(task, contrast)
-                ns_icc     = icc_result["ns_icc"]
-                brain_icc  = icc_result["brain_icc"]
+                ns_icc = icc_result["ns_icc"]
+                brain_icc = icc_result["brain_icc"]
 
                 row["NS Timepoint ICC"] = (
                     f"{ns_icc['icc'].iloc[0]:.2f}"
@@ -1160,11 +1192,9 @@ def make_developmental_table(
                     f"–{ns_icc['upper'].iloc[0]:.2f}]"
                 )
                 med = brain_icc["icc"].median()
-                q1  = brain_icc["icc"].quantile(0.25)
-                q3  = brain_icc["icc"].quantile(0.75)
-                row["Brain ROI ICC (Median [IQR])"] = (
-                    f"{med:.2f} [{q1:.2f}–{q3:.2f}]"
-                )
+                q1 = brain_icc["icc"].quantile(0.25)
+                q3 = brain_icc["icc"].quantile(0.75)
+                row["Brain ROI ICC (Median [IQR])"] = f"{med:.2f} [{q1:.2f}–{q3:.2f}]"
 
             rows.append(row)
 

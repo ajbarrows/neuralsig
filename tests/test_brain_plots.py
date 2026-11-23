@@ -8,11 +8,13 @@ from brain_signature.brain_plots import load_polydata_paths, map_abcd_to_freesur
 
 
 def test_destrieux_mapping_splits_hemispheres():
-    s = pd.Series({
-        "destrieux_g_and_s_frontomargin.lh": 1.0,
-        "destrieux_g_and_s_frontomargin.rh": 2.0,
-        "aseg_thalamus.proper.lh": 3.0,
-    })
+    s = pd.Series(
+        {
+            "destrieux_g_and_s_frontomargin.lh": 1.0,
+            "destrieux_g_and_s_frontomargin.rh": 2.0,
+            "aseg_thalamus.proper.lh": 3.0,
+        }
+    )
     lh, rh = map_abcd_to_freesurfer(s, atlas="destrieux")
     assert lh.to_dict() == {"G_and_s_frontomargin": 1.0}
     assert rh.to_dict() == {"G_and_s_frontomargin": 2.0}

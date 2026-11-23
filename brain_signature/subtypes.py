@@ -23,11 +23,11 @@ import re
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
-import statsmodels.formula.api as smf
 from scipy.stats import spearmanr
+import seaborn as sns
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
+import statsmodels.formula.api as smf
 
 # ---------------------------------------------------------------------------
 # Fitting helpers
@@ -71,9 +71,9 @@ def _safe_colname(col):
 def _lme_by_phenotype(df, outcome_col):
     """Mixed model: ``outcome ~ cluster * eventname`` with subject random intercept."""
     safe = _safe_colname(outcome_col)
-    data = (
-        df.rename(columns={outcome_col: safe}) if safe != outcome_col else df.copy()
-    ).dropna(subset=[safe, "cluster", "eventname", "src_subject_id"])
+    data = (df.rename(columns={outcome_col: safe}) if safe != outcome_col else df.copy()).dropna(
+        subset=[safe, "cluster", "eventname", "src_subject_id"]
+    )
     return smf.mixedlm(
         f"{safe} ~ cluster * eventname", data=data, groups=data["src_subject_id"]
     ).fit(reml=True)
@@ -94,8 +94,7 @@ def pivot_phenotypes_wide(behavioral_long, phenotypes):
 def _nsig_predictions(task, contrast):
     """Neural-signature scores (diff) across all timepoints as a flat DataFrame."""
     return pd.concat(
-        task.neural_signature[tpt][contrast]["predictions"]["diff"]
-        for tpt in task.timepoints
+        task.neural_signature[tpt][contrast]["predictions"]["diff"] for tpt in task.timepoints
     ).reset_index()  # columns: src_subject_id, eventname, diff
 
 
@@ -179,9 +178,7 @@ def compute_phenotype_subtype_data(
 
     # subjects with complete phenotype data at all requested timepoints
     wide_pheno = pivot_phenotypes_wide(
-        behavioral_long[
-            behavioral_long.index.get_level_values("eventname").isin(timepoints)
-        ],
+        behavioral_long[behavioral_long.index.get_level_values("eventname").isin(timepoints)],
         phenotypes,
     )
     print(f"{len(wide_pheno)} subjects with complete phenotype data")
@@ -272,6 +269,7 @@ def _prepare_subtype_frame(data, mappings, higher_is_better):
 
 def _within_subtype_rho(clusters, pheno, sign):
     """Per-subtype Spearman correlation of (sign-adjusted) performance with NS score."""
+
     def _rho(g):
         g = g[[pheno, "diff"]].dropna()
         return spearmanr(sign * g[pheno], g["diff"]).statistic if len(g) > 2 else np.nan
@@ -340,8 +338,15 @@ def plot_concordance(
         # row 0 - task-performance trajectories by subtype
         ax1 = axs[0, j] if n_tasks > 1 else axs[0]
         sns.pointplot(
-            clusters, x="eventname", y=pheno, hue="subtype", hue_order=hue_order,
-            order=tp_order, palette=palette, ax=ax1, legend=False,
+            clusters,
+            x="eventname",
+            y=pheno,
+            hue="subtype",
+            hue_order=hue_order,
+            order=tp_order,
+            palette=palette,
+            ax=ax1,
+            legend=False,
         )
         arrow = "↑ better" if sign == 1 else "↓ better"
         ax1.set_title(f"{pheno_label}  ({arrow})", fontsize=10)
@@ -351,8 +356,15 @@ def plot_concordance(
         # row 1 - neural signature trajectories by subtype
         ax0 = axs[1, j] if n_tasks > 1 else axs[1]
         sns.pointplot(
-            clusters, x="eventname", y="diff", hue="subtype", hue_order=hue_order,
-            order=tp_order, palette=palette, ax=ax0, legend=(j == 0),
+            clusters,
+            x="eventname",
+            y="diff",
+            hue="subtype",
+            hue_order=hue_order,
+            order=tp_order,
+            palette=palette,
+            ax=ax0,
+            legend=(j == 0),
         )
         ax0.set_title(f"{task_label} {contrast}\nNeural Signature Scores", fontsize=11)
         ax0.set_xlabel("")
@@ -363,15 +375,30 @@ def plot_concordance(
         ax0.set_ylim(ymin, ymax + 0.18 * (ymax - ymin))
         ax0.annotate(
             f"individual-level correlation\nwith task performance ρ={rho:.2f}",
-            xy=(0.03, 0.94), xycoords="axes fraction", fontsize=9, va="top",
+            xy=(0.03, 0.94),
+            xycoords="axes fraction",
+            fontsize=9,
+            va="top",
             style="italic",
         )
         if j == 0 and ax0.get_legend():
             h, _ = ax0.get_legend_handles_labels()
-            ax0.legend(h, labels, title="Performance\nsubtype", fontsize=8,
-                       title_fontsize=8, loc="lower right")
-            ax1.legend(h, labels, title="Performance\nsubtype", fontsize=8,
-                       title_fontsize=8, loc="upper right")
+            ax0.legend(
+                h,
+                labels,
+                title="Performance\nsubtype",
+                fontsize=8,
+                title_fontsize=8,
+                loc="lower right",
+            )
+            ax1.legend(
+                h,
+                labels,
+                title="Performance\nsubtype",
+                fontsize=8,
+                title_fontsize=8,
+                loc="upper right",
+            )
 
     sns.despine()
     if save_path:
@@ -419,25 +446,23 @@ def compute_subtype_correlation_table(data_list, mappings, higher_is_better=None
             _prepare_subtype_frame(data, mappings, higher_is_better)
         )
 
-        group_means = (
-            clusters.groupby(["subtype", "eventname"])[[pheno, "diff"]]
-            .mean()
-            .dropna()
-        )
+        group_means = clusters.groupby(["subtype", "eventname"])[[pheno, "diff"]].mean().dropna()
         between_r, between_p = spearmanr(sign * group_means[pheno], group_means["diff"])
 
         within = _within_subtype_rho(clusters, pheno, sign)
 
-        rows.append(dict(
-            task=task_label,
-            contrast=contrast_label,
-            phenotype=pheno_label,
-            n_subtypes=n_clusters,
-            n_group_points=len(group_means),
-            between_subtype_r=between_r,
-            between_subtype_p=between_p,
-            within_subtype_rho=within.mean(),
-        ))
+        rows.append(
+            dict(
+                task=task_label,
+                contrast=contrast_label,
+                phenotype=pheno_label,
+                n_subtypes=n_clusters,
+                n_group_points=len(group_means),
+                between_subtype_r=between_r,
+                between_subtype_p=between_p,
+                within_subtype_rho=within.mean(),
+            )
+        )
 
     return pd.DataFrame(rows)
 
@@ -468,8 +493,11 @@ def plot_subtype_diagnostics(
         figsize = (12, 3 * n_tasks)
 
     fig, axs = plt.subplots(
-        nrows=n_tasks, ncols=3, figsize=figsize,
-        gridspec_kw={"hspace": 0.45, "wspace": 0.3}, squeeze=False,
+        nrows=n_tasks,
+        ncols=3,
+        figsize=figsize,
+        gridspec_kw={"hspace": 0.45, "wspace": 0.3},
+        squeeze=False,
     )
 
     for i, data in enumerate(data_list):
@@ -495,17 +523,19 @@ def plot_subtype_diagnostics(
         if ari_dists:
             ks = sorted(ari_dists)
             ax_ari.boxplot(
-                [ari_dists[k] for k in ks], positions=range(len(ks)),
-                widths=0.6, showfliers=False,
+                [ari_dists[k] for k in ks],
+                positions=range(len(ks)),
+                widths=0.6,
+                showfliers=False,
             )
             ax_ari.set_xticks(range(len(ks)))
             ax_ari.set_xticklabels([str(k) for k in ks])
             if n_clusters in ks:
-                ax_ari.axvline(ks.index(n_clusters), color="red", linestyle="--",
-                               alpha=0.6)
+                ax_ari.axvline(ks.index(n_clusters), color="red", linestyle="--", alpha=0.6)
         else:
-            ax_ari.text(0.5, 0.5, "no ARI runs", ha="center", va="center",
-                        transform=ax_ari.transAxes)
+            ax_ari.text(
+                0.5, 0.5, "no ARI runs", ha="center", va="center", transform=ax_ari.transAxes
+            )
         ax_ari.set(xlabel="k", ylabel="ARI", title=f"{task_label} — Stability (ARI)")
 
     sns.despine()

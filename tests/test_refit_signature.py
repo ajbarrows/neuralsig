@@ -1,7 +1,8 @@
-"""End-to-end check of grouped splits, the refit signature and out-of-fold scores.
+"""End-to-end check of family-grouped splits, the refit signature and out-of-fold scores.
 
 Runs the real BPt pipeline (residualizer, elastic net, param search) on a small
-synthetic dataset shaped like the task data: one row per participant x condition.
+synthetic dataset shaped like the task data: one row per participant x condition,
+with participants in sibling pairs, singleton families, or no recorded family.
 """
 
 import numpy as np
@@ -16,6 +17,12 @@ CONTRAST = "cs-cg"
 COND1, COND0 = f"{TASK}_cs", f"{TASK}_cg"
 N_SUBJECTS = 60
 N_ROIS = 4
+
+# S000-S039: 20 sibling pairs; S040-S054: singleton families; S055-S059: no family ID
+FAMILY = pd.Series(
+    {f"S{s:03d}": f"F{s // 2:03d}" if s < 40 else f"F{s:03d}" for s in range(55)},
+    name="family_id",
+)
 
 
 def _synthetic_frame(seed=0):
@@ -56,7 +63,7 @@ def task():
 
     df = _synthetic_frame()
     covars = df[["age", "scanner", "site"]]
-    t.data[TIMEPOINT] = {CONTRAST: t._prepare_data(df, covars)}
+    t.data[TIMEPOINT] = {CONTRAST: t._prepare_data(df, covars, family=FAMILY)}
     t.set_test_split()
 
     t.fit_all_models(filepaths=None, n_jobs=1)
@@ -69,6 +76,21 @@ def _participants(index):
     return {i[0] for i in index}
 
 
+def _families(index):
+    """Family of each row's participant; participants without one are their own family."""
+    return {FAMILY.get(i[0], f"solo_{i[0]}") for i in index}
+
+
+def test_group_column_holds_family_ids(task):
+    ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
+    groups = ds[GROUP_COL]
+    subjects = ds.index.get_level_values("src_subject_id")
+    # sibling pair shares a group; a participant without a family ID gets their own
+    assert groups[subjects == "S000"].iloc[0] == groups[subjects == "S001"].iloc[0]
+    assert groups[subjects == "S002"].iloc[0] != groups[subjects == "S000"].iloc[0]
+    assert groups.nunique() == 20 + 15 + 5
+
+
 def test_group_column_is_not_a_feature(task):
     ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
     X, _ = ds[["both", "target"]].get_Xy()
@@ -76,16 +98,17 @@ def test_group_column_is_not_a_feature(task):
     assert GROUP_COL not in X.columns
 
 
-def test_test_split_keeps_participants_together(task):
+def test_test_split_keeps_families_together(task):
     ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
+    assert not _families(ds.train_subjects) & _families(ds.test_subjects)
     assert not _participants(ds.train_subjects) & _participants(ds.test_subjects)
 
 
-def test_cv_folds_keep_participants_together(task):
+def test_cv_folds_keep_families_together(task):
     for scope in ["both", "run1", "run2"]:
         res = task.model_results[TIMEPOINT][CONTRAST][scope]
         for train, val in zip(res.train_subjects, res.val_subjects):
-            assert not _participants(train) & _participants(val)
+            assert not _families(train) & _families(val)
 
 
 def test_refit_uses_training_participants_only(task):
@@ -162,11 +185,11 @@ def _find_search(obj, seen=None):
     return None
 
 
-def test_inner_param_search_keeps_participants_together(task):
+def test_inner_param_search_keeps_families_together(task):
     search = _find_search(task.refit_models[TIMEPOINT][CONTRAST]["estimator"])
     assert search is not None and len(search.cv_subjects) == 3
     for train, val in search.cv_subjects:
-        assert not _participants(train) & _participants(val)
+        assert not _families(train) & _families(val)
 
 
 # --- sample-size sensitivity: same training split as the refit reference -------------
@@ -226,3 +249,44 @@ def test_sensitivity_seeds_are_reproducible_across_processes():
         for salt in ["1", "2"]
     }
     assert len(seeds) == 1
+
+
+# --- family ID loading -----------------------------------------------------------------
+
+
+def test_missing_family_file_stops_loading(tmp_path):
+    t = BaseTask.__new__(BaseTask)
+    with pytest.raises(FileNotFoundError, match="grouped by family"):
+        t._load_family({"family": str(tmp_path / "nope.parquet")})
+
+
+def _write_family_source(path, rows):
+    pd.DataFrame(rows, columns=["participant_id", "session_id", "fam"]).to_parquet(path)
+
+
+def test_load_family_ids_collapses_sessions(tmp_path):
+    from brain_signature.data import load_family_ids
+
+    src, out = tmp_path / "src.parquet", tmp_path / "family.parquet"
+    _write_family_source(
+        src,
+        [
+            ("sub-A", "ses-00A", 7),
+            ("sub-A", "ses-02A", 7),
+            ("sub-B", "ses-00A", 7),
+            ("sub-C", "ses-00A", None),
+        ],
+    )
+    family = load_family_ids(str(src), str(out), {"fam": "family_id"})
+
+    assert family.to_dict() == {"NDAR_INVA": "7", "NDAR_INVB": "7"}
+    assert pd.read_parquet(out)["family_id"].to_dict() == family.to_dict()
+
+
+def test_load_family_ids_rejects_conflicting_ids(tmp_path):
+    from brain_signature.data import load_family_ids
+
+    src = tmp_path / "src.parquet"
+    _write_family_source(src, [("sub-A", "ses-00A", 1), ("sub-A", "ses-02A", 2)])
+    with pytest.raises(ValueError, match="more than one family ID"):
+        load_family_ids(str(src), str(tmp_path / "out.parquet"), {"fam": "family_id"})

@@ -4,7 +4,7 @@
 #
 # Submits every stage as SLURM jobs, each waiting only on the jobs whose outputs it reads:
 #
-#   1   data          load + preprocess tabulated data              (no deps)
+#   1   data          tabulated data + family IDs (needed by every fit) (no deps)
 #   2a  nsig          per-timepoint neural signature models         ← 1
 #   2b  nsig_pooled   pooled-timepoint models                       ← 1
 #   2c  nsig_cc       complete-case models                          ← 1

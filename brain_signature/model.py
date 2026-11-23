@@ -49,24 +49,45 @@ def haufe_transform(X, y_pred, chunk_size=10000):
         return result / n
 
 
-# Every split (train/test, outer CV, inner param-search CV) keeps all of a participant's
-# rows together. BPt treats each index row (src_subject_id, eventname, cond) as its own
-# "subject", so without this a participant's condition rows (and, in pooled models,
-# timepoints) can land on opposite sides of a split.
-GROUP_COL = "subject_group"
+# Every split (train/test, outer CV, inner param-search CV) keeps whole families
+# together, and so each participant's rows too. BPt treats each index row
+# (src_subject_id, eventname, cond) as its own "subject"; without grouping, a
+# participant's condition rows (and pooled timepoints), or siblings, can land on
+# opposite sides of a split.
+GROUP_COL = "split_group"
 
 
 def group_strategy() -> bp.CVStrategy:
-    """CV strategy that preserves participants (GROUP_COL) within folds."""
+    """CV strategy that keeps each GROUP_COL value (a family) within one fold."""
     return bp.CVStrategy(groups=GROUP_COL)
 
 
-def add_subject_groups(ds: bp.Dataset) -> bp.Dataset:
-    """Add GROUP_COL (a copy of src_subject_id) as a categorical non-input column."""
-    if GROUP_COL not in list(ds):
-        ds[GROUP_COL] = ds.index.get_level_values("src_subject_id")
-        ds.set_role(GROUP_COL, "non input", inplace=True)
-        ds.ordinalize(GROUP_COL, inplace=True)
+def add_split_groups(ds: bp.Dataset, family: pd.Series | None = None) -> bp.Dataset:
+    """Add GROUP_COL as a categorical non-input column: each row's family ID.
+
+    family maps src_subject_id -> family_id. Participants missing from it become
+    their own family. Without family (older pickles), groups are participants.
+    Does nothing if the column already exists.
+    """
+    if GROUP_COL in list(ds):
+        return ds
+
+    subjects = pd.Series(ds.index.get_level_values("src_subject_id"), index=ds.index)
+    if family is None:
+        groups = subjects
+    else:
+        groups = subjects.map(family)
+        missing = groups.isna()
+        if missing.any():
+            logger.info(
+                f"{subjects[missing].nunique()} participants have no family ID; "
+                "each is treated as its own family"
+            )
+        groups = groups.where(~missing, "solo_" + subjects)
+
+    ds[GROUP_COL] = groups.astype(str).to_numpy()
+    ds.set_role(GROUP_COL, "non input", inplace=True)
+    ds.ordinalize(GROUP_COL, inplace=True)
     return ds
 
 
@@ -182,7 +203,18 @@ class BaseTask:
 
         return scopes
 
-    def _prepare_data(self, df, covars, targets=["condition"]):
+    def _load_family(self, filepaths) -> pd.Series:
+        """src_subject_id -> family_id, written by data.load_family_ids()."""
+        path = filepaths.get("family")
+        if path is None or not Path(path).exists():
+            raise FileNotFoundError(
+                f"Family IDs not found at {path!r}. Run brain_signature/data.py "
+                "(load_family_ids) first: splits are grouped by family so siblings never "
+                "fall on both sides of a split."
+            )
+        return pd.read_parquet(path)["family_id"]
+
+    def _prepare_data(self, df, covars, family=None, targets=["condition"]):
         # need to uniquely index a `bp.Dataset` object
         idx = ["src_subject_id", "eventname", "cond"]
         df = df.reset_index().set_index(idx)
@@ -195,7 +227,7 @@ class BaseTask:
             ds.add_scope(v, k, inplace=True)
 
         ds.ordinalize(["scanner", "site"], inplace=True)
-        add_subject_groups(ds)
+        add_split_groups(ds, family)
 
         return {"dataset": ds.dropna(), "scopes": scopes}
 
@@ -221,7 +253,7 @@ class BaseTask:
             for contrast in self.contrasts.keys():
                 print(f"Splitting {timepoint}/{contrast}")
 
-                ds = add_subject_groups(self.data[timepoint][contrast]["dataset"])
+                ds = add_split_groups(self.data[timepoint][contrast]["dataset"])
                 ds.set_test_split(
                     test_prop,
                     cv_strategy=group_strategy(),
@@ -248,6 +280,7 @@ class BaseTask:
 
     def _load_data(self, filepaths, complete_cases=False, pool_timepoints=False):
         covars = self._load_covars(filepaths)
+        family = self._load_family(filepaths)
 
         image = f"imgincl_{self.task_name}_include"  # includes behavior
         # behavior = f'include_{self.task_name}_behavior'
@@ -318,7 +351,7 @@ class BaseTask:
                         .pipe(binarize, cond1, cond0)
                     )
 
-                    self.data[timepoint][key] = self._prepare_data(df, covars)
+                    self.data[timepoint][key] = self._prepare_data(df, covars, family=family)
 
             if complete_cases:
                 self.find_complete_cases()
@@ -337,7 +370,7 @@ class BaseTask:
                     .pipe(ensure_unique, cond1, cond0)
                     .pipe(binarize, cond1, cond0)
                 )
-                self.data["pooled"][key] = self._prepare_data(df, covars)
+                self.data["pooled"][key] = self._prepare_data(df, covars, family=family)
                 self.model_results["pooled"][key] = None
 
         self.set_test_split()
@@ -493,7 +526,7 @@ class BaseTask:
         """
         default_dataset, scopes = self.data[timepoint][contrast].values()
         dataset = default_dataset if dataset is None else dataset
-        add_subject_groups(dataset)  # older pickled datasets predate the group column
+        add_split_groups(dataset)  # older pickled datasets predate the group column
 
         pipe_spec = self._define_regression_pipeline(dataset, scopes)
         # ps.scope must match the columns we actually extract below (dataset[[scope,

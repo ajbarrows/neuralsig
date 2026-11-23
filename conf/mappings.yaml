@@ -135,6 +135,11 @@ covariates:
   ab_g_dyn__visit_age: 'age'
   ab_g_dyn__design_site: 'site'
 
+# Family ID, used only to keep families together in train/test and CV splits
+# (never as a covariate). Static study-design variable; rel_family_id in ABCD 5.x.
+family:
+  ab_g_stc__design_id__fam: 'family_id'
+
 
 behavioral:
   upps:

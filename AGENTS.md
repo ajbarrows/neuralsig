@@ -102,10 +102,11 @@ Run Python with `uv run python ...`. Ruff line length is 99.
 - `BaseTask(task_name, timepoints, contrasts)` holds results as nested dicts,
   `{timepoint: {contrast: ...}}`, in `model_results`, `neural_signature` and `data`;
   `compute_neural_signature()` applies the Haufe transform to cached fold estimators (no re-fit).
-- Splits are participant-grouped: `_prepare_data()` adds a non-input `subject_group` column, and
-  the test split, outer 5-fold CV and inner param-search CV all use
-  `model.group_strategy()`. BPt otherwise treats each (subject, eventname, cond) row as its own
-  subject.
+- Splits are family-grouped: `_prepare_data()` adds a non-input `split_group` column holding
+  each row's family ID (`mappings.yaml` → `family`; built into `family.parquet` by
+  `data.load_family_ids()`; never a covariate). The test split, outer 5-fold CV and inner
+  param-search CV all use `model.group_strategy()`, so siblings, and each participant's rows,
+  never fall on both sides of a split. Participants without a family ID are their own family.
 - Signatures (`signature_method="refit"`): CV fits estimate performance only. The Haufe map
   comes from `fit_refit_models()` (one tuned fit on the training split), and `predictions` /
   `diff` are out-of-fold (`get_oof_predictions()`; test participants get the fold-model mean).

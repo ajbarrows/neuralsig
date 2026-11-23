@@ -42,6 +42,9 @@ cortical_thickness: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_smrip102.csv
 ### PROCESSED ###
 
 covariates: ../data/processed/covariates.parquet
+# family IDs for split grouping: built from family_source by data.py (load_family_ids)
+family_source: ../data/raw/6.0.parquet
+family: ../data/processed/family.parquet
 behavioral: ../data/processed/behavioral.parquet
 task_specific_behavioral: ../data/processed/task_specific_behavioral.parquet
 sst_qc: "../data/processed/sst_qc.parquet"

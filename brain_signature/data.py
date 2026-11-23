@@ -506,6 +506,37 @@ def join_imageincl(covars: pd.DataFrame, filepaths: dict):
     )
 
 
+def load_family_ids(fpath_in: str, fpath_out: str, variables: dict) -> pd.Series:
+    """Write one family ID per participant, for grouping train/test and CV splits.
+
+    Family ID is a static variable, so rows from any session are collapsed to a single
+    value per participant; a participant with more than one distinct family ID raises.
+    Participants with no family ID are left out (the model treats them as families of one).
+    """
+    if len(variables) != 1:
+        raise ValueError("mappings['family'] must map exactly one column to 'family_id'")
+
+    df = (
+        pd_query_parquet(fpath_in, columns=variables)
+        .assign(src_subject_id=lambda x: x["src_subject_id"].str.replace("sub-", "NDAR_INV"))
+        .dropna(subset=["family_id"])
+    )
+    ids = df["family_id"]
+    # numeric IDs with missing values load as float (7 -> 7.0); keep them whole numbers
+    if pd.api.types.is_float_dtype(ids) and (ids % 1 == 0).all():
+        ids = ids.astype("int64")
+    df = df.assign(family_id=ids.astype(str))
+    per_subject = df.groupby("src_subject_id")["family_id"].unique()
+    conflicts = per_subject[per_subject.map(len) > 1]
+    if len(conflicts):
+        raise ValueError(f"{len(conflicts)} participants have more than one family ID")
+
+    family = per_subject.map(lambda ids: ids[0]).rename("family_id")
+    family.to_frame().to_parquet(fpath_out)
+    print(f"Saved {family.size} family IDs ({family.nunique()} families) to {fpath_out}")
+    return family
+
+
 if __name__ == "__main__":
     filepaths = load_yaml("../conf/filepaths.yaml")
     mappings = load_yaml("../conf/mappings.yaml")
@@ -556,6 +587,8 @@ if __name__ == "__main__":
     #         )
 
     # # task-specific behavioral
+    load_family_ids(filepaths["family_source"], filepaths["family"], mappings["family"])
+
     load_tabular(
         filepaths["abcd6"],
         filepaths["task_specific_behavioral"],

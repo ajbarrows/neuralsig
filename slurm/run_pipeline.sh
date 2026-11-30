@@ -29,7 +29,7 @@
 #   bash run_pipeline.sh --submit           # submit
 #   bash run_pipeline.sh --submit --no-deps # submit enabled stages without dependencies
 #
-# Toggle stages and tasks below. Disabled upstream stages are simply not waited on, so
+# Toggle stages and tasks below, or per run from the environment (RUN_DATA=false ...). Disabled upstream stages are simply not waited on, so
 # you can re-run e.g. only the plots against existing models.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -49,21 +49,21 @@ for arg in "$@"; do
     esac
 done
 
-# ── Stage toggles ─────────────────────────────────────────────────────────────
-RUN_DATA=true
-RUN_NSIG=true
-RUN_NSIG_POOLED=true
-RUN_NSIG_CC=true
-RUN_SENSITIVITY=true
-RUN_BEHAVIORAL=true
-RUN_BEHAVIORAL_POOLED=true
-RUN_LONGITUDINAL=true
-RUN_SUBTYPES=true
-RUN_JOINT=true
-RUN_PLOTS=true
-RUN_CC_PLOTS=true
-RUN_PAPER=true
-RUN_SUPPLEMENT=true
+# ── Stage toggles (override from the environment, e.g. RUN_DATA=false bash run_pipeline.sh) ──
+RUN_DATA=${RUN_DATA:-true}
+RUN_NSIG=${RUN_NSIG:-true}
+RUN_NSIG_POOLED=${RUN_NSIG_POOLED:-true}
+RUN_NSIG_CC=${RUN_NSIG_CC:-true}
+RUN_SENSITIVITY=${RUN_SENSITIVITY:-true}
+RUN_BEHAVIORAL=${RUN_BEHAVIORAL:-true}
+RUN_BEHAVIORAL_POOLED=${RUN_BEHAVIORAL_POOLED:-true}
+RUN_LONGITUDINAL=${RUN_LONGITUDINAL:-true}
+RUN_SUBTYPES=${RUN_SUBTYPES:-true}
+RUN_JOINT=${RUN_JOINT:-true}
+RUN_PLOTS=${RUN_PLOTS:-true}
+RUN_CC_PLOTS=${RUN_CC_PLOTS:-true}
+RUN_PAPER=${RUN_PAPER:-true}
+RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 
 TASKS=(mid sst nback)
 

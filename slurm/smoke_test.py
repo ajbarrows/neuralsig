@@ -1,13 +1,15 @@
 """Pre-flight smoke test for the neural signature fit path, on real data.
 
 Fits one N-Back contrast at baseline through the family-grouped split, CV, refit,
-out-of-fold scoring and ICCs. Prints only pass/fail checks, counts and timings, and
-saves nothing, so it is safe to run before submitting run_pipeline.sh:
+out-of-fold scoring, ICCs, export and pickling (to a temporary directory). Prints only
+pass/fail checks, counts and timings, and saves nothing, so it is safe to run before
+submitting run_pipeline.sh:
 
     sbatch --partition=short --time=1:00:00 --mem=32G --cpus-per-task=8 \\
         --output=logs/smoke_test_%j.out --wrap="uv run python smoke_test.py"
 """
 
+import tempfile
 import time
 import warnings
 
@@ -60,6 +62,12 @@ def main():
     )
     task.compute_iccs()
     print("CHECK iccs computed:", bool(task.icc))
+
+    # the last steps of fit_neuralsig.py, written to a throwaway directory
+    with tempfile.TemporaryDirectory() as tmp:
+        task.write_neural_signature(savepath=tmp)
+        task.save({"nsig_model_path": f"{tmp}/"}, append="_smoke")
+    print("CHECK export + pickle: True")
     print(f"TIME total: {time.time() - t0:.0f}s")
     print("SMOKE OK")
 

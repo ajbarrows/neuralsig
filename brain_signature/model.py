@@ -919,8 +919,16 @@ class BaseTask:
 
                 res = self.neural_signature[timepoint][contrast]
 
+                # tables (features, haufe_features, predictions, prediction_source) get a
+                # CSV each; scalars (method, refit_test_auc) go together in metadata.csv
+                metadata = {}
                 for key, value in res.items():
-                    value.to_csv(fstem.joinpath(f"{key}.csv"))
+                    if hasattr(value, "to_csv"):
+                        value.to_csv(fstem.joinpath(f"{key}.csv"))
+                    else:
+                        metadata[key] = value
+                if metadata:
+                    pd.Series(metadata, name="value").to_csv(fstem.joinpath("metadata.csv"))
 
     def get_avg_activation(
         self,

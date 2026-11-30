@@ -25,10 +25,10 @@ FAMILY = pd.Series(
 )
 
 
-def _synthetic_frame(seed=0):
+def _synthetic_frame(seed=0, eventnames=(TIMEPOINT,)):
     rng = np.random.default_rng(seed)
     rows = []
-    for s in range(N_SUBJECTS):
+    for s, eventname in ((s, e) for s in range(N_SUBJECTS) for e in eventnames):
         subject_offset = rng.normal(size=N_ROIS)  # participant-specific pattern
         covs = dict(
             age=rng.normal(10, 1),
@@ -36,7 +36,7 @@ def _synthetic_frame(seed=0):
             site=rng.choice(["s1", "s2", "s3"]),
         )
         for cond, label in [(COND1, 1), (COND0, 0)]:
-            row = dict(src_subject_id=f"S{s:03d}", eventname=TIMEPOINT, cond=cond, **covs)
+            row = dict(src_subject_id=f"S{s:03d}", eventname=eventname, cond=cond, **covs)
             for scope in ["all", "run1", "run2"]:
                 signal = subject_offset + rng.normal(scale=0.5, size=N_ROIS)
                 signal[0] += 1.5 * label  # roi0 higher in condition_1
@@ -290,3 +290,67 @@ def test_load_family_ids_rejects_conflicting_ids(tmp_path):
     _write_family_source(src, [("sub-A", "ses-00A", 1), ("sub-A", "ses-02A", 2)])
     with pytest.raises(ValueError, match="more than one family ID"):
         load_family_ids(str(src), str(tmp_path / "out.parquet"), {"fam": "family_id"})
+
+
+# --- end of fit_neuralsig.py: export and pickle ---------------------------------------
+
+
+def test_write_neural_signature_exports_tables_and_metadata(task, tmp_path):
+    task.write_neural_signature(savepath=str(tmp_path))
+    out = tmp_path / TASK / f"{TASK}_{CONTRAST}_baseline"
+    written = {p.name for p in out.iterdir()}
+    assert {"features.csv", "haufe_features.csv", "predictions.csv"} <= written
+    assert {"prediction_source.csv", "metadata.csv"} <= written
+
+    meta = pd.read_csv(out / "metadata.csv", index_col=0)["value"]
+    assert meta["method"] == "refit"
+    assert 0.5 < float(meta["refit_test_auc"]) <= 1.0
+
+
+def test_fitted_task_pickles_round_trip(task, tmp_path):
+    task.save({"nsig_model_path": f"{tmp_path}/"}, append="_roundtrip")
+    loaded = BaseTask.load(tmp_path / f"{TASK}_roundtrip.pkl")
+    assert loaded.signature_method == "refit"
+    assert loaded.refit_models[TIMEPOINT][CONTRAST]["estimator"] is not None
+    pd.testing.assert_series_equal(
+        loaded.neural_signature[TIMEPOINT][CONTRAST]["haufe_features"],
+        task.neural_signature[TIMEPOINT][CONTRAST]["haufe_features"],
+    )
+
+
+# --- pooled models: each participant has rows at several timepoints -------------------
+
+
+def test_pooled_model_runs_end_to_end(tmp_path):
+    t = BaseTask.__new__(BaseTask)
+    t.task_name = TASK
+    t.timepoints, t.contrasts = [], {}
+    t.data, t.model_results, t.neural_signature, t.icc = {}, {}, {}, {}
+    t.refit_models = {}
+    t.signature_method = "refit"
+    t.complete_cases, t.pool_timepoints = False, True
+    t.add_timepoint("pooled")
+    t.add_contrast(["cs", "cg"])
+
+    df = _synthetic_frame(eventnames=(TIMEPOINT, "2_year_follow_up_y_arm_1"))
+    t.data["pooled"] = {CONTRAST: t._prepare_data(df, df[["age", "scanner", "site"]], FAMILY)}
+    t.set_test_split()
+    t.fit_all_models(filepaths=None, n_jobs=1)
+    t.fit_refit_models(n_jobs=1)
+    t.compute_neural_signature()
+
+    ds = t.data["pooled"][CONTRAST]["dataset"]
+    assert not _families(ds.train_subjects) & _families(ds.test_subjects)
+    res = t.model_results["pooled"][CONTRAST]["both"]
+    for train, val in zip(res.train_subjects, res.val_subjects):
+        assert not _families(train) & _families(val)
+
+    sig = t.neural_signature["pooled"][CONTRAST]
+    assert len(sig["predictions"]) == 2 * N_SUBJECTS  # one row per participant-visit
+    # a participant's visits share one source: never one visit in-fold, one held out
+    by_subject = sig["prediction_source"].groupby(level="src_subject_id").nunique()
+    assert (by_subject == 1).all()
+
+    t.write_neural_signature(savepath=str(tmp_path))
+    t.save({"nsig_model_path": f"{tmp_path}/"}, append="_pooled")
+    assert (tmp_path / f"{TASK}_pooled.pkl").exists()

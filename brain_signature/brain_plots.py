@@ -1,4 +1,5 @@
 from dataclasses import asdict, dataclass
+import shlex
 import subprocess
 import tempfile
 
@@ -42,9 +43,42 @@ def load_polydata_paths(
         rh_sphere_fslr=res["rh_sphere_fslr"],
         lh_surf=lh_surf,
         rh_surf=rh_surf,
-        wb_command=filepaths.get("wb_command", "wb_command"),
+        wb_command=workbench_command(filepaths, bind=[root]),
     )
     return paths, res["aseg_atlas"]
+
+
+def workbench_command(filepaths: dict, bind=()) -> str:
+    """Command prefix for Connectome Workbench's wb_command.
+
+    wb_command comes from PATH (`module load hcp-workbench`). If filepaths sets
+    wb_container, it runs inside that Apptainer image (`module load apptainer`), which
+    supplies the OpenGL libraries the RHEL 9.8 nodes no longer have; the Workbench
+    install and any `bind` directories are mounted in. /tmp is mounted by default.
+    """
+    from pathlib import Path
+    import shutil
+
+    wb = shutil.which("wb_command")
+    if wb is None:
+        raise RuntimeError("wb_command not found on PATH: run `module load hcp-workbench`")
+
+    container = filepaths.get("wb_container")
+    if not container:
+        return shlex.quote(wb)
+
+    apptainer = shutil.which("apptainer")
+    if apptainer is None:
+        raise RuntimeError("apptainer not found on PATH: run `module load apptainer`")
+    if not Path(container).exists():
+        raise FileNotFoundError(
+            f"Workbench container {container} not found. Build it with "
+            "`apptainer build containers/workbench.sif containers/workbench.def`."
+        )
+
+    wb_root = Path(wb).resolve().parents[1]  # .../hcp-workbench/<version>
+    mounts = ",".join(sorted({str(wb_root), *(str(Path(b).resolve()) for b in bind)}))
+    return shlex.join([apptainer, "exec", "--bind", mounts, str(container), wb])
 
 
 # ABCD uses "thalamus.proper" but the custom atlas mesh is named "Thalamus" (no ".Proper")
@@ -100,7 +134,7 @@ def resample_metric_to_fslr(
     nib.save(nib.gifti.GiftiImage(darrays=[arr]), tmp)
     subprocess.run(
         [
-            wb_command,
+            *shlex.split(wb_command),
             "-metric-resample",
             tmp,
             sphere_fsavg,

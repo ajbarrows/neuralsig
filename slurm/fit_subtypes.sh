@@ -1,7 +1,6 @@
 #!/bin/bash
 
 source ${HOME}/.bashrc
-# conda activate brain_signature
 
 tasks=(
     mid

@@ -7,18 +7,17 @@ submit_job() {
     local mem=$3
     local cpus=$4
     
-    sbatch --job-name="neuralsig_$task" \
+    sbatch --job-name="neuralsig_cc_$task" \
            --time="$time" \
            --mem="$mem" \
            --cpus-per-task="$cpus" \
-           --output="logs/neuralsig_${task}_%j.out" \
-           --error="logs/neuralsig_${task}_%j.err" \
+           --output="logs/neuralsig_cc_${task}_%j.out" \
+           --error="logs/neuralsig_cc_${task}_%j.err" \
            --mail-type="ALL" \
-           --wrap="python fit_neuralsig.py --n_cores=$cpus --complete_cases=True $task "
+           --wrap="uv run python fit_neuralsig.py --n_cores=$cpus --complete_cases=True $task"
 }
 
 source ${HOME}/.bashrc
-conda activate brain_signature
 
 # Submit each job
 submit_job "mid" "15:00:00" "32G" "16"

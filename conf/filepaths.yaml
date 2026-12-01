@@ -108,7 +108,9 @@ figure_path: ../reports/figures/
 complete_case_figure_path: ../reports/complete_cases/
 ### BRAIN PLOTTING (yabplot / Connectome Workbench) ###
 # Templates live in ../resources/ (gitignored; provenance still being documented).
-wb_command: /gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command
+# wb_command comes from `module load hcp-workbench` and runs inside this Apptainer image
+# (`module load apptainer`; build from containers/workbench.def). Remove to run it directly.
+wb_container: ../containers/workbench.sif
 resources_path: ../resources/
 brain_plot_resources:
   annot: lh.aparc.a2009s.annot

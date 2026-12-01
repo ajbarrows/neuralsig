@@ -42,7 +42,6 @@ submit_pooled_job() {
 
 
 source ${HOME}/.bashrc
-# conda activate brain_signature
 
 # Submit per-timepoint jobs
 # submit_job "mid" "20:00:00" "32G" "16"

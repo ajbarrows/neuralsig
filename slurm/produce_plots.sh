@@ -17,7 +17,7 @@ submit_job() {
            --output="logs/nsigplot_${task}_%j.out" \
            --error="logs/nsigplot_${task}_%j.err" \
            --mail-type=ALL \
-           --wrap="uv run python produce_plots.py $task"
+           --wrap="bash -lc 'module load apptainer hcp-workbench && uv run python produce_plots.py $task'"
 }
 
 # MID has 37 contrasts; N-Back and SST are much smaller

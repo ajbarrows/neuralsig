@@ -11,7 +11,7 @@ REQUIRED_PATH_KEYS = [
     "subtype_model_path",
     "figure_path",
     "complete_case_figure_path",
-    "wb_command",
+    "wb_container",
     "resources_path",
     "brain_plot_resources",
 ]

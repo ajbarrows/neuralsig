@@ -227,3 +227,6 @@ resources/
 
 # machine-local agent overrides
 AGENTS.local.md
+
+# built Apptainer images (rebuild from containers/*.def)
+*.sif

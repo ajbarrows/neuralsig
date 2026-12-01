@@ -67,6 +67,9 @@ RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 
 TASKS=(mid sst nback)
 
+# Brain maps run Connectome Workbench inside containers/workbench.sif (see brain_plots.py)
+WB_MODULES="module load apptainer hcp-workbench"
+
 # FAIL keeps the inbox manageable across ~35 jobs; use ALL to hear about every job.
 MAIL_TYPE="FAIL"
 
@@ -194,7 +197,7 @@ if $RUN_PLOTS; then
         PLOTS[$t]=$(submit "nsigplot_$t" "${R_PLOTS[$t]}" \
             "$(deps "${NSIG[$t]}" "${NSIG_POOLED[$t]}" "${SENS[$t]}" \
                     "${BEH[$t]}" "${BEH_POOLED[$t]}" "${LONG[$t]}")" \
-            "uv run python produce_plots.py $t" --partition=short)
+            "bash -lc '$WB_MODULES && uv run python produce_plots.py $t'" --partition=short)
     done
 fi
 
@@ -211,7 +214,7 @@ if $RUN_PAPER; then
     log "paper figures"
     PAPER=$(submit paper_figures "1:00:00 128G 4" \
         "$(deps "${NSIG[@]}" "${NSIG_POOLED[@]}" "${BEH[@]}" "${SUBTYPE[@]}" -- "${PLOTS[@]}")" \
-        "uv run python produce_paper_figures.py")
+        "bash -lc '$WB_MODULES && uv run python produce_paper_figures.py'")
 fi
 if $RUN_SUPPLEMENT; then
     log "supplement"

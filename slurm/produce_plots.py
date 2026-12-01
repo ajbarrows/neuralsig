@@ -45,7 +45,8 @@ def main():
     parameters = load_yaml("../conf/parameters.yaml")
     mappings = load_yaml("../conf/mappings.yaml")
 
-    datapaths, aseg_atlas = load_polydata_paths(filepaths)
+    # brain maps need Workbench (module load apptainer hcp-workbench); skip when not drawing them
+    datapaths, aseg_atlas = load_polydata_paths(filepaths) if args.brain_maps else (None, None)
 
     nsig_path = filepaths["nsig_model_path"]
     behavior_path = filepaths["behavioral_model_path"]

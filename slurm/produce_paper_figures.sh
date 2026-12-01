@@ -12,4 +12,4 @@ sbatch --partition=general \
        --output="logs/paper_figures_%j.out" \
        --error="logs/paper_figures_%j.err" \
        --mail-type=ALL \
-       --wrap="uv run python produce_paper_figures.py"
+       --wrap="bash -lc 'module load apptainer hcp-workbench && uv run python produce_paper_figures.py'"

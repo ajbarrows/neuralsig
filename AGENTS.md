@@ -74,13 +74,27 @@ from `slurm/` (use the `.sh` wrappers on the cluster):
 5. From the repo root: `make render` (progress site) or `make render_paper` / `make supplement`
 
 `run_pipeline.sh` chains the stages with SLURM dependencies; it is a dry run unless given
-`--submit`. Brain-map plotting needs Connectome Workbench (`wb_command`, path in
-`filepaths.yaml`) and runs PyVista off-screen. VTK's "bad X server connection" warning in job
-logs is harmless.
+`--submit`. Stage toggles can be overridden from the environment (`RUN_DATA=false ...`).
+`smoke_test.py` is a quick real-data pre-flight check of the fit path (prints checks only).
+
+Brain maps need Connectome Workbench: `module load apptainer hcp-workbench`. RHEL 9.8 nodes
+lack the OpenGL library (`libglapi`) Workbench needs, so `wb_command` from the module runs
+inside `containers/workbench.sif` (Rocky 9.6 runtime libraries only; rebuild with
+`apptainer build containers/workbench.sif containers/workbench.def`). The image path is
+`wb_container` in `filepaths.yaml`. PyVista renders off-screen; VTK's "bad X server
+connection" warning in job logs is harmless.
 
 Data flow: raw tabulated CSVs → `data.py` → processed parquet → `BaseTask.fit_all_models()` →
 `models/neuralsig/*.pkl` → `BehaviorModel` / `LongModel` / joint / subtype models → figures in
 `reports/figures/` → Quarto sites.
+
+## Environment
+
+- This runs on HPC compute nodes (SLURM), including interactive sessions; inside an allocation,
+  submit jobs with `sbatch`, since `srun` would try to start a step in the current allocation.
+- Python is managed only with uv (`uv run`, `uv sync`); don't use conda or pip directly.
+- Non-Python tools come from `module load` (e.g. `apptainer`, `hcp-workbench`); in batch jobs
+  use `bash -lc 'module load ... && uv run python ...'`. Don't hardcode tool install paths.
 
 ## Commands
 

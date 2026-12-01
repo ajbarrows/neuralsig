@@ -42,6 +42,11 @@ GROUPINGS_MAP = {
 # ---------------------------------------------------------------------------
 
 
+# The contrast reported for each task throughout the paper and supplement
+FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
+BASELINE = "baseline_year_1_arm_1"
+
+
 def build_contrast_names(parameters: dict) -> dict:
     """Flatten parameters['contrast_names'] into a single {key: display} dict."""
     return {
@@ -108,6 +113,29 @@ def get_behavior_summary(*behavior_tasks) -> pd.DataFrame:
                     )
                 )
     return pd.concat(rows, ignore_index=True)
+
+
+def focal_behavior_summaries(
+    behavior_models, mappings: dict, timepoint: str = BASELINE
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Behavioral associations of the focal contrasts at one timepoint.
+
+    Shared by Figure 2, Table 4 and the KSADS table, in the manuscript and supplement.
+
+    Returns:
+        (behavior_summary, ksads_summary): non-KSADS outcomes, and KSADS outcomes.
+    """
+    focal = list(FOCAL_CONTRASTS.values())  # noqa: F841 (used in .query string)
+    full = (
+        get_behavior_summary(*behavior_models)
+        .query("contrast in @focal")
+        .pipe(reshape_behavioral_summary, mappings)
+        .query("timepoint == @timepoint")
+        .dropna(subset=["grouping"])
+        .replace(mappings["phenotype_maps"])
+        .replace(GROUPINGS_MAP)
+    )
+    return full.query("grouping != 'KSADS'"), full.query("grouping == 'KSADS'")
 
 
 def reshape_behavioral_summary(summary: pd.DataFrame, mappings: dict) -> pd.DataFrame:

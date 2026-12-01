@@ -39,3 +39,11 @@ def test_active_contrasts_are_defined(parameters, task):
     """Every contrast selected for plotting must exist in the task's contrast list."""
     defined = {f"{c1}-{c0}" for c1, c0 in parameters[f"{task}_contrasts"]}
     assert set(parameters["contrast_names"][task]) <= defined
+
+
+@pytest.mark.parametrize("task", TASKS)
+def test_focal_contrasts_are_plotted_contrasts(parameters, task):
+    """Paper and supplement report the same focal contrast; it must be fitted and plotted."""
+    from brain_signature.paper_figures import FOCAL_CONTRASTS
+
+    assert FOCAL_CONTRASTS[task] in parameters["contrast_names"][task]

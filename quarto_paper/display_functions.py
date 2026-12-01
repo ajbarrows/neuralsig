@@ -223,18 +223,17 @@ def produce_timepoint_notask_group(fn, parameters: dict, plot_path):
 
 
 from brain_signature.paper_figures import (
-    GROUPINGS_MAP,
+    FOCAL_CONTRASTS,
     TASK_NAME_MAP,
     build_contrast_names,
     compute_sample_size_table,
+    focal_behavior_summaries,
     format_logistic_table,
-    get_behavior_summary,
     latex_table,
     make_auc_table,
     make_behavioral_table,
     make_icc_table,
     prepare_performance_summary,
-    reshape_behavioral_summary,
 )
 
 filepaths = load_yaml("../conf/filepaths.yaml")
@@ -278,25 +277,17 @@ def produce_paper_tables():
     nsig, nsig_pooled, behavioral = _load_paper_models()
 
     contrast_names = build_contrast_names(parameters)
-    CONTRASTS_INCLUDE = ["2b-0b", "is-cg", "ra-na"]
-    BASELINE = "baseline_year_1_arm_1"
 
     summary = prepare_performance_summary(
         *nsig.values(), *nsig_pooled.values(),
         contrast_names=contrast_names,
     )
 
-    _full_behavior = (
-        get_behavior_summary(*behavioral.values())
-        .query("contrast in @CONTRASTS_INCLUDE")
-        .pipe(reshape_behavioral_summary, mappings)
-        .query("timepoint == @BASELINE")
-        .dropna(subset=["grouping"])
-        .replace(mappings["phenotype_maps"])
-        .replace(GROUPINGS_MAP)
+    # same focal contrasts and behavior summary as the manuscript (produce_paper_figures.py)
+    behavior_summary, ksads_summary = focal_behavior_summaries(behavioral.values(), mappings)
+    focal = ", ".join(
+        f"{TASK_NAME_MAP[t]} {contrast_names[FOCAL_CONTRASTS[t]]}" for t in TASK_ORDER
     )
-    behavior_summary = _full_behavior.query("grouping != 'KSADS'")
-    ksads_summary    = _full_behavior.query("grouping == 'KSADS'")
 
     # Table 1
     display(Markdown("## Table 1 – Sample Sizes"))
@@ -321,8 +312,7 @@ def produce_paper_tables():
     # Table 4
     display(Markdown(
         "## Table 4 – Behavioral Associations at Baseline\n\n"
-        "*Focal contrasts: EN-Back 2-back vs. 0-back, SST Incorrect Stop vs. Correct Go, "
-        "MID Reward Ant. vs. Neutral. "
+        f"*Focal contrasts: {focal}. "
         "Mixed effects linear models; site, age, sex as covariates. "
         "\\*p<0.05; \\*\\*p<0.01; \\*\\*\\*p<0.001.*"
     ))

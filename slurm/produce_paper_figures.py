@@ -20,11 +20,11 @@ from brain_signature.brain_plots import (  # noqa: E402
 )
 from brain_signature.model import BaseTask, BehaviorModel  # noqa: E402
 from brain_signature.paper_figures import (  # noqa: E402
-    GROUPINGS_MAP,
+    FOCAL_CONTRASTS,
     build_contrast_names,
     compute_sample_size_table,
+    focal_behavior_summaries,
     format_logistic_table,
-    get_behavior_summary,
     get_complete_case_subjects,
     get_mid_contrasts,
     make_auc_table,
@@ -34,7 +34,6 @@ from brain_signature.paper_figures import (  # noqa: E402
     plot_developmental_figure,
     plot_phenotype_associations,
     prepare_performance_summary,
-    reshape_behavioral_summary,
 )
 from brain_signature.subtypes import plot_concordance, plot_subtype_diagnostics  # noqa: E402
 
@@ -43,9 +42,6 @@ pv.OFF_SCREEN = True
 FIGURES = Path(__file__).resolve().parent.parent / "reports" / "figures" / "paper"
 
 TASK_ORDER = ["nback", "sst", "mid"]
-FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
-FOCAL_CONTRAST_LIST = list(FOCAL_CONTRASTS.values())
-BASELINE = "baseline_year_1_arm_1"
 
 FIG2_ROW_LABELS = [
     "EN-Back\n\n2-back\nvs.\n0-back",
@@ -102,17 +98,7 @@ def figure1(tasks, pooled, contrast_names, mid_contrasts):
 
 
 def figure2(behavior, mappings):
-    full = (
-        get_behavior_summary(*behavior.values())
-        .query("contrast in @FOCAL_CONTRAST_LIST")
-        .pipe(reshape_behavioral_summary, mappings)
-        .query("timepoint == @BASELINE")
-        .dropna(subset=["grouping"])
-        .replace(mappings["phenotype_maps"])
-        .replace(GROUPINGS_MAP)
-    )
-    behavior_summary = full.query("grouping != 'KSADS'")
-    ksads_summary = full.query("grouping == 'KSADS'")
+    behavior_summary, ksads_summary = focal_behavior_summaries(behavior.values(), mappings)
 
     plot_phenotype_associations(
         summary=behavior_summary,

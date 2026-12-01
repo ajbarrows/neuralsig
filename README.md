@@ -155,6 +155,8 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table3_icc_{nback,sst,mid}.tex` | Run 1 vs. run 2 ICC (95% CI) by contrast and timepoint |
 | `table4_behavioral.tex`, `table4_behavioral_note.tex` | Behavioral associations, and the note naming the focal contrasts |
 | `table5_ksads_logistic.tex` | KSADS anhedonia logistic regression |
+| `table6_signature_weights_{nback,sst,mid}.tex` | Neural signature weights (pooled model) for every region and plotted contrast; multi-page `longtable` |
+| `table6_signature_weights_note.tex` | What the weights are, the per-column scaling, and the contrast codes |
 
 ### Websites
 

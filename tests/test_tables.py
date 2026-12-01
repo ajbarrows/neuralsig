@@ -146,3 +146,57 @@ def test_write_supplement_tables(tmp_path):
     preamble = (tmp_path / "supplement" / "preamble.tex").read_text()
     for pkg in SUPPLEMENT_PACKAGES:
         assert rf"\usepackage{{{pkg}}}" in preamble
+
+
+# --- signature weight tables -------------------------------------------------------------
+
+
+def test_signature_region_labels_handle_both_naming_styles():
+    from brain_signature.paper_figures import signature_region_labels
+
+    names = [
+        "tfmri_nback_all_beta_cort.destrieux_g.and.s.cingul.ant.lh",
+        "tfmri_mid_all_beta_cort.destrieux_g_and_s_frontomargin.rh",
+        "tfmri_mid_all_beta_subcort.aseg_accumbens.area.rh",
+    ]
+    labels = signature_region_labels(names)
+    assert labels["Region"].tolist() == [
+        "G_and_s_cingul_ant (L)",
+        "G_and_s_frontomargin (R)",
+        "Accumbens Area (R)",
+    ]
+    assert labels["Structure"].tolist() == ["Cortical (Destrieux)"] * 2 + ["Subcortical (ASEG)"]
+
+
+def test_signature_weight_table_scales_each_contrast():
+    from types import SimpleNamespace
+
+    from brain_signature.paper_figures import latex_longtable, signature_weight_table
+
+    idx = [
+        "x_subcort.aseg_thalamus.proper.lh",
+        "x_cort.destrieux_s_central.rh",
+        "x_cort.destrieux_s_central.lh",
+    ]
+    sig = {
+        "a-b": {"haufe_features": pd.Series([0.012, -0.0034, 0.0005], index=idx)},
+        "c-d": {"haufe_features": pd.Series([2.5, -1.0, 0.25], index=idx)},
+    }
+    task = SimpleNamespace(neural_signature={"pooled": sig})
+    table, scales = signature_weight_table(task, ["a-b", "c-d"])
+
+    # cortical first, sorted by region; subcortical last
+    assert table["Region"].tolist() == ["S_central (L)", "S_central (R)", "Thalamus Proper (L)"]
+    assert table["a-b"].tolist() == ["0.05", "-0.34", "1.20"]  # x 10^-2
+    assert table["c-d"].tolist() == ["0.25", "-1.00", "2.50"]  # no scaling
+    assert scales == [r"$\times 10^{-2}$", ""]
+
+    tex = latex_longtable(table, "Region", group_col="Structure", subheader=["", *scales])
+    assert (
+        r"\begin{longtable}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.3\linewidth}rr}"
+        in tex
+    )
+    assert tex.count(r"Region & a-b & c-d \\") == 2  # header repeats on every page
+    assert r"\multicolumn{3}{l}{\emph{Cortical (Destrieux)}} \\" in tex
+    assert r"S\_central (L) & 0.05 & 0.25 \\" in tex
+    assert "Structure &" not in tex  # group column becomes section rows, not a column

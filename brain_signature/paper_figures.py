@@ -1045,11 +1045,138 @@ def latex_table(
     )
 
 
+def latex_longtable(
+    df: pd.DataFrame,
+    label_col: str,
+    group_col: Optional[str] = None,
+    subheader: Optional[list] = None,
+    label_width: str = "0.3\\linewidth",
+    font: str = "scriptsize",
+) -> str:
+    """Render a long table (many rows) as a page-breaking LaTeX longtable.
+
+    The header repeats on every page. Unlike latex_table(), the table can't be shrunk to
+    fit, so the label column has a fixed wrapping width and value columns are compact.
+    Needs booktabs, array and longtable.
+
+    Args:
+        df: Rows to show; values are written as given (format them beforehand).
+        label_col: Column of row labels (wraps within label_width).
+        group_col: Optional column whose values become italic section rows; it is not
+            shown as a column. Rows should already be sorted by it.
+        subheader: Optional second header row, one raw-LaTeX entry per shown column
+            (e.g. scale factors); not escaped.
+        label_width: Width of the label column.
+        font: LaTeX font-size command name for the table body.
+    """
+    cols = [c for c in df.columns if c != group_col]
+    n = len(cols)
+    spec = "".join(
+        f">{{\\raggedright\\arraybackslash}}p{{{label_width}}}" if c == label_col else "r"
+        for c in cols
+    )
+    header = [" & ".join(latex_escape(c) for c in cols) + r" \\"]
+    if subheader:
+        header.append(" & ".join(subheader) + r" \\")
+
+    body, current = [], None
+    for _, row in df.iterrows():
+        if group_col is not None and row[group_col] != current:
+            current = row[group_col]
+            if body:
+                body.append(r"\addlinespace")
+            body.append(f"\\multicolumn{{{n}}}{{l}}{{\\emph{{{latex_escape(current)}}}}} \\\\")
+        body.append(" & ".join(latex_escape(row[c]) for c in cols) + r" \\")
+
+    return "\n".join(
+        [
+            r"\begingroup",
+            f"\\{font}",
+            r"\setlength{\LTleft}{0pt}",
+            r"\setlength{\LTright}{0pt}",
+            r"\setlength{\tabcolsep}{3pt}",  # many value columns (MID has 10)
+            f"\\begin{{longtable}}{{@{{\\extracolsep{{\\fill}}}}{spec}}}",
+            r"\toprule",
+            *header,
+            r"\midrule",
+            r"\endfirsthead",
+            r"\toprule",
+            *header,
+            r"\midrule",
+            r"\endhead",
+            r"\midrule",
+            f"\\multicolumn{{{n}}}{{r}}{{\\emph{{continued on next page}}}} \\\\",
+            r"\endfoot",
+            r"\bottomrule",
+            r"\endlastfoot",
+            *body,
+            r"\end{longtable}",
+            r"\endgroup",
+        ]
+    )
+
+
+def signature_region_labels(features) -> pd.DataFrame:
+    """Readable atlas, region and hemisphere for ABCD ROI feature names.
+
+    Destrieux names follow the atlas annotation labels (as in the brain maps); ASEG names
+    are title-cased. Returns columns Structure and Region ("<label> (L|R)"), indexed by
+    feature name.
+    """
+    rows = []
+    for name in features:
+        stem, _, hemi = name.rpartition(".")
+        side = {"lh": "L", "rh": "R"}.get(hemi)
+        if side is None:
+            stem, side = name, None
+        if "destrieux_" in stem:
+            prefix, *rest = stem.split("destrieux_")[1].replace("_", ".").split(".")
+            region, structure = prefix.upper() + "_" + "_".join(rest), "Cortical (Destrieux)"
+        elif "aseg_" in stem:
+            region = stem.split("aseg_")[1].replace("_", " ").replace(".", " ").title()
+            structure = "Subcortical (ASEG)"
+        else:
+            region, structure = stem, "Other"
+        rows.append({"Structure": structure, "Region": f"{region} ({side})" if side else region})
+    return pd.DataFrame(rows, index=list(features))
+
+
+def signature_weight_table(task, contrasts: list, timepoint: str = "pooled"):
+    """Haufe signature weights by region (rows) and contrast (columns), display-ready.
+
+    Each contrast column is scaled by its own power of ten so its largest weight is in
+    [1, 10) and shown to two decimals; the factors are returned for the header.
+
+    Returns:
+        (table, scale_headers): table has Structure, Region and one column per contrast,
+        sorted cortical then subcortical, by region; scale_headers holds one raw-LaTeX
+        "×10^k" entry per contrast ("" when k is 0).
+    """
+    weights = pd.DataFrame(
+        {c: task.neural_signature[timepoint][c]["haufe_features"] for c in contrasts}
+    )
+    table = signature_region_labels(weights.index)
+    scale_headers = []
+    for c in contrasts:
+        peak = weights[c].abs().max()
+        exp = int(np.floor(np.log10(peak))) if peak > 0 else 0
+        table[c] = (weights[c] / 10.0**exp).map("{:.2f}".format)
+        scale_headers.append(f"$\\times 10^{{{exp}}}$" if exp else "")
+    order = {"Cortical (Destrieux)": 0, "Subcortical (ASEG)": 1}
+    table = (
+        table.assign(_order=table["Structure"].map(order).fillna(2))
+        .sort_values(["_order", "Region"])
+        .drop(columns="_order")
+        .reset_index(drop=True)
+    )
+    return table, scale_headers
+
+
 # ---------------------------------------------------------------------------
 # Supplement tables as standalone .tex files
 # ---------------------------------------------------------------------------
 
-SUPPLEMENT_PACKAGES = ["booktabs", "array", "tabularx", "adjustbox"]
+SUPPLEMENT_PACKAGES = ["booktabs", "array", "tabularx", "adjustbox", "longtable"]
 _TASK_ORDER = ["nback", "sst", "mid"]
 
 
@@ -1119,6 +1246,28 @@ def supplement_tables(
             rename={"p_fdr": "p (FDR)"},
             pvalue_cols=("p", "p_fdr"),
         ),
+    )
+
+    # Table 6: pooled-model signature weights for every plotted contrast, one table per task
+    legend = []
+    for t in _TASK_ORDER:
+        contrasts = list(parameters["contrast_names"][t])
+        weights, scales = signature_weight_table(nsig_pooled[t], contrasts)
+        tables[f"table6_signature_weights_{t}"] = (
+            f"Table 6 - Neural signature weights (pooled model) by region: {TASK_NAME_MAP[t]}",
+            latex_longtable(
+                weights, label_col="Region", group_col="Structure", subheader=["", *scales]
+            ),
+        )
+        legend += [f"{TASK_NAME_MAP[t]} {c} = {contrast_names[c]}" for c in contrasts]
+    tables["table6_signature_weights_note"] = (
+        "Table 6 note - what the weights are, scaling, and contrast codes",
+        "\\emph{Haufe-transformed neural signature weights from the pooled model (all "
+        "timepoints), fit on the training split. Positive weights indicate greater "
+        "activation in the first condition of the contrast. Each column is scaled by the "
+        "power of ten shown beneath its contrast code. Contrasts: "
+        + latex_escape("; ".join(legend))
+        + ".}",
     )
     return tables
 

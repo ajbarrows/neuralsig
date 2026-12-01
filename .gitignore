@@ -217,13 +217,18 @@ cython_debug/
 
 .claude
 
+# AI assistant instructions: kept locally, not published
+AGENTS.md
+CLAUDE.md
+.claudeignore
+
 # notebooks are local-only (outputs may contain data)
 notebooks/
 
 # archived reports, notebooks and old site pages (local only; may hold data)
 archive/
 
-# brain-plotting templates/atlases (binary, large; see AGENTS.md)
+# brain-plotting templates/atlases (binary, large)
 resources/
 
 # machine-local agent overrides

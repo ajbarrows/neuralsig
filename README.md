@@ -30,8 +30,16 @@ bash run_pipeline.sh            # dry run: lists every job and its dependencies
 bash run_pipeline.sh --submit   # submit all stages for all three tasks
 ```
 
-Each job waits only on the jobs whose outputs it reads. Stages can be switched off per run
-from the environment, e.g. `RUN_DATA=false RUN_SENSITIVITY=false bash run_pipeline.sh --submit`.
+Each job waits only on the jobs whose outputs it reads. To run part of it (stage names are
+listed at the top of `run_pipeline.sh`):
+
+```bash
+bash run_pipeline.sh --submit --only=plots,paper            # re-run figures on existing models
+bash run_pipeline.sh --submit --only=nsig_pooled --tasks=mid
+bash run_pipeline.sh --submit --only=plots --no-brain-maps  # skip Workbench brain maps
+```
+
+A dry run prints each job's command, resources and dependencies.
 `slurm/smoke_test.py` is a quick real-data check of the model-fitting path to run first.
 
 ### By hand
@@ -45,7 +53,7 @@ cd brain_signature && uv run python data.py && cd ../slurm
 # 2. neural signature models
 uv run python fit_neuralsig.py {task}                       # per timepoint
 uv run python fit_neuralsig.py --pool_timepoints {task}     # all timepoints pooled
-uv run python fit_neuralsig.py --complete_cases=True {task} # complete-case sensitivity
+uv run python fit_neuralsig.py --complete_cases {task}      # complete-case sensitivity
 uv run python fit_neuralsig_sensitivity.py {task}           # sample-size sensitivity
 
 # 3. downstream models (need step 2)

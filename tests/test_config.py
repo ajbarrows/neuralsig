@@ -47,3 +47,26 @@ def test_focal_contrasts_are_plotted_contrasts(parameters, task):
     from brain_signature.paper_figures import FOCAL_CONTRASTS
 
     assert FOCAL_CONTRASTS[task] in parameters["contrast_names"][task]
+
+
+def test_resolve_n_jobs(monkeypatch):
+    from brain_signature.runtime import resolve_n_jobs
+
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "7")
+    assert resolve_n_jobs(3) == 3
+    assert resolve_n_jobs(-1) == 7
+    monkeypatch.delenv("SLURM_CPUS_PER_TASK")
+    assert resolve_n_jobs(-1) >= 1
+
+
+def test_fit_neuralsig_contrast_selection(parameters):
+    from pathlib import Path
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "slurm"))
+    from fit_neuralsig import select_contrasts
+
+    assert select_contrasts("sst", None, parameters) == parameters["sst_contrasts"]
+    assert select_contrasts("sst", ["cs-cg"], parameters) == [["cs", "cg"]]
+    with pytest.raises(SystemExit, match="Unknown sst contrasts"):
+        select_contrasts("sst", ["nope-cg"], parameters)

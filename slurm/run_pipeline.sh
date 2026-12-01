@@ -25,12 +25,16 @@
 # A failed job cancels everything downstream of it (--kill-on-invalid-dep).
 #
 # Usage:
-#   bash run_pipeline.sh                    # dry run: print what would be submitted
-#   bash run_pipeline.sh --submit           # submit
-#   bash run_pipeline.sh --submit --no-deps # submit enabled stages without dependencies
+#   bash run_pipeline.sh                              # dry run: print what would be submitted
+#   bash run_pipeline.sh --submit                     # submit every stage, all tasks
+#   bash run_pipeline.sh --submit --only=plots,paper  # just these stages (names above)
+#   bash run_pipeline.sh --submit --only=nsig_pooled --tasks=mid
+#   bash run_pipeline.sh --submit --only=plots --no-brain-maps
+#   bash run_pipeline.sh --submit --no-deps           # submit without dependencies
 #
-# Toggle stages and tasks below, or per run from the environment (RUN_DATA=false ...). Disabled upstream stages are simply not waited on, so
-# you can re-run e.g. only the plots against existing models.
+# Stages not selected are simply not waited on, so e.g. --only=plots re-runs the plots
+# against the existing models. Stage toggles can also be set from the environment
+# (RUN_DATA=false ...).
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -eo pipefail
@@ -41,10 +45,16 @@ cd "$(dirname "$0")"
 # ── Submission toggle ─────────────────────────────────────────────────────────
 DRY_RUN=true
 SKIP_DEPS=false
+ONLY=""
+TASK_LIST=""
+BRAIN_MAPS=true
 for arg in "$@"; do
     case "$arg" in
-        --submit)  DRY_RUN=false ;;
-        --no-deps) SKIP_DEPS=true ;;
+        --submit)        DRY_RUN=false ;;
+        --no-deps)       SKIP_DEPS=true ;;
+        --only=*)        ONLY=${arg#--only=} ;;
+        --tasks=*)       TASK_LIST=${arg#--tasks=} ;;
+        --no-brain-maps) BRAIN_MAPS=false ;;
         *) echo "unknown argument: $arg" >&2; exit 1 ;;
     esac
 done
@@ -65,7 +75,30 @@ RUN_CC_PLOTS=${RUN_CC_PLOTS:-true}
 RUN_PAPER=${RUN_PAPER:-true}
 RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 
+# --only=stage,stage: run just those stages (names as in the header table)
+if [[ -n $ONLY ]]; then
+    declare -A STAGE_VAR=(
+        [data]=RUN_DATA [nsig]=RUN_NSIG [nsig_pooled]=RUN_NSIG_POOLED [nsig_cc]=RUN_NSIG_CC
+        [sensitivity]=RUN_SENSITIVITY [behavioral]=RUN_BEHAVIORAL
+        [beh_pooled]=RUN_BEHAVIORAL_POOLED [longitudinal]=RUN_LONGITUDINAL
+        [subtypes]=RUN_SUBTYPES [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
+        [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT
+    )
+    for var in "${STAGE_VAR[@]}"; do printf -v "$var" false; done
+    IFS=, read -ra selected <<< "$ONLY"
+    for stage in "${selected[@]}"; do
+        [[ -n ${STAGE_VAR[$stage]:-} ]] || { echo "unknown stage: $stage (one of: ${!STAGE_VAR[*]})" >&2; exit 1; }
+        printf -v "${STAGE_VAR[$stage]}" true
+    done
+fi
+
 TASKS=(mid sst nback)
+if [[ -n $TASK_LIST ]]; then
+    IFS=, read -ra TASKS <<< "$TASK_LIST"
+    for t in "${TASKS[@]}"; do
+        [[ $t =~ ^(mid|sst|nback)$ ]] || { echo "unknown task: $t" >&2; exit 1; }
+    done
+fi
 
 # Brain maps run Connectome Workbench inside containers/workbench.sif (see brain_plots.py)
 WB_MODULES="module load apptainer hcp-workbench"
@@ -117,6 +150,7 @@ submit() {
     if $DRY_RUN; then
         local jid="dry${RANDOM}"
         log "  $name → $jid  [$time $mem ${cpus}cpu] ${dep:-(no deps)}" >&2
+        log "      \$ $cmd" >&2
         echo "$jid"
     else
         local jid
@@ -153,7 +187,7 @@ for t in "${TASKS[@]}"; do
     if $RUN_NSIG_CC; then
         cpus=$(awk '{print $3}' <<< "${R_NSIG_CC[$t]}")
         NSIG_CC[$t]=$(submit "neuralsig_cc_$t" "${R_NSIG_CC[$t]}" "$(deps "$DATA")" \
-            "uv run python fit_neuralsig.py --n_cores=$cpus --complete_cases=True $t")
+            "uv run python fit_neuralsig.py --n_cores=$cpus --complete_cases $t")
     fi
     if $RUN_SENSITIVITY; then
         cpus=$(awk '{print $3}' <<< "${R_SENS[$t]}")
@@ -186,18 +220,25 @@ for t in "${TASKS[@]}"; do
     if $RUN_JOINT; then
         cpus=$(awk '{print $3}' <<< "${R_JOINT[$t]}")
         JOINT[$t]=$(submit "joint_$t" "${R_JOINT[$t]}" "$(deps "${LONG[$t]}")" \
-            "uv run python fit_joint_model.py --n_jobs=$cpus $t")
+            "uv run python fit_joint_model.py --n_cores=$cpus $t")
     fi
 done
 
 # ── 7: per-task plots ─────────────────────────────────────────────────────────
 if $RUN_PLOTS; then
+    if $BRAIN_MAPS; then
+        PLOT_CMD="bash -lc '$WB_MODULES && uv run python produce_plots.py"
+        PLOT_END="'"
+    else
+        PLOT_CMD="uv run python produce_plots.py --no-brain-maps"
+        PLOT_END=""
+    fi
     for t in "${TASKS[@]}"; do
         log "plots: $t"
         PLOTS[$t]=$(submit "nsigplot_$t" "${R_PLOTS[$t]}" \
             "$(deps "${NSIG[$t]}" "${NSIG_POOLED[$t]}" "${SENS[$t]}" \
                     "${BEH[$t]}" "${BEH_POOLED[$t]}" "${LONG[$t]}")" \
-            "bash -lc '$WB_MODULES && uv run python produce_plots.py $t'" --partition=short)
+            "$PLOT_CMD $t$PLOT_END" --partition=short)
     done
 fi
 

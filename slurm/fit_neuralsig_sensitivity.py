@@ -1,5 +1,4 @@
 import argparse
-import os
 from pathlib import Path
 import zlib
 
@@ -14,6 +13,7 @@ from brain_signature.model import (
     subsample_participants,
     train_participants,
 )
+from brain_signature.runtime import resolve_n_jobs
 
 
 def derive_seed(contrast: str, n: int, repeat: int) -> int:
@@ -115,13 +115,7 @@ def main():
 
     args = parser.parse_args()
 
-    if args.n_cores < 0:
-        try:
-            n_jobs = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count()))
-        except (TypeError, ValueError):
-            n_jobs = os.cpu_count()
-    else:
-        n_jobs = args.n_cores
+    n_jobs = resolve_n_jobs(args.n_cores)
 
     out = run_sensitivity(
         args.task_name,

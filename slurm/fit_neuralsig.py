@@ -1,9 +1,17 @@
+"""Fit neural signature models for one task. Run from slurm/.
+
+python fit_neuralsig.py mid                     # per-timepoint models
+python fit_neuralsig.py --pool_timepoints mid   # all timepoints pooled
+python fit_neuralsig.py --complete_cases mid    # complete-case sensitivity
+python fit_neuralsig.py --timepoints baseline_year_1_arm_1 --contrasts ra-na mid
+"""
+
 import argparse
-import os
 
 from abcd_tools.utils.config_loader import load_yaml
 
 from brain_signature.model import BaseTask
+from brain_signature.runtime import resolve_n_jobs
 
 
 def fit_model(
@@ -15,14 +23,7 @@ def fit_model(
     complete_cases: bool = False,
     pool_timepoints: bool = False,
 ) -> None:
-
-    if n_cores < 0:
-        try:
-            n_jobs = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count()))
-        except (TypeError, ValueError):
-            n_jobs = os.cpu_count()
-    else:
-        n_jobs = n_cores
+    n_jobs = resolve_n_jobs(n_cores)
 
     task = BaseTask(
         task_name,
@@ -49,38 +50,54 @@ def fit_model(
     task.save(filepaths, append=append)
 
 
-def main():
+def select_contrasts(task_name: str, requested: list | None, parameters: dict) -> list:
+    """Contrast pairs from parameters.yaml, optionally limited to names like 'ra-na'."""
+    defined = parameters[f"{task_name}_contrasts"]
+    if not requested:
+        return defined
+    by_name = {f"{c1}-{c0}": [c1, c0] for c1, c0 in defined}
+    unknown = sorted(set(requested) - set(by_name))
+    if unknown:
+        raise SystemExit(f"Unknown {task_name} contrasts {unknown}; defined: {sorted(by_name)}")
+    return [by_name[name] for name in requested]
 
+
+def main():
     filepaths = load_yaml("../conf/filepaths.yaml")
     parameters = load_yaml("../conf/parameters.yaml")
 
-    parser = argparse.ArgumentParser(description="Define Neural Signature model.")
-
-    parser.add_argument("task_name", type=str, help="Options: mid, sst, nback")
-    parser.add_argument("--timepoints", type=list, default=parameters["timepoints"])
-    parser.add_argument("--contrasts", type=list, default=None)
-    parser.add_argument("--filepaths", type=dict, default=filepaths)
-    parser.add_argument("--n_cores", type=int, default=-1, help="Default: all")
-    parser.add_argument("--complete_cases", type=bool, default=False)
+    parser = argparse.ArgumentParser(description="Fit neural signature models.")
+    parser.add_argument("task_name", choices=["mid", "sst", "nback"])
+    parser.add_argument(
+        "--timepoints",
+        nargs="+",
+        default=parameters["timepoints"],
+        help="Default: all timepoints in parameters.yaml",
+    )
+    parser.add_argument(
+        "--contrasts",
+        nargs="+",
+        default=None,
+        help="Contrast names, e.g. ra-na. Default: all in parameters.yaml",
+    )
+    parser.add_argument("--n_cores", type=int, default=-1, help="Default: SLURM allocation")
+    parser.add_argument(
+        "--complete_cases",
+        action="store_true",
+        help="Only participants with data at every timepoint",
+    )
     parser.add_argument(
         "--pool_timepoints",
         action="store_true",
-        default=False,
         help="Concatenate all timepoints and fit a pooled model",
     )
-
     args = parser.parse_args()
-
-    if args.contrasts is None:
-        contrasts = parameters[f"{args.task_name}_contrasts"]
-    else:
-        contrasts = args.contrasts
 
     fit_model(
         args.task_name,
         timepoints=args.timepoints,
-        contrasts=contrasts,
-        filepaths=args.filepaths,
+        contrasts=select_contrasts(args.task_name, args.contrasts, parameters),
+        filepaths=filepaths,
         n_cores=args.n_cores,
         complete_cases=args.complete_cases,
         pool_timepoints=args.pool_timepoints,

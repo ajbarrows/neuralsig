@@ -200,3 +200,28 @@ def test_signature_weight_table_scales_each_contrast():
     assert r"\multicolumn{3}{l}{\emph{Cortical (Destrieux)}} \\" in tex
     assert r"S\_central (L) & 0.05 & 0.25 \\" in tex
     assert "Structure &" not in tex  # group column becomes section rows, not a column
+
+
+def test_signature_weight_csvs_hold_unscaled_weights(tmp_path):
+    from types import SimpleNamespace
+
+    from brain_signature.paper_figures import write_signature_weight_csvs
+
+    idx = ["x_cort.destrieux_s_central.rh", "x_cort.destrieux_s_central.lh"]
+    task = SimpleNamespace(
+        neural_signature={"pooled": {"a-b": {"haufe_features": pd.Series([2e-4, -3e-5], idx)}}}
+    )
+    params = {"contrast_names": {t: {"a-b": "A vs. B"} for t in ["nback", "sst", "mid"]}}
+    written = write_signature_weight_csvs(
+        {t: task for t in ["nback", "sst", "mid"]}, params, tmp_path
+    )
+
+    assert [p.name for p in written] == [
+        "signature_weights_nback.csv",
+        "signature_weights_sst.csv",
+        "signature_weights_mid.csv",
+    ]
+    df = pd.read_csv(written[0])
+    assert list(df.columns) == ["Feature", "Structure", "Region", "a-b"]
+    assert df["Region"].tolist() == ["S_central (L)", "S_central (R)"]
+    assert df["a-b"].tolist() == [-3e-5, 2e-4]  # unscaled, in region order

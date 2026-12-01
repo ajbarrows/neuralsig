@@ -1141,35 +1141,68 @@ def signature_region_labels(features) -> pd.DataFrame:
     return pd.DataFrame(rows, index=list(features))
 
 
-def signature_weight_table(task, contrasts: list, timepoint: str = "pooled"):
-    """Haufe signature weights by region (rows) and contrast (columns), display-ready.
+def signature_weights(task, contrasts: list, timepoint: str = "pooled") -> pd.DataFrame:
+    """Raw Haufe signature weights: Feature, Structure, Region, then one column per contrast.
 
-    Each contrast column is scaled by its own power of ten so its largest weight is in
-    [1, 10) and shown to two decimals; the factors are returned for the header.
-
-    Returns:
-        (table, scale_headers): table has Structure, Region and one column per contrast,
-        sorted cortical then subcortical, by region; scale_headers holds one raw-LaTeX
-        "×10^k" entry per contrast ("" when k is 0).
+    Rows are sorted cortical then subcortical, by region. Values are unscaled.
     """
     weights = pd.DataFrame(
         {c: task.neural_signature[timepoint][c]["haufe_features"] for c in contrasts}
     )
-    table = signature_region_labels(weights.index)
-    scale_headers = []
-    for c in contrasts:
+    labels = signature_region_labels(weights.index)
+    order = labels["Structure"].map({"Cortical (Destrieux)": 0, "Subcortical (ASEG)": 1})
+    table = pd.concat([labels, weights], axis=1).assign(_order=order.fillna(2))
+    return (
+        table.sort_values(["_order", "Region"])
+        .drop(columns="_order")
+        .rename_axis("Feature")
+        .reset_index()
+    )
+
+
+def scale_weight_columns(weights: pd.DataFrame, columns: list) -> tuple[pd.DataFrame, list]:
+    """Scale each column by its own power of ten (largest |value| in [1, 10)), 2 decimals.
+
+    Returns:
+        (formatted, exponents): a copy with those columns as strings, and the power of
+        ten each was divided by.
+    """
+    out, exponents = weights.copy(), []
+    for c in columns:
         peak = weights[c].abs().max()
         exp = int(np.floor(np.log10(peak))) if peak > 0 else 0
-        table[c] = (weights[c] / 10.0**exp).map("{:.2f}".format)
-        scale_headers.append(f"$\\times 10^{{{exp}}}$" if exp else "")
-    order = {"Cortical (Destrieux)": 0, "Subcortical (ASEG)": 1}
-    table = (
-        table.assign(_order=table["Structure"].map(order).fillna(2))
-        .sort_values(["_order", "Region"])
-        .drop(columns="_order")
-        .reset_index(drop=True)
-    )
+        out[c] = (weights[c] / 10.0**exp).map("{:.2f}".format)
+        exponents.append(exp)
+    return out, exponents
+
+
+def signature_weight_table(task, contrasts: list, timepoint: str = "pooled"):
+    """Signature weights by region and contrast, scaled for display in LaTeX.
+
+    Returns:
+        (table, scale_headers): Structure, Region and one scaled column per contrast; and
+        one raw-LaTeX "×10^k" entry per contrast ("" when k is 0).
+    """
+    raw = signature_weights(task, contrasts, timepoint).drop(columns="Feature")
+    table, exponents = scale_weight_columns(raw, contrasts)
+    scale_headers = [f"$\\times 10^{{{e}}}$" if e else "" for e in exponents]
     return table, scale_headers
+
+
+def write_signature_weight_csvs(nsig_pooled: dict, parameters: dict, outdir) -> list:
+    """Write raw pooled-model signature weights to {outdir}/signature_weights_{task}.csv."""
+    from pathlib import Path
+
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for t in _TASK_ORDER:
+        path = outdir / f"signature_weights_{t}.csv"
+        signature_weights(nsig_pooled[t], list(parameters["contrast_names"][t])).to_csv(
+            path, index=False
+        )
+        written.append(path)
+    return written
 
 
 # ---------------------------------------------------------------------------

@@ -230,3 +230,35 @@ mappings = load_yaml("../conf/mappings.yaml")
 plot_path = "reports/figures/"
 
 tasks = parameters['task_names']
+
+
+# ---------------------------------------------------------------------------
+# Signature weights page
+# ---------------------------------------------------------------------------
+
+from brain_signature.paper_figures import build_contrast_names, scale_weight_columns  # noqa: E402
+
+_SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def display_signature_weights(task: str, csv_dir: str = "reports/supplement/") -> None:
+    """Show one task's pooled-model signature weights, scaled per contrast like the PDF.
+
+    Reads signature_weights_{task}.csv, written by slurm/produce_supplement_tables.py.
+    """
+    raw = pd.read_csv(f"{csv_dir}signature_weights_{task}.csv")
+    contrasts = [c for c in raw.columns if c not in ("Feature", "Structure", "Region")]
+    scaled, exponents = scale_weight_columns(raw, contrasts)
+
+    names = build_contrast_names(parameters)
+    headers = {
+        c: f"{names.get(c, c)} ({c})" + (f" ×10{str(e).translate(_SUPERSCRIPT)}" if e else "")
+        for c, e in zip(contrasts, exponents)
+    }
+    table = scaled.drop(columns="Feature").rename(columns=headers)
+    display(
+        table.style.hide(axis="index").set_table_attributes(
+            'class="table table-sm table-striped table-hover"'
+        )
+    )
+

@@ -1,14 +1,19 @@
 """Write the supplement tables as standalone .tex files. Run from slurm/.
 
 Output: filepaths["supplement_path"] (reports/supplement/), one file per table plus
-preamble.tex with the LaTeX packages they need. Each file holds only the table, ready
+preamble.tex with the LaTeX packages they need, and signature_weights_{task}.csv with the
+raw weights shown on the online supplement's Signature Weights page. Each file holds only the table, ready
 to \\input into a hand-written supplement.
 """
 
 from abcd_tools.utils.config_loader import load_yaml
 
 from brain_signature.model import BaseTask, BehaviorModel
-from brain_signature.paper_figures import supplement_tables, write_supplement_tables
+from brain_signature.paper_figures import (
+    supplement_tables,
+    write_signature_weight_csvs,
+    write_supplement_tables,
+)
 
 TASKS = ["nback", "sst", "mid"]
 
@@ -30,6 +35,8 @@ def main():
 
     tables = supplement_tables(nsig, nsig_pooled, behavioral, parameters, mappings)
     written = write_supplement_tables(tables, filepaths["supplement_path"])
+    # raw (unscaled) weights for the online supplement's Signature Weights page
+    written += write_signature_weight_csvs(nsig_pooled, parameters, filepaths["supplement_path"])
     print(f"wrote {len(written)} files to {filepaths['supplement_path']}")
     for path in written:
         print(f"  {path.name}")

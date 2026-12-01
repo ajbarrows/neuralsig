@@ -157,12 +157,13 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table5_ksads_logistic.tex` | KSADS anhedonia logistic regression |
 | `table6_signature_weights_{nback,sst,mid}.tex` | Neural signature weights (pooled model) for every region and plotted contrast; multi-page `longtable` |
 | `table6_signature_weights_note.tex` | What the weights are, the per-column scaling, and the contrast codes |
+| `signature_weights_{nback,sst,mid}.csv` | The same weights unscaled, with feature names; shown and offered for download on the online supplement's Signature Weights page |
 
 ### Websites
 
 | Location | Contents | Built by |
 |---|---|---|
-| `quarto_paper/_site/` | Online supplement website (not rebuilt by the pipeline) | `make render_paper` |
+| `quarto_paper/_site/` | Online supplement website, including the Signature Weights page (reads `reports/supplement/*.csv`; run `make supplement` first). Not rebuilt by the pipeline | `make render_paper` |
 | `quarto/_site/` | Internal progress site (local only; not in the repository) | `make render` |
 
 ### Exported signatures: `data/exported/{task}/{task}_{contrast}_{timepoint}/`

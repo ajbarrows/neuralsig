@@ -9,6 +9,18 @@ classifiers distinguish task conditions from regional activation, Haufe-transfor
 give the signature, and per-participant signature scores are related to behavior,
 development and performance subtypes.
 
+## Modeling design
+
+- **Splits are grouped by family.** The 80/20 train/test split, the 5-fold cross-validation
+  and the inner hyperparameter search all keep each family (and so each participant's
+  conditions and visits) on one side of every split.
+- **Cross-validation estimates performance; a refit gives the signature.** The reported AUCs
+  are cross-validated. The signature (Haufe-transformed weights) comes from one model refit
+  and tuned on the full training split; its test-split AUC is stored as `refit_test_auc`.
+- **Signature scores are out-of-sample.** Each training participant's score comes from the CV
+  fold model that held them out; test-split participants are scored by the mean of the fold
+  models. These scores feed the behavioral, longitudinal, subtype and reliability analyses.
+
 ## Setup
 
 - Python environment: `make requirements` (uv). Run everything with `uv run python ...`.
@@ -40,14 +52,21 @@ bash run_pipeline.sh --submit --only=plots --no-brain-maps  # skip Workbench bra
 ```
 
 A dry run prints each job's command, resources and dependencies.
-`slurm/smoke_test.py` is a quick real-data check of the model-fitting path to run first.
+
+`slurm/smoke_test.py` is a quick real-data check of the model-fitting path (one N-Back
+contrast; prints only pass/fail checks, saves nothing). Run it before a full submission:
+
+```bash
+sbatch --partition=short --time=1:00:00 --mem=32G --cpus-per-task=8 \
+    --output=logs/smoke_test_%j.out --wrap="uv run python smoke_test.py"
+```
 
 ### By hand
 
 Run from `slurm/` unless noted; `{task}` is one of `mid`, `sst`, `nback`.
 
 ```bash
-# 1. data: processed parquet files and family IDs
+# 1. data: processed parquet files and family IDs (from the repo root)
 cd brain_signature && uv run python data.py && cd ../slurm
 
 # 2. neural signature models
@@ -72,7 +91,7 @@ uv run python produce_paper_figures.py
 # 5. documents (from the repo root)
 make supplement      # supplement tables as .tex files in reports/supplement/
 make render_paper    # online supplement website
-make render          # internal progress site
+make render          # internal progress site (quarto/, local only; not in the repository)
 ```
 
 ## Where to find outputs
@@ -142,7 +161,7 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | Location | Contents | Built by |
 |---|---|---|
 | `quarto_paper/_site/` | Online supplement website (not rebuilt by the pipeline) | `make render_paper` |
-| `quarto/_site/` | Internal progress site (not for publication) | `make render` |
+| `quarto/_site/` | Internal progress site (local only; not in the repository) | `make render` |
 
 ### Exported signatures: `data/exported/{task}/{task}_{contrast}_{timepoint}/`
 
@@ -177,3 +196,11 @@ participant-level data.
 - `data/processed/`: analysis-ready parquet files from `data.py`, including `covariates.parquet`
   and `family.parquet` (family IDs used to keep siblings in the same train/test and CV split).
 - `slurm/logs/`: SLURM job output, named `{job name}_{job id}.out/.err`.
+
+## Development
+
+```bash
+make test     # pytest on synthetic data (never reads data/ or models/)
+make lint     # ruff format --check + ruff check
+make format   # ruff check --fix + ruff format
+```

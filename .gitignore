@@ -11,9 +11,10 @@ notebooks/resources/*
 
 *.pdf
 
-reports/*
+reports/**
+!reports/**/
+!reports/**/.gitkeep
 
-# except reports
 models/
 
 # exclude logs

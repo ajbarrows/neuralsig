@@ -223,12 +223,18 @@ def produce_timepoint_notask_group(fn, parameters: dict, plot_path):
 
 
 from brain_signature.paper_figures import (
-    build_contrast_names,
-    prepare_performance_summary,
-    get_behavior_summary,
-    reshape_behavioral_summary,
-    format_logistic_table,
     GROUPINGS_MAP,
+    TASK_NAME_MAP,
+    build_contrast_names,
+    compute_sample_size_table,
+    format_logistic_table,
+    get_behavior_summary,
+    latex_table,
+    make_auc_table,
+    make_behavioral_table,
+    make_icc_table,
+    prepare_performance_summary,
+    reshape_behavioral_summary,
 )
 
 filepaths = load_yaml("../conf/filepaths.yaml")
@@ -241,175 +247,30 @@ tasks = parameters['task_names']
 
 
 # ---------------------------------------------------------------------------
-# Paper tables
+# Paper tables (PDF supplement)
 # ---------------------------------------------------------------------------
+# Tables are built by the same functions as slurm/produce_paper_figures.py, so the
+# supplement and the manuscript tables cannot drift apart, and rendered with
+# latex_table() so they always fit the page width.
 
-_TIMEPOINT_LABELS = {
-    "baseline_year_1_arm_1":       "Baseline",
-    "2_year_follow_up_y_arm_1":    "Year 2",
-    "4_year_follow_up_y_arm_1":    "Year 4",
-    "6_year_follow_up_y_arm_1":    "Year 6",
-}
-_COL_ORDER = ["Baseline", "Year 2", "Year 4", "Year 6", "Pooled"]
-_COL_MAP   = {**_TIMEPOINT_LABELS, "pooled": "Pooled"}
+TASK_ORDER = ["nback", "sst", "mid"]
 
 
 def _load_paper_models():
     """Load all model objects needed for the paper tables."""
-    nsig = {
-        task: BaseTask.load("../models/neuralsig/" + f"{task}.pkl")
-        for task in ["nback", "sst", "mid"]
-    }
-    nsig_pooled = {
-        task: BaseTask.load("../models/neuralsig/" + f"{task}_pooled.pkl")
-        for task in ["nback", "sst", "mid"]
-    }
+    nsig_path = filepaths["nsig_model_path"]
+    nsig = {task: BaseTask.load(f"{nsig_path}{task}.pkl") for task in TASK_ORDER}
+    nsig_pooled = {task: BaseTask.load(f"{nsig_path}{task}_pooled.pkl") for task in TASK_ORDER}
     behavioral = {
-        task: BehaviorModel.load("../models/behavioral/" + f"{task}.pkl")
-        for task in ["nback", "sst", "mid"]
+        task: BehaviorModel.load(f"{filepaths['behavioral_model_path']}{task}.pkl")
+        for task in TASK_ORDER
     }
     return nsig, nsig_pooled, behavioral
 
 
-def _wave_stats(task, timepoint):
-    c0 = list(task.contrasts.keys())[0]
-    subs = (
-        task.data[timepoint][c0]["dataset"][["sex", "age"]]
-        .reset_index()
-        .drop_duplicates(subset=["src_subject_id", "eventname"])
-        .dropna(subset=["sex", "age"])
-    )
-    n = len(subs)
-    n_female = (subs["sex"].astype(str) == "2").sum()
-    return n, subs["age"].mean(), subs["age"].std(), int(n_female), 100 * n_female / n
-
-
-def _stars(p):
-    if p < 0.001: return "***"
-    if p < 0.01:  return "**"
-    if p < 0.05:  return "*"
-    return ""
-
-
-def make_table1(nsig: dict) -> pd.DataFrame:
-    """Sample sizes per timepoint, unique per task, and overall unique."""
-    task_display = {"nback": "N-Back", "sst": "SST", "mid": "MID"}
-    rows = []
-    for tp_key, tp_label in _TIMEPOINT_LABELS.items():
-        stats = {name: _wave_stats(task, tp_key) for name, task in nsig.items()}
-        ages = [s[1] for s in stats.values()]
-        sds  = [s[2] for s in stats.values()]
-        pcts = [s[4] for s in stats.values()]
-        age_str = (
-            f"{np.mean(ages):.2f} ± {np.mean(sds):.2f}"
-            if max(ages) - min(ages) < 0.02
-            else f"{min(ages):.2f}–{max(ages):.2f} ± {np.mean(sds):.2f}"
-        )
-        rows.append({
-            "Timepoint":  tp_label,
-            "N-Back N":   f"{stats['nback'][0]:,}",
-            "SST N":      f"{stats['sst'][0]:,}",
-            "MID N":      f"{stats['mid'][0]:,}",
-            "Age (M±SD)": age_str,
-            "Female (%)": f"{min(pcts):.1f}–{max(pcts):.1f}%",
-        })
-
-    unique_per_task = {}
-    for name, task in nsig.items():
-        c0 = list(task.contrasts.keys())[0]
-        subs = set()
-        for tp in task.timepoints:
-            subs.update(task.data[tp][c0]["dataset"].reset_index()["src_subject_id"].unique())
-        unique_per_task[name] = subs
-
-    overall = set.union(*unique_per_task.values())
-    rows.append({
-        "Timepoint":  "Total unique",
-        "N-Back N":   f"{len(unique_per_task['nback']):,}",
-        "SST N":      f"{len(unique_per_task['sst']):,}",
-        "MID N":      f"{len(unique_per_task['mid']):,}",
-        "Age (M±SD)": "", "Female (%)": "",
-    })
-    rows.append({
-        "Timepoint":  "Overall unique",
-        "N-Back N":   f"{len(overall):,}",
-        "SST N": "", "MID N": "", "Age (M±SD)": "", "Female (%)": "",
-    })
-    return pd.DataFrame(rows).set_index("Timepoint")
-
-
-def make_table2(summary: pd.DataFrame, task_name: str) -> pd.DataFrame:
-    """AUC ± SD, pivoted by contrast × timepoint."""
-    pooled_order = (
-        summary
-        .query("task == @task_name and scope == 'both' and timepoint == 'pooled'")
-        .set_index("contrast")["mean_scores_roc_auc"]
-        .sort_values(ascending=False)
-        .index
-    )
-    return (
-        summary
-        .query("task == @task_name and scope == 'both'")
-        .assign(col=lambda x: x["timepoint"].map(_COL_MAP))
-        .assign(cell=lambda x:
-            x["mean_scores_roc_auc"].map("{:.3f}".format)
-            + " ± "
-            + x["std_scores_roc_auc"].map("{:.3f}".format)
-        )
-        .pivot(index="contrast", columns="col", values="cell")
-        [_COL_ORDER]
-        .reindex(pooled_order)
-    )
-
-
-def make_table3(task, pooled_task, summary: pd.DataFrame,
-                contrast_names: dict) -> pd.DataFrame:
-    """NS run1–run2 ICC [95% CI], pivoted by contrast × timepoint."""
-    pooled_order = (
-        summary
-        .query("task == @task.task_name and scope == 'both' and timepoint == 'pooled'")
-        .set_index("contrast")["mean_scores_roc_auc"]
-        .sort_values(ascending=False)
-        .index
-    )
-    return (
-        pd.concat([task.icc["ns_iccs"], pooled_task.icc["ns_iccs"]])
-        .assign(col=lambda x: x["timepoint"].map(_COL_MAP))
-        .assign(cell=lambda x:
-            x["icc"].map("{:.2f}".format)
-            + " ["
-            + x["lower"].map("{:.2f}".format)
-            + ", "
-            + x["upper"].map("{:.2f}".format)
-            + "]"
-        )
-        .replace(contrast_names)
-        .pivot(index="contrast", columns="col", values="cell")
-        [_COL_ORDER]
-        .reindex(pooled_order)
-    )
-
-
-def make_table4(behavior_summary: pd.DataFrame) -> pd.DataFrame:
-    """Behavioral associations (β + stars), grouped by domain."""
-    ns = (
-        behavior_summary
-        .query("scope == 'nsig_diff'")
-        .assign(cell=lambda x:
-            x["coef"].map("{:+.3f}".format) + x["pvalue"].apply(_stars)
-        )
-        .pivot(index="dep_var", columns="task_name", values="cell")
-        [["nback", "sst", "mid"]]
-        .rename(columns={"nback": "N-Back (β)", "sst": "SST (β)", "mid": "MID (β)"})
-    )
-    grouping = (
-        behavior_summary
-        .query("scope == 'nsig_diff'")
-        [["dep_var", "grouping"]]
-        .drop_duplicates()
-        .set_index("dep_var")["grouping"]
-    )
-    return ns.assign(Domain=grouping).set_index("Domain", append=True).swaplevel()
+def _show_table(df: pd.DataFrame, **kwargs) -> None:
+    """Emit a table as raw LaTeX (PDF output only)."""
+    display(Markdown("```{=latex}\n" + latex_table(df, **kwargs) + "\n```"))
 
 
 def produce_paper_tables():
@@ -439,33 +300,39 @@ def produce_paper_tables():
 
     # Table 1
     display(Markdown("## Table 1 – Sample Sizes"))
-    display(make_table1(nsig))
+    task_objects = {TASK_NAME_MAP[t]: nsig[t] for t in TASK_ORDER}
+    _show_table(compute_sample_size_table(task_objects))
 
     # Table 2
     display(Markdown("## Table 2 – Classifier Performance (AUC ± SD)"))
-    for label, task_name in [("N-Back", "nback"), ("SST", "sst"), ("MID", "mid")]:
-        display(Markdown(f"### {label}"))
-        display(make_table2(summary, task_name))
+    for task_name in TASK_ORDER:
+        display(Markdown(f"### {TASK_NAME_MAP[task_name]}"))
+        _show_table(make_auc_table(summary, task_name), rename={"contrast": "Contrast"})
 
     # Table 3
     display(Markdown("## Table 3 – Neural Signature ICC (95% CI)"))
-    for label, task_name in [("N-Back", "nback"), ("SST", "sst"), ("MID", "mid")]:
-        display(Markdown(f"### {label}"))
-        display(make_table3(
-            nsig[task_name], nsig_pooled[task_name],
-            summary, contrast_names,
-        ))
+    for task_name in TASK_ORDER:
+        display(Markdown(f"### {TASK_NAME_MAP[task_name]}"))
+        _show_table(
+            make_icc_table(nsig[task_name], nsig_pooled[task_name], summary, contrast_names),
+            rename={"contrast": "Contrast"},
+        )
 
     # Table 4
     display(Markdown(
         "## Table 4 – Behavioral Associations at Baseline\n\n"
-        "*Focal contrasts: N-Back 2-back vs. 0-back, SST Incorrect Stop vs. Correct Go, "
+        "*Focal contrasts: EN-Back 2-back vs. 0-back, SST Incorrect Stop vs. Correct Go, "
         "MID Reward Ant. vs. Neutral. "
         "Mixed effects linear models; site, age, sex as covariates. "
         "\\*p<0.05; \\*\\*p<0.01; \\*\\*\\*p<0.001.*"
     ))
-    display(make_table4(behavior_summary))
+    _show_table(make_behavioral_table(behavior_summary), rename={"dep_var": "Measure"})
 
     # Table 5
     display(Markdown("## Table 5 – KSADS Anhedonia Logistic Regression"))
-    display(format_logistic_table(ksads_summary).replace(contrast_names))
+    _show_table(
+        format_logistic_table(ksads_summary).replace(contrast_names),
+        label_cols=["Task", "Contrast", "Outcome"],
+        rename={"p_fdr": "p (FDR)"},
+        pvalue_cols=("p", "p_fdr"),
+    )

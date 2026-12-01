@@ -20,6 +20,13 @@ format:
     tbl-cap-location: top
     keep-tex: true
     toc: true
+    include-in-header:
+      # tables from display_functions.latex_table(): wrapping label columns, width cap
+      text: |
+        \usepackage{booktabs}
+        \usepackage{array}
+        \usepackage{tabularx}
+        \usepackage{adjustbox}
 ---
 
 

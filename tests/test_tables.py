@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -63,3 +64,67 @@ def test_save_plot_naming(tmp_path):
     save_plot("icc", "sst", "cs-cg", timepoint="baseline", fpath=f"{tmp_path}/")
     plt.close()
     assert Path(tmp_path, "sst", "icc_baseline_cs-cg.png").exists()
+
+
+# --- LaTeX tables for the PDF supplement ------------------------------------------------
+
+
+def _body_rows(tex):
+    lines = tex.splitlines()
+    return lines[lines.index(r"\midrule") + 1 : lines.index(r"\bottomrule")]
+
+
+def test_latex_table_index_becomes_wrapping_label_column():
+    from brain_signature.paper_figures import latex_table
+
+    df = pd.DataFrame(
+        {"Baseline": ["0.712 ± 0.010"], "Pooled": ["0.800 ± 0.020"]},
+        index=pd.Index(["Reward Anticipation vs. Neutral"], name="contrast"),
+    )
+    df.columns.name = "col"  # pivot leftovers must not appear in the header
+    tex = latex_table(df, rename={"contrast": "Contrast"})
+
+    assert r"\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xcc}" in tex
+    assert r"\begin{adjustbox}{max width=\linewidth}" in tex
+    assert r"Contrast & Baseline & Pooled \\" in tex
+    assert "col" not in tex.replace(r"\raggedright", "")
+
+
+def test_latex_table_escapes_and_fills_missing():
+    from brain_signature.paper_figures import latex_table
+
+    df = pd.DataFrame({"Measure": ["UPPS_neg & 50%"], "SST (β)": [np.nan]})
+    tex = latex_table(df, label_cols=["Measure"])
+    assert _body_rows(tex) == [r"UPPS\_neg \& 50\% & — \\"]
+
+
+@pytest.mark.parametrize("categorical", [False, True])
+def test_latex_table_blanks_repeated_group_labels(categorical):
+    from brain_signature.paper_figures import latex_table
+
+    idx = pd.MultiIndex.from_tuples(
+        [("UPPS", "a"), ("UPPS", "b"), ("CBCL", "c")], names=["Domain", "dep_var"]
+    )
+    if categorical:  # reshape_behavioral_summary() orders domains as a categorical
+        idx = idx.set_levels(pd.CategoricalIndex(idx.levels[0]), level="Domain")
+    df = pd.DataFrame({"MID (β)": ["+0.1", "-0.2", "+0.3"]}, index=idx)
+    tex = latex_table(df, rename={"dep_var": "Measure"})
+
+    spec = r">{\raggedright\arraybackslash}X"
+    assert f"{{{spec}{spec}c}}" in tex  # both label columns wrap
+    assert _body_rows(tex) == [
+        r"UPPS & a & +0.1 \\",
+        r" & b & -0.2 \\",
+        r"CBCL & c & +0.3 \\",
+    ]
+
+
+def test_latex_table_formats_pvalues_and_numbers():
+    from brain_signature.paper_figures import latex_table
+
+    df = pd.DataFrame({"Task": ["SST"], "N": [12345], "p": [0.0004], "p_fdr": [0.0213]})
+    tex = latex_table(
+        df, label_cols=["Task"], rename={"p_fdr": "p (FDR)"}, pvalue_cols=("p", "p_fdr")
+    )
+    assert r"Task & N & p & p (FDR) \\" in tex
+    assert _body_rows(tex) == [r"SST & 12,345 & <0.001 & 0.021 \\"]

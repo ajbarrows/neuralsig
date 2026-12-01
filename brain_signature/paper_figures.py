@@ -918,6 +918,106 @@ def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
+# LaTeX rendering for the PDF supplement
+# ---------------------------------------------------------------------------
+
+_LATEX_SPECIAL = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\^{}",
+}
+
+
+def latex_escape(text) -> str:
+    """Escape LaTeX special characters in a cell or header."""
+    return "".join(_LATEX_SPECIAL.get(c, c) for c in str(text))
+
+
+def latex_table(
+    df: pd.DataFrame,
+    label_cols: Optional[list] = None,
+    rename: Optional[dict] = None,
+    pvalue_cols: tuple = (),
+    na_rep: str = "—",
+    font: str = "footnotesize",
+) -> str:
+    """Render a table as LaTeX that always fits the text width.
+
+    Label columns (the index, or label_cols) wrap and share the width left over by
+    the value columns (tabularx X columns); a max-width box shrinks the table only if
+    the value columns alone are too wide. Needs booktabs, tabularx, array and adjustbox.
+
+    Args:
+        df: Table; a named index (or MultiIndex) becomes leading label columns, and
+            repeated values in all but the last label column are blanked.
+        label_cols: Columns to treat as wrapping labels when the index is a plain
+            RangeIndex. Defaults to the index columns.
+        rename: Header renames applied after moving the index into columns.
+        pvalue_cols: Numeric columns shown as p-values (3 decimals, "<0.001").
+        na_rep: Shown for missing values.
+        font: LaTeX font-size command name for the table body.
+    """
+    out = df.copy()
+    out.columns.name = None
+    if isinstance(out.index, pd.RangeIndex) and out.index.name is None:
+        labels = list(label_cols or [])
+    else:
+        names = [n if n is not None else f"__index{i}" for i, n in enumerate(out.index.names)]
+        out = out.rename_axis(index=names).reset_index()
+        labels = names
+    out = out.rename(
+        columns={**{n: "" for n in labels if n.startswith("__index")}, **(rename or {})}
+    )
+    labels = [(rename or {}).get(n, "" if n.startswith("__index") else n) for n in labels]
+
+    # blank repeated group labels (e.g. Domain) like pandas' sparsified MultiIndex
+    # (as plain objects: categorical labels, e.g. ordered domains, can't take "")
+    for col in labels[:-1]:
+        out[col] = out[col].astype(object)
+        repeated = out[col].eq(out[col].shift())
+        out[col] = out[col].where(~repeated, "")
+
+    def fmt(value, col):
+        if value is None or (isinstance(value, float) and np.isnan(value)):
+            return na_rep
+        if col in pvalue_cols:
+            return "<0.001" if value < 0.001 else f"{value:.3f}"
+        if isinstance(value, (int, np.integer)):
+            return f"{value:,}"
+        if isinstance(value, (float, np.floating)):
+            return f"{value:.3f}"
+        return latex_escape(value)
+
+    label_spec = r">{\raggedright\arraybackslash}X"
+    spec = "".join(label_spec if c in labels else "c" for c in out.columns)
+    header = " & ".join(latex_escape(c) for c in out.columns) + r" \\"
+    body = [" & ".join(fmt(v, c) for c, v in row.items()) + r" \\" for _, row in out.iterrows()]
+    return "\n".join(
+        [
+            r"\begin{center}",
+            f"\\{font}",
+            r"\begin{adjustbox}{max width=\linewidth}",
+            f"\\begin{{tabularx}}{{\\linewidth}}{{{spec}}}",
+            r"\toprule",
+            header,
+            r"\midrule",
+            *body,
+            r"\bottomrule",
+            r"\end{tabularx}",
+            r"\end{adjustbox}",
+            r"\end{center}",
+        ]
+    )
+
+
+# ---------------------------------------------------------------------------
 # Figure 4 – Developmental trajectories
 # ---------------------------------------------------------------------------
 

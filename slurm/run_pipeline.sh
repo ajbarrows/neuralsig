@@ -17,7 +17,7 @@
 #   7   plots         per-task figures (incl. sensitivity curve)    ← 2a 2b 2d 3a 3b 4 [task]
 #   8   cc_plots      complete-case figures                         ← 2c (all tasks)
 #   9   paper         manuscript figures + tables                   ← 2a 2b 3a 5 (all), after 7
-#   10  supplement    supplement PDF                                ← 9
+#   10  supplement    supplement tables as .tex (reports/supplement) ← 9
 #
 # Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
 # computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
@@ -219,7 +219,7 @@ fi
 if $RUN_SUPPLEMENT; then
     log "supplement"
     submit ns_supplement "0:30:00 64G 2" "$(deps "$PAPER")" \
-        "cd .. && make supplement" --partition=short > /dev/null
+        "uv run python produce_supplement_tables.py" --partition=short > /dev/null
 fi
 
 if $DRY_RUN; then

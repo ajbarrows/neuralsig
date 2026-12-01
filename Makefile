@@ -69,10 +69,15 @@ preview:
 render_paper:
 	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto_paper/
 
-## Render supplement.qmd to PDF (output: quarto/progress/supplement.pdf)
+## Write supplement tables as .tex files to reports/supplement/
 .PHONY: supplement
 supplement:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto_paper/_supplement.qmd --to pdf
+	cd slurm && uv run python produce_supplement_tables.py
+
+## Preview PDF of the generated supplement tables (quarto_paper/_supplement.pdf)
+.PHONY: supplement_preview
+supplement_preview:
+	quarto render quarto_paper/_supplement.qmd --to pdf
 
 
 

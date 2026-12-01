@@ -1,11 +1,5 @@
 ---
-title: "Paper Supplement"
-jupyter:
-    kernelspec:
-        name: "brain_signature"
-        language: "python"
-        display_name: "Brain Signature"
-        restart_kernel: true
+title: "Supplement Tables (preview)"
 format:
   pdf:
     documentclass: article
@@ -15,35 +9,76 @@ format:
     fontsize: 11pt
     colorlinks: true
     number-sections: true
-    fig-pos: 'H'
-    fig-cap-location: bottom
-    tbl-cap-location: top
     keep-tex: true
     toc: true
     include-in-header:
-      # tables from display_functions.latex_table(): wrapping label columns, width cap
+      # packages the generated tables need (written alongside them)
       text: |
-        \usepackage{booktabs}
-        \usepackage{array}
-        \usepackage{tabularx}
-        \usepackage{adjustbox}
+        \input{../reports/supplement/preamble.tex}
 ---
 
+<!--
+Preview of the generated supplement tables. The tables themselves are written to
+reports/supplement/ by `make supplement` (slurm/produce_supplement_tables.py) as
+standalone .tex files for \input into the hand-written supplement; this document only
+checks that they compile and fit the page. Render with `make supplement_preview`.
+-->
 
-```{python}
-#| echo: false
-from display_functions import *
+# Table 1 – Sample Sizes
+
+```{=latex}
+\input{../reports/supplement/table1_sample_sizes.tex}
 ```
 
+# Table 2 – Classifier Performance (AUC ± SD)
 
-```{python}
-#| echo: false
-#| output: asis
-produce_paper_tables()
+## EN-Back
+
+```{=latex}
+\input{../reports/supplement/table2_auc_nback.tex}
 ```
 
-```{python}
-#| echo: false
-#| output: asis
-# produce_model_diagnostic_supplement(tasks, parameters, plot_path)
+## SST
+
+```{=latex}
+\input{../reports/supplement/table2_auc_sst.tex}
+```
+
+## MID
+
+```{=latex}
+\input{../reports/supplement/table2_auc_mid.tex}
+```
+
+# Table 3 – Neural Signature ICC (95% CI)
+
+## EN-Back
+
+```{=latex}
+\input{../reports/supplement/table3_icc_nback.tex}
+```
+
+## SST
+
+```{=latex}
+\input{../reports/supplement/table3_icc_sst.tex}
+```
+
+## MID
+
+```{=latex}
+\input{../reports/supplement/table3_icc_mid.tex}
+```
+
+# Table 4 – Behavioral Associations at Baseline
+
+```{=latex}
+\input{../reports/supplement/table4_behavioral_note.tex}
+\input{../reports/supplement/table4_behavioral.tex}
+```
+
+# Table 5 – KSADS Anhedonia Logistic Regression
+
+```{=latex}
+\input{../reports/supplement/table5_ksads_logistic.tex}
 ```

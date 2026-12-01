@@ -128,3 +128,21 @@ def test_latex_table_formats_pvalues_and_numbers():
     )
     assert r"Task & N & p & p (FDR) \\" in tex
     assert _body_rows(tex) == [r"SST & 12,345 & <0.001 & 0.021 \\"]
+
+
+def test_write_supplement_tables(tmp_path):
+    from brain_signature.paper_figures import SUPPLEMENT_PACKAGES, write_supplement_tables
+
+    tables = {
+        "table1_demo": ("Table 1 - demo", r"\begin{center}x\end{center}"),
+        "table4_note": ("Table 4 note", r"\emph{note}"),
+    }
+    written = write_supplement_tables(tables, tmp_path / "supplement")
+
+    assert [p.name for p in written] == ["table1_demo.tex", "table4_note.tex", "preamble.tex"]
+    table = (tmp_path / "supplement" / "table1_demo.tex").read_text().splitlines()
+    assert table[0] == "% Table 1 - demo"
+    assert table[-1] == r"\begin{center}x\end{center}"
+    preamble = (tmp_path / "supplement" / "preamble.tex").read_text()
+    for pkg in SUPPLEMENT_PACKAGES:
+        assert rf"\usepackage{{{pkg}}}" in preamble

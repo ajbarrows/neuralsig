@@ -106,6 +106,8 @@ subtype_model_path: ../models/subtypes/
 ### REPORTS ###
 figure_path: ../reports/figures/
 complete_case_figure_path: ../reports/complete_cases/
+# supplement tables as standalone .tex files (slurm/produce_supplement_tables.py)
+supplement_path: ../reports/supplement/
 ### BRAIN PLOTTING (yabplot / Connectome Workbench) ###
 # Templates live in ../resources/ (gitignored; provenance still being documented).
 # wb_command comes from `module load hcp-workbench` and runs inside this Apptainer image

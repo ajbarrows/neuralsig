@@ -71,7 +71,9 @@ from `slurm/` (use the `.sh` wrappers on the cluster):
 3. `fit_behavioral.py`, `fit_longitudinal.py`, `fit_joint_model.py`, `fit_subtypes.py`
 4. `produce_plots.py {task}`, `produce_sensitivity_plots.py`, `produce_complete_case_plots.py`,
    `produce_paper_figures.py`
-5. From the repo root: `make render` (progress site) or `make render_paper` / `make supplement`
+5. `produce_supplement_tables.py` (or `make supplement`): supplement tables as standalone
+   `.tex` files in `reports/supplement/`, `\input` into the hand-written supplement
+6. From the repo root: `make render` (progress site) or `make render_paper`
 
 `run_pipeline.sh` chains the stages with SLURM dependencies; it is a dry run unless given
 `--submit`. Stage toggles can be overridden from the environment (`RUN_DATA=false ...`).
@@ -106,7 +108,8 @@ make lint           # ruff format --check + ruff check
 make clean          # remove caches
 make render         # render quarto/ (progress site)
 make render_paper   # render quarto_paper/ (online supplement)
-make supplement     # supplement PDF
+make supplement     # supplement tables -> reports/supplement/*.tex
+make supplement_preview  # preview PDF of those tables (quarto_paper/_supplement.pdf)
 ```
 
 Run Python with `uv run python ...`. Ruff line length is 99.

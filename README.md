@@ -62,7 +62,7 @@ uv run python produce_complete_case_plots.py
 uv run python produce_paper_figures.py
 
 # 5. documents (from the repo root)
-make supplement      # supplement PDF
+make supplement      # supplement tables as .tex files in reports/supplement/
 make render_paper    # online supplement website
 make render          # internal progress site
 ```
@@ -114,11 +114,28 @@ Written by `produce_complete_case_plots.py` for the focal contrast of each task:
 (`roc_collage_*`), reliability (`icc_*`) and predicted-probability (`probability_collage_*`)
 plots, fit only on participants with data at every timepoint.
 
-### Supplement and websites
+### Supplement tables: `reports/supplement/`
+
+Written by `make supplement` (`slurm/produce_supplement_tables.py`) with the same builders
+and focal contrasts as the manuscript tables. Each file holds only the table (no float or
+caption), ready to `\input` into the hand-written supplement; regenerate rather than edit.
+
+| File | Contents |
+|---|---|
+| `preamble.tex` | `\usepackage` lines the tables need; `\input` in the preamble |
+| `table1_sample_sizes.tex` | Sample sizes, age and sex by timepoint |
+| `table2_auc_{nback,sst,mid}.tex` | ROC AUC (mean ± SD) by contrast and timepoint |
+| `table3_icc_{nback,sst,mid}.tex` | Run 1 vs. run 2 ICC (95% CI) by contrast and timepoint |
+| `table4_behavioral.tex`, `table4_behavioral_note.tex` | Behavioral associations, and the note naming the focal contrasts |
+| `table5_ksads_logistic.tex` | KSADS anhedonia logistic regression |
+
+`make supplement_preview` renders all of them into `quarto_paper/_supplement.pdf` to check
+they compile and fit the page.
+
+### Websites
 
 | Location | Contents | Built by |
 |---|---|---|
-| `quarto_paper/_supplement.pdf` | Supplementary materials PDF | `make supplement` |
 | `quarto_paper/_site/` | Online supplement website (not rebuilt by the pipeline) | `make render_paper` |
 | `quarto/_site/` | Internal progress site (not for publication) | `make render` |
 

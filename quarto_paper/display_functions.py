@@ -222,19 +222,6 @@ def produce_timepoint_notask_group(fn, parameters: dict, plot_path):
     
 
 
-from brain_signature.paper_figures import (
-    FOCAL_CONTRASTS,
-    TASK_NAME_MAP,
-    build_contrast_names,
-    compute_sample_size_table,
-    focal_behavior_summaries,
-    format_logistic_table,
-    latex_table,
-    make_auc_table,
-    make_behavioral_table,
-    make_icc_table,
-    prepare_performance_summary,
-)
 
 filepaths = load_yaml("../conf/filepaths.yaml")
 parameters = load_yaml("../conf/parameters.yaml")
@@ -243,86 +230,3 @@ mappings = load_yaml("../conf/mappings.yaml")
 plot_path = "reports/figures/"
 
 tasks = parameters['task_names']
-
-
-# ---------------------------------------------------------------------------
-# Paper tables (PDF supplement)
-# ---------------------------------------------------------------------------
-# Tables are built by the same functions as slurm/produce_paper_figures.py, so the
-# supplement and the manuscript tables cannot drift apart, and rendered with
-# latex_table() so they always fit the page width.
-
-TASK_ORDER = ["nback", "sst", "mid"]
-
-
-def _load_paper_models():
-    """Load all model objects needed for the paper tables."""
-    nsig_path = filepaths["nsig_model_path"]
-    nsig = {task: BaseTask.load(f"{nsig_path}{task}.pkl") for task in TASK_ORDER}
-    nsig_pooled = {task: BaseTask.load(f"{nsig_path}{task}_pooled.pkl") for task in TASK_ORDER}
-    behavioral = {
-        task: BehaviorModel.load(f"{filepaths['behavioral_model_path']}{task}.pkl")
-        for task in TASK_ORDER
-    }
-    return nsig, nsig_pooled, behavioral
-
-
-def _show_table(df: pd.DataFrame, **kwargs) -> None:
-    """Emit a table as raw LaTeX (PDF output only)."""
-    display(Markdown("```{=latex}\n" + latex_table(df, **kwargs) + "\n```"))
-
-
-def produce_paper_tables():
-    """Load models and display all paper tables for the supplement."""
-    nsig, nsig_pooled, behavioral = _load_paper_models()
-
-    contrast_names = build_contrast_names(parameters)
-
-    summary = prepare_performance_summary(
-        *nsig.values(), *nsig_pooled.values(),
-        contrast_names=contrast_names,
-    )
-
-    # same focal contrasts and behavior summary as the manuscript (produce_paper_figures.py)
-    behavior_summary, ksads_summary = focal_behavior_summaries(behavioral.values(), mappings)
-    focal = ", ".join(
-        f"{TASK_NAME_MAP[t]} {contrast_names[FOCAL_CONTRASTS[t]]}" for t in TASK_ORDER
-    )
-
-    # Table 1
-    display(Markdown("## Table 1 – Sample Sizes"))
-    task_objects = {TASK_NAME_MAP[t]: nsig[t] for t in TASK_ORDER}
-    _show_table(compute_sample_size_table(task_objects))
-
-    # Table 2
-    display(Markdown("## Table 2 – Classifier Performance (AUC ± SD)"))
-    for task_name in TASK_ORDER:
-        display(Markdown(f"### {TASK_NAME_MAP[task_name]}"))
-        _show_table(make_auc_table(summary, task_name), rename={"contrast": "Contrast"})
-
-    # Table 3
-    display(Markdown("## Table 3 – Neural Signature ICC (95% CI)"))
-    for task_name in TASK_ORDER:
-        display(Markdown(f"### {TASK_NAME_MAP[task_name]}"))
-        _show_table(
-            make_icc_table(nsig[task_name], nsig_pooled[task_name], summary, contrast_names),
-            rename={"contrast": "Contrast"},
-        )
-
-    # Table 4
-    display(Markdown(
-        "## Table 4 – Behavioral Associations at Baseline\n\n"
-        f"*Focal contrasts: {focal}. "
-        "Mixed effects linear models; site, age, sex as covariates. "
-        "\\*p<0.05; \\*\\*p<0.01; \\*\\*\\*p<0.001.*"
-    ))
-    _show_table(make_behavioral_table(behavior_summary), rename={"dep_var": "Measure"})
-
-    # Table 5
-    display(Markdown("## Table 5 – KSADS Anhedonia Logistic Regression"))
-    _show_table(
-        format_logistic_table(ksads_summary).replace(contrast_names),
-        label_cols=["Task", "Contrast", "Outcome"],
-        rename={"p_fdr": "p (FDR)"},
-        pvalue_cols=("p", "p_fdr"),
-    )

@@ -4,50 +4,154 @@
     <img src="https://img.shields.io/badge/CCDS-Project%20template-328F97?logo=cookiecutter" />
 </a>
 
-Neural "signature" classification project.
+Neural "signature" classification of ABCD Study task fMRI (MID, SST, emotional N-Back):
+classifiers distinguish task conditions from regional activation, Haufe-transformed weights
+give the signature, and per-participant signature scores are related to behavior,
+development and performance subtypes.
 
 ## Setup
 
-Use `make requirements` to configure UV venv.
+- Python environment: `make requirements` (uv). Run everything with `uv run python ...`.
+- All input and output paths are defined in `conf/filepaths.yaml` (relative to `slurm/`);
+  analysis settings are in `conf/parameters.yaml` and variable mappings in `conf/mappings.yaml`.
+- Brain-map figures need Connectome Workbench and Apptainer:
+  `module load apptainer hcp-workbench`. Workbench runs inside `containers/workbench.sif`
+  (supplies OpenGL libraries the cluster no longer installs). Build it once with
+  `module load apptainer && apptainer build containers/workbench.sif containers/workbench.def`.
+- `resources/` holds the surface and atlas templates used for brain maps (not tracked in git).
 
-Filepaths are defined in `conf/filepaths.yaml`
+## Running the analysis
 
-## Procedure
+### On SLURM (recommended)
 
+```bash
+cd slurm
+bash run_pipeline.sh            # dry run: lists every job and its dependencies
+bash run_pipeline.sh --submit   # submit all stages for all three tasks
 ```
-cd brain_signature
-uv run python data.py
-```
-Example shell scripts are included for submission to SLURM clusters, but they are not necessary.
 
-`cd ../slurm/`
+Each job waits only on the jobs whose outputs it reads. Stages can be switched off per run
+from the environment, e.g. `RUN_DATA=false RUN_SENSITIVITY=false bash run_pipeline.sh --submit`.
+`slurm/smoke_test.py` is a quick real-data check of the model-fitting path to run first.
 
-For task in {mid, sst, nback}:
+### By hand
 
-```
-uv run python fit_longitudinal.py {task}
+Run from `slurm/` unless noted; `{task}` is one of `mid`, `sst`, `nback`.
+
+```bash
+# 1. data: processed parquet files and family IDs
+cd brain_signature && uv run python data.py && cd ../slurm
+
+# 2. neural signature models
+uv run python fit_neuralsig.py {task}                       # per timepoint
+uv run python fit_neuralsig.py --pool_timepoints {task}     # all timepoints pooled
+uv run python fit_neuralsig.py --complete_cases=True {task} # complete-case sensitivity
+uv run python fit_neuralsig_sensitivity.py {task}           # sample-size sensitivity
+
+# 3. downstream models (need step 2)
 uv run python fit_behavioral.py {task}
-
-# sensitivity analyses
-uv run python fit_neuralsig.py --complete_cases=True {task}
-```
-
-For task in {mid, sst, nback}:
-
-```
+uv run python fit_behavioral.py --pool_timepoints {task}
+uv run python fit_longitudinal.py {task}
 uv run python fit_subtypes.py {task}
-```
+uv run python fit_joint_model.py {task}                     # needs fit_longitudinal
 
-```
+# 4. figures and tables
+module load apptainer hcp-workbench
+uv run python produce_plots.py {task}                       # --no-brain-maps to skip brain maps
+uv run python produce_complete_case_plots.py
 uv run python produce_paper_figures.py
 
+# 5. documents (from the repo root)
+make supplement      # supplement PDF
+make render_paper    # online supplement website
+make render          # internal progress site
 ```
 
-For reports and diagnostic plots (e.g., supplemental materials):
+## Where to find outputs
 
-```
-uv run produce_plots.py
+Paths below are relative to the repository root. Output folders are not cleared between
+runs, so they can contain files from earlier runs (e.g. contrasts no longer fitted); check
+file dates.
 
-cd ..
-make supplement
-```
+### Manuscript figures and tables: `reports/figures/paper/`
+
+Written by `produce_paper_figures.py`.
+
+| File | Contents |
+|---|---|
+| `fig1_classifier_performance.png` | Cross-validated classifier performance (ROC AUC) by task, contrast and timepoint |
+| `fig2_phenotype_associations.png` | Signature score associations with behavioral phenotypes (baseline) |
+| `fig3_example_feature_plots.png` | Brain maps of the pooled signatures for the focal contrasts |
+| `fig4_developmental_trajectories.png` | Signature scores across development |
+| `fig5_concordance.png` | Task-performance subtypes vs. signature scores |
+| `figS_subtype_diagnostics.png` | Subtype cluster-selection diagnostics (supplement) |
+| `table1_sample_sizes.csv` | Sample sizes, age and sex by timepoint |
+| `table2_classifier_performance.csv` | ROC AUC (mean ± SD) by task, contrast and timepoint |
+| `table3_icc.csv` | Run 1 vs. run 2 reliability (ICC, 95% CI) of signature scores |
+| `table4_behavioral_associations.csv` | Standardized associations with behavior |
+| `table_ksads_logistic.csv` | KSADS logistic-regression results |
+
+### Per-task diagnostic plots: `reports/figures/{mid,sst,nback}/`
+
+Written by `produce_plots.py {task}`; one file per contrast (e.g. `icc_collage_ra-na.png`).
+
+| File name | Contents |
+|---|---|
+| `roc_collage_pooled_{contrast}` | ROC curves for each timepoint and the pooled model |
+| `probability_collage_pooled_{contrast}` | Predicted-probability distributions by condition |
+| `icc_collage_{contrast}` | Reliability: run 1 vs. run 2 ICC, and stability across timepoints |
+| `neuralsig_features_{contrast}` | Brain maps of the signature (Haufe-transformed weights) |
+| `neuralsig_std_{contrast}` | Brain maps of the signature's variability across CV folds |
+| `behavioral_performance_combined_{contrast}` | Behavioral associations, all timepoints and pooled |
+| `behavioral_performance_{timepoint}_{contrast}` | Behavioral associations at one timepoint |
+| `long_diffcollage_{contrast}` | Signature scores vs. age, with longitudinal model coefficients |
+| `ns_scores_overtime_{contrast}` | Signature scores vs. age across all timepoints |
+| `sensitivity_baseline_year_1_arm_1_sample_size` | Signature stability vs. sample size |
+
+### Complete-case sensitivity plots: `reports/complete_cases/{mid,sst,nback}/`
+
+Written by `produce_complete_case_plots.py` for the focal contrast of each task: ROC
+(`roc_collage_*`), reliability (`icc_*`) and predicted-probability (`probability_collage_*`)
+plots, fit only on participants with data at every timepoint.
+
+### Supplement and websites
+
+| Location | Contents | Built by |
+|---|---|---|
+| `quarto_paper/_supplement.pdf` | Supplementary materials PDF | `make supplement` |
+| `quarto_paper/_site/` | Online supplement website (not rebuilt by the pipeline) | `make render_paper` |
+| `quarto/_site/` | Internal progress site (not for publication) | `make render` |
+
+### Exported signatures: `data/exported/{task}/{task}_{contrast}_{timepoint}/`
+
+Written by `fit_neuralsig.py`. `{timepoint}` is `baseline`, `year2`, `year4`, `year6` or
+`pooled`; complete-case models add a `_complete_cases` suffix. Contains participant-level data
+covered by the ABCD data use agreement.
+
+| File | Contents |
+|---|---|
+| `haufe_features.csv` | The neural signature: Haufe-transformed weight per region |
+| `features.csv` | Raw model coefficients, averaged over CV folds |
+| `predictions.csv` | Out-of-fold predicted probabilities per condition and the `diff` score |
+| `prediction_source.csv` | Whether each score is out-of-fold (training split) or test split |
+| `metadata.csv` | Signature method and the refit model's test-set AUC |
+
+### Fitted models: `models/`
+
+Pickled Python objects; reload with the classes in `brain_signature/model.py`. Contain
+participant-level data.
+
+| Location | Contents |
+|---|---|
+| `models/neuralsig/{task}.pkl`, `{task}_pooled.pkl`, `{task}_complete_cases.pkl` | Neural signature models (`BaseTask`) |
+| `models/neuralsig/sensitivity/{task}_baseline_year_1_arm_1_sensitivity.parquet` | Sample-size sensitivity results |
+| `models/behavioral/{task}.pkl`, `{task}_pooled.pkl` | Behavioral association models |
+| `models/longitudinal/{task}.pkl` | Longitudinal models |
+| `models/joint/{task}.pkl` | Joint models |
+| `models/subtypes/{task}.pkl` | Task-performance subtype models |
+
+### Processed data and logs
+
+- `data/processed/`: analysis-ready parquet files from `data.py`, including `covariates.parquet`
+  and `family.parquet` (family IDs used to keep siblings in the same train/test and CV split).
+- `slurm/logs/`: SLURM job output, named `{job name}_{job id}.out/.err`.

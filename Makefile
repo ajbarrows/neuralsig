@@ -74,10 +74,6 @@ render_paper:
 supplement:
 	cd slurm && uv run python produce_supplement_tables.py
 
-## Preview PDF of the generated supplement tables (quarto_paper/_supplement.pdf)
-.PHONY: supplement_preview
-supplement_preview:
-	quarto render quarto_paper/_supplement.qmd --to pdf
 
 
 

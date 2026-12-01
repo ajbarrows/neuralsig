@@ -129,9 +129,6 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table4_behavioral.tex`, `table4_behavioral_note.tex` | Behavioral associations, and the note naming the focal contrasts |
 | `table5_ksads_logistic.tex` | KSADS anhedonia logistic regression |
 
-`make supplement_preview` renders all of them into `quarto_paper/_supplement.pdf` to check
-they compile and fit the page.
-
 ### Websites
 
 | Location | Contents | Built by |

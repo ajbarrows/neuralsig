@@ -18,6 +18,7 @@
 #   8   cc_plots      complete-case figures                         ← 2c (all tasks)
 #   9   paper         manuscript figures + tables                   ← 2a 2b 3a 5 (all), after 7
 #   10  supplement    supplement tables as .tex (reports/supplement) ← 9
+#   11  scoring_checks out-of-fold vs. refit scoring diagnostics    ← 2a 2b (all), after 9
 #
 # Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
 # computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
@@ -74,6 +75,7 @@ RUN_PLOTS=${RUN_PLOTS:-true}
 RUN_CC_PLOTS=${RUN_CC_PLOTS:-true}
 RUN_PAPER=${RUN_PAPER:-true}
 RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
+RUN_SCORING_CHECKS=${RUN_SCORING_CHECKS:-true}
 
 # --only=stage,stage: run just those stages (names as in the header table)
 if [[ -n $ONLY ]]; then
@@ -82,7 +84,7 @@ if [[ -n $ONLY ]]; then
         [sensitivity]=RUN_SENSITIVITY [behavioral]=RUN_BEHAVIORAL
         [beh_pooled]=RUN_BEHAVIORAL_POOLED [longitudinal]=RUN_LONGITUDINAL
         [subtypes]=RUN_SUBTYPES [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
-        [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT
+        [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT [scoring_checks]=RUN_SCORING_CHECKS
     )
     for var in "${STAGE_VAR[@]}"; do printf -v "$var" false; done
     IFS=, read -ra selected <<< "$ONLY"
@@ -261,6 +263,13 @@ if $RUN_SUPPLEMENT; then
     log "supplement"
     submit ns_supplement "0:30:00 64G 2" "$(deps "$PAPER")" \
         "uv run python produce_supplement_tables.py" --partition=short > /dev/null
+fi
+
+# ── 11: scoring diagnostics (reads pooled pickles, so after paper figures re-save them) ──
+if $RUN_SCORING_CHECKS; then
+    log "scoring checks"
+    submit scoring_checks "1:00:00 64G 2" "$(deps "${NSIG[@]}" "${NSIG_POOLED[@]}" -- "$PAPER")" \
+        "uv run python check_scoring.py" --partition=short > /dev/null
 fi
 
 if $DRY_RUN; then

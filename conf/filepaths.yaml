@@ -106,6 +106,8 @@ subtype_model_path: ../models/subtypes/
 ### REPORTS ###
 figure_path: ../reports/figures/
 complete_case_figure_path: ../reports/complete_cases/
+# model diagnostics, e.g. out-of-fold vs. refit scoring checks (slurm/check_scoring.py)
+diagnostics_path: ../reports/diagnostics/
 # supplement tables as standalone .tex files (slurm/produce_supplement_tables.py)
 supplement_path: ../reports/supplement/
 ### BRAIN PLOTTING (yabplot / Connectome Workbench) ###

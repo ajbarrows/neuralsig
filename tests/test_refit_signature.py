@@ -354,3 +354,31 @@ def test_pooled_model_runs_end_to_end(tmp_path):
     t.write_neural_signature(savepath=str(tmp_path))
     t.save({"nsig_model_path": f"{tmp_path}/"}, append="_pooled")
     assert (tmp_path / f"{TASK}_pooled.pkl").exists()
+
+
+# --- out-of-fold vs. refit scoring checks -------------------------------------------------
+
+
+def test_refit_predictions_score_everyone_with_one_model(task):
+    sig = task.neural_signature[TIMEPOINT][CONTRAST]
+    refit = sig["refit_predictions"]
+    assert list(refit.columns) == list(sig["predictions"].columns)
+    assert refit.index.equals(sig["predictions"].index)
+
+
+def test_scoring_checks_summarize_stability_and_agreement(task):
+    checks = task.compute_scoring_checks()
+    row = checks.iloc[0]
+    ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
+
+    assert len(checks) == 1
+    assert row["n_train"] == len(_participants(ds.train_subjects))
+    assert row["n_test"] == len(_participants(ds.test_subjects))
+    for col in ["fold_map_r_min", "fold_map_r_mean", "fold_refit_map_r_min", "score_r_train"]:
+        assert -1 <= row[col] <= 1
+    assert row["fold_map_r_min"] <= row["fold_map_r_mean"]
+    # strong synthetic signal: fold maps agree with the refit map. With only 60 synthetic
+    # participants the refit's in-sample scores do overfit, so agreement is high, not ~1
+    assert row["fold_refit_map_r_mean"] > 0.9
+    assert row["score_r_train"] > 0.5
+    assert row["score_sd_ratio_train"] > 0

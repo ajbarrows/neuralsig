@@ -784,14 +784,7 @@ class BaseTask:
             )
             count[unseen] = 1
 
-        colname = f"pred_{condition_1}"
-        preds = (
-            (total / count)
-            .rename(colname)
-            .reset_index()
-            .pivot(index=["src_subject_id", "eventname"], columns="cond", values=colname)
-        )
-        preds["diff"] = preds[condition_1] - preds[condition_0]
+        preds = self._pivot_diff(total / count, condition_1, condition_0)
 
         source = (
             pd.Series(unseen, index=X.index)
@@ -801,6 +794,32 @@ class BaseTask:
             .rename("source")
         )
         return preds, source
+
+    @staticmethod
+    def _pivot_diff(proba: pd.Series, condition_1: str, condition_0: str) -> pd.DataFrame:
+        """Row-level P(condition_1) -> one row per participant-visit, plus diff = c1 - c0."""
+        colname = f"pred_{condition_1}"
+        preds = (
+            proba.rename(colname)
+            .reset_index()
+            .pivot(index=["src_subject_id", "eventname"], columns="cond", values=colname)
+        )
+        preds["diff"] = preds[condition_1] - preds[condition_0]
+        return preds
+
+    def get_refit_predictions(
+        self, timepoint: str, contrast: str, condition_1: str, condition_0: str
+    ) -> pd.DataFrame:
+        """Every participant scored by the training-split refit (in-sample for training).
+
+        Same shape as get_oof_predictions(); kept to check how much out-of-fold scoring
+        matters (see compute_scoring_checks).
+        """
+        refit = self.refit_models[timepoint][contrast]
+        estimator, scope = refit["estimator"], refit["scope"]
+        X, _ = self.data[timepoint][contrast]["dataset"][[scope, "target"]].get_Xy()
+        proba = pd.Series(estimator.predict_proba(X)[:, class_1_index(estimator)], index=X.index)
+        return self._pivot_diff(proba, condition_1, condition_0)
 
     def get_refit_neural_signature(
         self, timepoint: str, contrast: str, condition_1: str, condition_0: str
@@ -830,6 +849,62 @@ class BaseTask:
                 test_auc = roc_auc_score(y_test.astype(float), proba)
 
         return haufe_features, test_auc
+
+    def compute_scoring_checks(self, scope: str = "both") -> pd.DataFrame:
+        """How much it matters that diff scores are out-of-fold rather than from the refit.
+
+        Per timepoint x contrast:
+          - weight stability: correlations among the CV fold models' Haufe maps (each on its
+            own training rows), and of each fold map with the refit map;
+          - score agreement: correlation of out-of-fold and refit diff scores, and the SD
+            ratio refit/out-of-fold (above 1 = refit's in-sample scores more spread out),
+            on the training split (refit in-sample) and the test split (both held out).
+        Summary statistics only. Needs fitted CV models and fit_refit_models().
+        """
+        rows = []
+        for timepoint, (contrast, tag) in product(self.timepoints, self.contrasts.items()):
+            condition_0 = f"{self.task_name}_{tag[1]}"
+            condition_1 = f"{self.task_name}_{tag[0]}"
+            res = self.model_results[timepoint][contrast][scope]
+            X, _ = res._dataset[[scope, "target"]].get_Xy()
+
+            fold_maps = [
+                self.get_haufe_features_single_fit(
+                    est, X[X.index.isin(list(train))], condition_1, condition_0
+                )
+                for est, train in zip(res.estimators, res.train_subjects)
+            ]
+            refit_map, _ = self.get_refit_neural_signature(
+                timepoint, contrast, condition_1, condition_0
+            )
+            fold_r = [a.corr(b) for i, a in enumerate(fold_maps) for b in fold_maps[i + 1 :]]
+            refit_r = [m.corr(refit_map) for m in fold_maps]
+
+            oof, source = self.get_oof_predictions(res, scope, condition_1, condition_0)
+            refit = self.get_refit_predictions(timepoint, contrast, condition_1, condition_0)
+            both = pd.DataFrame(
+                {"oof": oof["diff"], "refit": refit["diff"], "source": source}
+            ).dropna()
+            train, test = both[both["source"] == "oof"], both[both["source"] == "test"]
+
+            rows.append(
+                {
+                    "task": self.task_name,
+                    "timepoint": timepoint,
+                    "contrast": contrast,
+                    "fold_map_r_min": min(fold_r),
+                    "fold_map_r_mean": float(np.mean(fold_r)),
+                    "fold_refit_map_r_min": min(refit_r),
+                    "fold_refit_map_r_mean": float(np.mean(refit_r)),
+                    "score_r_train": train["oof"].corr(train["refit"]),
+                    "score_sd_ratio_train": train["refit"].std() / train["oof"].std(),
+                    "score_r_test": test["oof"].corr(test["refit"]),
+                    "n_train": len(train),
+                    "n_test": len(test),
+                }
+            )
+        self.scoring_checks = pd.DataFrame(rows)
+        return self.scoring_checks
 
     def _signature_method(self, method: str | None = None) -> str:
         method = method or getattr(self, "signature_method", "best_fold")
@@ -870,6 +945,9 @@ class BaseTask:
                     )
                     predictions, entry["prediction_source"] = self.get_oof_predictions(
                         comp_res, scope, condition_1, condition_0
+                    )
+                    entry["refit_predictions"] = self.get_refit_predictions(
+                        timepoint, contrast, condition_1, condition_0
                     )
 
                 entry["haufe_features"] = haufe_features

@@ -157,6 +157,7 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table5_ksads_logistic.tex` | KSADS anhedonia logistic regression |
 | `table6_signature_weights_{nback,sst,mid}.tex` | Neural signature weights (pooled model) for every region and plotted contrast; multi-page `longtable` |
 | `table6_signature_weights_note.tex` | What the weights are, the per-column scaling, and the contrast codes |
+| `table7_scoring_checks.tex`, `table7_scoring_checks_note.tex` | Signature stability across CV folds, and agreement of out-of-fold vs. refit signature scores, for every task, contrast and timepoint (multi-page) |
 | `signature_weights_{nback,sst,mid}.csv` | The same weights unscaled, with feature names; shown and offered for download on the online supplement's Signature Weights page |
 
 ### Websites
@@ -198,6 +199,7 @@ participant-level data.
 
 - `data/processed/`: analysis-ready parquet files from `data.py`, including `covariates.parquet`
   and `family.parquet` (family IDs used to keep siblings in the same train/test and CV split).
+- `reports/diagnostics/scoring_checks.csv`: the Table 7 statistics as a CSV (`slurm/check_scoring.py`).
 - `slurm/logs/`: SLURM job output, named `{job name}_{job id}.out/.err`.
 
 ## Development

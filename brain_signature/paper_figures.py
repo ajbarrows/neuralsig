@@ -1189,6 +1189,47 @@ def signature_weight_table(task, contrasts: list, timepoint: str = "pooled"):
     return table, scale_headers
 
 
+# short headers (the value columns can't wrap); the Table 7 note defines each
+SCORING_CHECK_COLUMNS = {
+    "fold_map_r_min": "Fold r",
+    "fold_refit_map_r_min": "Refit r",
+    "score_r_train": "Train r",
+    "score_sd_ratio_train": "SD ratio",
+    "score_r_test": "Test r",
+}
+
+
+def scoring_checks_table(checks: pd.DataFrame, contrast_names: dict) -> pd.DataFrame:
+    """Display version of BaseTask.compute_scoring_checks() output for the supplement.
+
+    Rows ordered by task (EN-Back, SST, MID), contrast as configured, then timepoint
+    (Baseline ... Year 6, Pooled); statistics to three decimals.
+    """
+    timepoint_order = list(_COL_MAP)
+    table = (
+        checks.assign(
+            Task=checks["task"].map(TASK_NAME_MAP),
+            _task=checks["task"].map({t: i for i, t in enumerate(_TASK_ORDER)}),
+            _contrast=checks["contrast"].map({c: i for i, c in enumerate(contrast_names)}),
+            _tp=checks["timepoint"].map({t: i for i, t in enumerate(timepoint_order)}),
+            Contrast=checks["contrast"].map(lambda c: contrast_names.get(c, c)),
+            Timepoint=checks["timepoint"].map(_COL_MAP),
+        )
+        .sort_values(["_task", "_contrast", "_tp"])
+        .reset_index(drop=True)
+    )
+    for col in SCORING_CHECK_COLUMNS:
+        table[col] = table[col].map("{:.3f}".format)
+    # name each contrast once per block of timepoints
+    table["Contrast"] = table["Contrast"].where(
+        table["Contrast"].ne(table["Contrast"].shift()) | table["Task"].ne(table["Task"].shift()),
+        "",
+    )
+    return table[["Task", "Contrast", "Timepoint", *SCORING_CHECK_COLUMNS]].rename(
+        columns=SCORING_CHECK_COLUMNS
+    )
+
+
 def write_signature_weight_csvs(nsig_pooled: dict, parameters: dict, outdir) -> list:
     """Write raw pooled-model signature weights to {outdir}/signature_weights_{task}.csv."""
     from pathlib import Path
@@ -1301,6 +1342,32 @@ def supplement_tables(
         "power of ten shown beneath its contrast code. Contrasts: "
         + latex_escape("; ".join(legend))
         + ".}",
+    )
+
+    # Table 7: does scoring with out-of-fold models vs. the refit matter?
+    checks = pd.concat(
+        [m.compute_scoring_checks() for t in _TASK_ORDER for m in (nsig[t], nsig_pooled[t])],
+        ignore_index=True,
+    )
+    tables["table7_scoring_checks"] = (
+        "Table 7 - Signature stability across CV folds and out-of-fold vs. refit score agreement",
+        latex_longtable(
+            scoring_checks_table(checks, contrast_names),
+            label_col="Contrast",
+            group_col="Task",
+            label_width="0.28\\linewidth",
+        ),
+    )
+    tables["table7_scoring_checks_note"] = (
+        "Table 7 note - what each column means",
+        "\\emph{Fold r: lowest correlation between the Haufe maps of any two of the five "
+        "cross-validation fold models. Refit r: lowest correlation of a fold model's map "
+        "with the map of the model refit on the full training split. Train r and Test r: "
+        "correlation between participants' signature scores (diff) from the out-of-fold "
+        "models and from the refit model, on the training split (refit scores in-sample) "
+        "and the held-out test split (both out-of-sample). SD ratio: SD of refit scores "
+        "divided by SD of out-of-fold scores on the training split; values above 1 would "
+        "indicate overfitting of in-sample scores.}",
     )
     return tables
 

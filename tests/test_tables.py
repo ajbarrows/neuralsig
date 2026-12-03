@@ -225,3 +225,30 @@ def test_signature_weight_csvs_hold_unscaled_weights(tmp_path):
     assert list(df.columns) == ["Feature", "Structure", "Region", "a-b"]
     assert df["Region"].tolist() == ["S_central (L)", "S_central (R)"]
     assert df["a-b"].tolist() == [-3e-5, 2e-4]  # unscaled, in region order
+
+
+def test_scoring_checks_table_orders_and_formats():
+    from brain_signature.paper_figures import SCORING_CHECK_COLUMNS, scoring_checks_table
+
+    stats = dict.fromkeys(SCORING_CHECK_COLUMNS, 0.98765)
+    checks = pd.DataFrame(
+        [
+            {"task": "mid", "timepoint": "pooled", "contrast": "ra-na", **stats},
+            {"task": "mid", "timepoint": "baseline_year_1_arm_1", "contrast": "ra-na", **stats},
+            {"task": "nback", "timepoint": "baseline_year_1_arm_1", "contrast": "2b-0b", **stats},
+        ]
+    )
+    names = {"2b-0b": "2-back vs. 0-back", "ra-na": "Reward Ant. vs. Neutral"}
+    table = scoring_checks_table(checks, names)
+
+    assert list(table.columns) == [
+        "Task",
+        "Contrast",
+        "Timepoint",
+        *SCORING_CHECK_COLUMNS.values(),
+    ]
+    assert table["Task"].tolist() == ["EN-Back", "MID", "MID"]
+    assert table["Timepoint"].tolist() == ["Baseline", "Baseline", "Pooled"]
+    # each contrast named once per block of timepoints
+    assert table["Contrast"].tolist() == ["2-back vs. 0-back", "Reward Ant. vs. Neutral", ""]
+    assert table["Train r"].iloc[0] == "0.988"

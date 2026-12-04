@@ -236,3 +236,6 @@ AGENTS.local.md
 
 # built Apptainer images (rebuild from containers/*.def)
 *.sif
+
+# manuscripts: their own git repository (reports/papers/README.md)
+reports/papers/

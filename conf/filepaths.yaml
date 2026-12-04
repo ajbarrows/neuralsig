@@ -110,6 +110,10 @@ complete_case_figure_path: ../reports/complete_cases/
 diagnostics_path: ../reports/diagnostics/
 # supplement tables as standalone .tex files (slurm/produce_supplement_tables.py)
 supplement_path: ../reports/supplement/
+# results summary and the manuscript's numbers as LaTeX macros (slurm/produce_results_summary.py);
+# numbers.tex sits with the supplement tables, on the paper's LaTeX search path
+results_summary: ../reports/results_summary.md
+paper_numbers: ../reports/supplement/numbers.tex
 ### BRAIN PLOTTING (yabplot / Connectome Workbench) ###
 # Templates live in ../resources/ (gitignored; provenance still being documented).
 # wb_command comes from `module load hcp-workbench` and runs inside this Apptainer image

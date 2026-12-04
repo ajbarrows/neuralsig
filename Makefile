@@ -74,6 +74,11 @@ render_paper:
 supplement:
 	cd slurm && uv run python produce_supplement_tables.py
 
+## Write reports/results_summary.md and the manuscript's numbers (reports/supplement/numbers.tex)
+.PHONY: summary
+summary:
+	cd slurm && uv run python produce_results_summary.py
+
 
 
 

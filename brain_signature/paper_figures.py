@@ -750,6 +750,29 @@ def plot_neural_signatures(
 # ---------------------------------------------------------------------------
 
 
+def wave_stats(task, timepoint: str) -> dict:
+    """Participants at one wave of a task (Table 1): N, age mean/SD, number and % female.
+
+    Counted on the task's first contrast, one row per participant-visit with sex and age.
+    """
+    c0 = list(task.contrasts.keys())[0]
+    subs = (
+        task.data[timepoint][c0]["dataset"][["sex", "age"]]
+        .reset_index()
+        .drop_duplicates(subset=["src_subject_id", "eventname"])
+        .dropna(subset=["sex", "age"])
+    )
+    n = len(subs)
+    n_female = int((subs["sex"].astype(str) == "2").sum())
+    return {
+        "n": n,
+        "age_mean": subs["age"].mean(),
+        "age_sd": subs["age"].std(),
+        "n_female": n_female,
+        "pct_female": 100 * n_female / n,
+    }
+
+
 def compute_sample_size_table(
     task_objects: dict,
     timepoint_labels: Optional[dict] = None,
@@ -765,23 +788,12 @@ def compute_sample_size_table(
     if timepoint_labels is None:
         timepoint_labels = _TIMEPOINT_LABELS
 
-    def wave_stats(task, timepoint):
-        """Return (N, age_mean, age_sd, n_female, pct_female) for one task x wave."""
-        c0 = list(task.contrasts.keys())[0]
-        subs = (
-            task.data[timepoint][c0]["dataset"][["sex", "age"]]
-            .reset_index()
-            .drop_duplicates(subset=["src_subject_id", "eventname"])
-            .dropna(subset=["sex", "age"])
-        )
-        n = len(subs)
-        n_female = (subs["sex"].astype(str) == "2").sum()
-        return n, subs["age"].mean(), subs["age"].std(), int(n_female), 100 * n_female / n
-
     # --- per-timepoint rows ---
     rows = []
     for label, tp in timepoint_labels.items():
-        stats_by_task = {name: wave_stats(task, label) for name, task in task_objects.items()}
+        stats_by_task = {
+            name: tuple(wave_stats(task, label).values()) for name, task in task_objects.items()
+        }
 
         # Age and sex are nearly identical across tasks; report the range
         ages = [s[1] for s in stats_by_task.values()]

@@ -19,6 +19,7 @@
 #   9   paper         manuscript figures + tables                   ← 2a 2b 3a 5 (all), after 7
 #   10  supplement    supplement tables as .tex (reports/supplement) ← 9
 #   11  scoring_checks out-of-fold vs. refit scoring diagnostics    ← 2a 2b (all), after 9
+#   12  summary       results_summary.md + numbers.tex (manuscript)  ← 2c 3a 5 (all), 9
 #
 # Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
 # computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
@@ -79,6 +80,7 @@ RUN_CC_PLOTS=${RUN_CC_PLOTS:-true}
 RUN_PAPER=${RUN_PAPER:-true}
 RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 RUN_SCORING_CHECKS=${RUN_SCORING_CHECKS:-true}
+RUN_SUMMARY=${RUN_SUMMARY:-true}
 
 # --reuse-cv: signature stages reuse the saved CV fits (fit_neuralsig.py --from_saved)
 FROM_SAVED=""
@@ -92,6 +94,7 @@ if [[ -n $ONLY ]]; then
         [beh_pooled]=RUN_BEHAVIORAL_POOLED [longitudinal]=RUN_LONGITUDINAL
         [subtypes]=RUN_SUBTYPES [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
         [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT [scoring_checks]=RUN_SCORING_CHECKS
+        [summary]=RUN_SUMMARY
     )
     for var in "${STAGE_VAR[@]}"; do printf -v "$var" false; done
     IFS=, read -ra selected <<< "$ONLY"
@@ -277,6 +280,14 @@ if $RUN_SCORING_CHECKS; then
     log "scoring checks"
     submit scoring_checks "1:00:00 64G 2" "$(deps "${NSIG[@]}" "${NSIG_POOLED[@]}" -- "$PAPER")" \
         "uv run python check_scoring.py" --partition=short > /dev/null
+fi
+
+# ── 12: results summary and the manuscript's numbers ──────────────────────────
+if $RUN_SUMMARY; then
+    log "results summary"
+    submit results_summary "0:30:00 64G 2" \
+        "$(deps "$PAPER" "${NSIG_CC[@]}" "${BEH[@]}" "${SUBTYPE[@]}")" \
+        "uv run python produce_results_summary.py" --partition=short > /dev/null
 fi
 
 if $DRY_RUN; then

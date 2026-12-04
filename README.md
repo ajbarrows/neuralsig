@@ -98,6 +98,7 @@ uv run python produce_paper_figures.py
 
 # 5. documents (from the repo root)
 make supplement      # supplement tables as .tex files in reports/supplement/
+make summary         # reports/results_summary.md and the manuscript's numbers.tex
 make render_paper    # online supplement website
 make render          # internal progress site (quarto/, local only; not in the repository)
 ```
@@ -166,7 +167,15 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table6_signature_weights_{nback,sst,mid}.tex` | Neural signature weights (pooled model) for every region and plotted contrast; multi-page `longtable` |
 | `table6_signature_weights_note.tex` | What the weights are, the per-column scaling, and the contrast codes |
 | `table7_scoring_checks.tex`, `table7_scoring_checks_note.tex` | Signature stability across CV folds, and agreement of out-of-fold vs. refit signature scores, for every task, contrast and timepoint (multi-page) |
+| `numbers.tex` | Every number quoted in the manuscript as a LaTeX macro (`\aucMidRaNaBaseline{}`), each with a comment saying what it is; written by `make summary` (`slurm/produce_results_summary.py`) |
 | `signature_weights_{nback,sst,mid}.csv` | The same weights unscaled, with feature names; shown and offered for download on the online supplement's Signature Weights page |
+
+### Results summary: `reports/results_summary.md`
+
+Written by `make summary` from the same numbers as `numbers.tex`: sample sizes, the held-out
+set, AUCs, ICCs, behavioral and KSADS associations, subtype concordance, and the
+complete-case sensitivity analysis (sample sizes, AUC and ICC vs. the full sample).
+Regenerate rather than edit.
 
 ### Websites
 

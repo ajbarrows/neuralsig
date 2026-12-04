@@ -11,9 +11,11 @@ development and performance subtypes.
 
 ## Modeling design
 
-- **Splits are grouped by family.** The 80/20 train/test split, the 5-fold cross-validation
-  and the inner hyperparameter search all keep each family (and so each participant's
-  conditions and visits) on one side of every split.
+- **One held-out set, grouped by family.** About 20% of families are held out as the test
+  set, fixed by a seeded hash of the family ID, so a family is on the same side of the split
+  in every task, timepoint, contrast, and pooled or complete-case model. The 5-fold
+  cross-validation and the inner hyperparameter search also keep each family (and so each
+  participant's conditions and visits) within one fold.
 - **Cross-validation estimates performance; a refit gives the signature.** The reported AUCs
   are cross-validated. The signature (Haufe-transformed weights) comes from one model refit
   and tuned on the full training split; its test-split AUC is stored as `refit_test_auc`.

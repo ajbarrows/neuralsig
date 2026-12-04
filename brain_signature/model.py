@@ -91,6 +91,30 @@ def add_split_groups(ds: bp.Dataset, family: pd.Series | None = None) -> bp.Data
     return ds
 
 
+def split_group_labels(ds: bp.Dataset) -> pd.Series:
+    """Each row's family ID as a string (GROUP_COL is stored ordinalized)."""
+    codes = ds[GROUP_COL]
+    encoder = ds.encoders.get(GROUP_COL) if ds.encoders else None
+    labels = codes.map(encoder) if encoder else codes
+    return labels.astype(str)
+
+
+def is_test_family(families: pd.Series, test_prop: float = 0.2, seed: int = 42) -> np.ndarray:
+    """Fixed train/test assignment of families, shared by every dataset.
+
+    Each family ID is hashed (with the seed) to a number in [0, 1); families below
+    test_prop are test families. The assignment depends only on the family ID, so a
+    family is on the same side of the split for every task, timepoint, contrast and
+    pooled or complete-case model: there is one held-out set for the whole study.
+    """
+
+    def unit(family: str) -> float:
+        digest = hashlib.sha256(f"{seed}:{family}".encode()).digest()
+        return int.from_bytes(digest[:8], "big") / 2**64
+
+    return np.array([unit(f) < test_prop for f in families.astype(str)])
+
+
 def class_1_index(estimator) -> int:
     """Column of predict_proba for condition_1 (binarize() maps condition_1 -> 1)."""
     return list(estimator.classes_).index(1)
@@ -251,18 +275,19 @@ class BaseTask:
         self.ids = ids
 
     def set_test_split(self, test_prop=0.2, random_state=42):
-
+        """Hold out the same families in every dataset (see is_test_family)."""
         for timepoint in self.timepoints:
             for contrast in self.contrasts.keys():
                 print(f"Splitting {timepoint}/{contrast}")
 
                 ds = add_split_groups(self.data[timepoint][contrast]["dataset"])
-                ds.set_test_split(
-                    test_prop,
-                    cv_strategy=group_strategy(),
-                    random_state=random_state,
-                    inplace=True,
-                )
+                test = is_test_family(split_group_labels(ds), test_prop, random_state)
+                if not test.any() or test.all():
+                    raise ValueError(
+                        f"{timepoint}/{contrast}: the fixed family split leaves no "
+                        f"{'test' if not test.any() else 'training'} participants"
+                    )
+                ds.set_test_split(subjects=ds.index[test], inplace=True)
 
     def _load(self, condition, filepaths, timepoint=None):
 

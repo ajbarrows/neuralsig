@@ -104,6 +104,33 @@ def test_test_split_keeps_families_together(task):
     assert not _participants(ds.train_subjects) & _participants(ds.test_subjects)
 
 
+def test_one_held_out_set_across_datasets(task):
+    """Datasets with different participants still hold out the same families."""
+    from brain_signature.model import is_test_family
+
+    ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
+    other = BaseTask.__new__(BaseTask)
+    other.timepoints, other.contrasts = [TIMEPOINT], {CONTRAST: ["cs", "cg"]}
+    # a different dataset: every third participant dropped, as if missing at another visit
+    df = _synthetic_frame(seed=1)
+    df = df[
+        ~df.index.get_level_values("src_subject_id").isin([f"S{i:03d}" for i in range(0, 60, 3)])
+    ]
+    other.data = {
+        TIMEPOINT: {CONTRAST: other._prepare_data(df, df[["age", "scanner", "site"]], FAMILY)}
+    }
+    other.set_test_split()
+    ods = other.data[TIMEPOINT][CONTRAST]["dataset"]
+
+    shared = _participants(ods.index) & _participants(ds.index)
+    assert _participants(ods.test_subjects) == _participants(ds.test_subjects) & shared
+    assert _participants(ods.train_subjects) == _participants(ds.train_subjects) & shared
+    # the assignment is a fixed function of the family ID
+    fams = pd.Series(["7", "7", "solo_S059"])
+    assert is_test_family(fams)[0] == is_test_family(fams)[1]
+    assert (is_test_family(fams, seed=42) == is_test_family(fams, seed=42)).all()
+
+
 def test_cv_folds_keep_families_together(task):
     for scope in ["both", "run1", "run2"]:
         res = task.model_results[TIMEPOINT][CONTRAST][scope]

@@ -126,22 +126,43 @@ def test_signature_points_toward_condition_1(task):
     assert 0.5 < sig["refit_test_auc"] <= 1.0
 
 
-def test_every_participant_scored_out_of_sample(task):
+def test_scores_come_from_the_refit_by_default(task):
     sig = task.neural_signature[TIMEPOINT][CONTRAST]
-    preds, source = sig["predictions"], sig["prediction_source"]
+    preds, split = sig["predictions"], sig["split"]
     ds = task.data[TIMEPOINT][CONTRAST]["dataset"]
 
+    assert sig["score_source"] == "refit"
     assert list(preds.columns) == [COND0, COND1, "diff"]
     assert len(preds) == N_SUBJECTS
-    assert set(source[source == "test"].index.get_level_values(0)) == _participants(
-        ds.test_subjects
-    )
-    assert (source == "oof").sum() == len(_participants(ds.train_subjects))
+    assert set(split[split == "test"].index.get_level_values(0)) == _participants(ds.test_subjects)
+    assert (split == "train").sum() == len(_participants(ds.train_subjects))
+
+    # every participant's diff is the refit's, and the out-of-fold version is kept
+    est = task.refit_estimator(TIMEPOINT, CONTRAST, "both")
+    X, _ = ds[["both", "target"]].get_Xy()
+    subject = preds.index[0]
+    rows = X.loc[[(*subject, COND1), (*subject, COND0)]]
+    p1, p0 = est.predict_proba(rows)[:, class_1_index(est)]
+    assert preds.loc[subject, "diff"] == pytest.approx(p1 - p0)
+    assert sig["oof_predictions"].index.equals(preds.index)
+    assert "refit_predictions" not in sig
+
+
+def test_score_source_oof_switches_every_score(task):
+    task.score_source = "oof"
+    try:
+        task.compute_neural_signature()
+        sig = task.neural_signature[TIMEPOINT][CONTRAST]
+        assert sig["score_source"] == "oof"
+        assert "refit_predictions" in sig and "oof_predictions" not in sig
+    finally:
+        task.score_source = "refit"
+        task.compute_neural_signature()
 
 
 def test_oof_score_comes_from_the_fold_that_held_the_participant_out(task):
     res = task.model_results[TIMEPOINT][CONTRAST]["both"]
-    preds = task.neural_signature[TIMEPOINT][CONTRAST]["predictions"]
+    preds = task.neural_signature[TIMEPOINT][CONTRAST]["oof_predictions"]
     X, _ = res._dataset[["both", "target"]].get_Xy()
 
     estimator, val = res.estimators[0], list(res.val_subjects[0])
@@ -152,10 +173,34 @@ def test_oof_score_comes_from_the_fold_that_held_the_participant_out(task):
     assert preds.loc[(subject, eventname), "diff"] == pytest.approx(p1 - p0)
 
 
-def test_icc_inputs_use_oof_scores(task):
+def test_icc_scores_runs_with_run_specific_refits(task):
     ns_df, _ = task._get_icc_data(CONTRAST, mode="run", timepoint=TIMEPOINT)
     assert set(ns_df["session"]) == {"run1", "run2"}
     assert ns_df["src_subject_id"].nunique() == N_SUBJECTS
+
+    run1 = task.get_refit_predictions(TIMEPOINT, CONTRAST, COND1, COND0, scope="run1")
+    icc_run1 = ns_df[ns_df["session"] == "run1"].set_index(["src_subject_id", "eventname"])
+    pd.testing.assert_series_equal(
+        icc_run1["value"].sort_index(), run1["diff"].sort_index(), check_names=False
+    )
+
+
+def test_refits_exist_for_every_scope(task):
+    for scope in ["both", "run1", "run2"]:
+        assert task.refit_estimator(TIMEPOINT, CONTRAST, scope) is not None
+
+
+def test_old_single_refit_layout_is_extended_without_refitting(task):
+    both = task.refit_estimator(TIMEPOINT, CONTRAST, "both")
+    saved = task.refit_models
+    task.refit_models = {TIMEPOINT: {CONTRAST: {"estimator": both, "scope": "both"}}}
+    try:
+        task.fit_refit_models(scopes=("both", "run1"), n_jobs=1)
+        fits = task.refit_models[TIMEPOINT][CONTRAST]
+        assert fits["both"] is both  # kept, not refit
+        assert set(fits) == {"both", "run1"}
+    finally:
+        task.refit_models = saved
 
 
 def test_best_fold_method_still_available(task):
@@ -163,7 +208,7 @@ def test_best_fold_method_still_available(task):
     try:
         sig = task.neural_signature[TIMEPOINT][CONTRAST]
         assert sig["method"] == "best_fold"
-        assert "prediction_source" not in sig
+        assert "split" not in sig
     finally:
         task.compute_neural_signature()
 
@@ -186,7 +231,7 @@ def _find_search(obj, seen=None):
 
 
 def test_inner_param_search_keeps_families_together(task):
-    search = _find_search(task.refit_models[TIMEPOINT][CONTRAST]["estimator"])
+    search = _find_search(task.refit_estimator(TIMEPOINT, CONTRAST, "both"))
     assert search is not None and len(search.cv_subjects) == 3
     for train, val in search.cv_subjects:
         assert not _families(train) & _families(val)
@@ -300,7 +345,7 @@ def test_write_neural_signature_exports_tables_and_metadata(task, tmp_path):
     out = tmp_path / TASK / f"{TASK}_{CONTRAST}_baseline"
     written = {p.name for p in out.iterdir()}
     assert {"features.csv", "haufe_features.csv", "predictions.csv"} <= written
-    assert {"prediction_source.csv", "metadata.csv"} <= written
+    assert {"split.csv", "oof_predictions.csv", "metadata.csv"} <= written
 
     meta = pd.read_csv(out / "metadata.csv", index_col=0)["value"]
     assert meta["method"] == "refit"
@@ -311,7 +356,7 @@ def test_fitted_task_pickles_round_trip(task, tmp_path):
     task.save({"nsig_model_path": f"{tmp_path}/"}, append="_roundtrip")
     loaded = BaseTask.load(tmp_path / f"{TASK}_roundtrip.pkl")
     assert loaded.signature_method == "refit"
-    assert loaded.refit_models[TIMEPOINT][CONTRAST]["estimator"] is not None
+    assert loaded.refit_estimator(TIMEPOINT, CONTRAST, "run2") is not None
     pd.testing.assert_series_equal(
         loaded.neural_signature[TIMEPOINT][CONTRAST]["haufe_features"],
         task.neural_signature[TIMEPOINT][CONTRAST]["haufe_features"],
@@ -347,8 +392,8 @@ def test_pooled_model_runs_end_to_end(tmp_path):
 
     sig = t.neural_signature["pooled"][CONTRAST]
     assert len(sig["predictions"]) == 2 * N_SUBJECTS  # one row per participant-visit
-    # a participant's visits share one source: never one visit in-fold, one held out
-    by_subject = sig["prediction_source"].groupby(level="src_subject_id").nunique()
+    # a participant's visits share one split: never one visit in training, one held out
+    by_subject = sig["split"].groupby(level="src_subject_id").nunique()
     assert (by_subject == 1).all()
 
     t.write_neural_signature(savepath=str(tmp_path))
@@ -359,11 +404,11 @@ def test_pooled_model_runs_end_to_end(tmp_path):
 # --- out-of-fold vs. refit scoring checks -------------------------------------------------
 
 
-def test_refit_predictions_score_everyone_with_one_model(task):
+def test_oof_predictions_kept_for_sensitivity(task):
     sig = task.neural_signature[TIMEPOINT][CONTRAST]
-    refit = sig["refit_predictions"]
-    assert list(refit.columns) == list(sig["predictions"].columns)
-    assert refit.index.equals(sig["predictions"].index)
+    oof = sig["oof_predictions"]
+    assert list(oof.columns) == list(sig["predictions"].columns)
+    assert oof.index.equals(sig["predictions"].index)
 
 
 def test_scoring_checks_summarize_stability_and_agreement(task):

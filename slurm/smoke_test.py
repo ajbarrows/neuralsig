@@ -55,10 +55,11 @@ def main():
     print("CHECK method:", sig["method"])
     print("CHECK haufe finite:", bool(sig["haufe_features"].notna().all()))
     print("CHECK refit_test_auc finite:", sig["refit_test_auc"] == sig["refit_test_auc"])
-    print("COUNT prediction_source:", sig["prediction_source"].value_counts().to_dict())
+    print("CHECK score source:", sig["score_source"])
+    print("COUNT split:", sig["split"].value_counts().to_dict())
     print(
         "CHECK predictions cover all participant-visits:",
-        len(sig["predictions"]) == len(sig["prediction_source"]),
+        len(sig["predictions"]) == len(sig["split"]),
     )
     task.compute_iccs()
     print("CHECK iccs computed:", bool(task.icc))

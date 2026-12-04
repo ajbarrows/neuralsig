@@ -17,9 +17,14 @@ development and performance subtypes.
 - **Cross-validation estimates performance; a refit gives the signature.** The reported AUCs
   are cross-validated. The signature (Haufe-transformed weights) comes from one model refit
   and tuned on the full training split; its test-split AUC is stored as `refit_test_auc`.
-- **Signature scores are out-of-sample.** Each training participant's score comes from the CV
-  fold model that held them out; test-split participants are scored by the mean of the fold
-  models. These scores feed the behavioral, longitudinal, subtype and reliability analyses.
+- **One model scores everyone.** Every participant's signature score (`diff`) comes from the
+  same refit model, so scores are directly comparable across participants. These scores feed
+  every downstream analysis: behavioral, longitudinal, subtype, joint and run-to-run
+  reliability (which uses run-1 and run-2 refits). Training-split scores are in-sample, but
+  supplement Table 7 shows this doesn't matter: fold models' signatures correlate with each
+  other and with the refit at r ≥ 0.95, and in-sample scores are not systematically more
+  spread out than out-of-fold ones (median SD ratio ≤ 1). Out-of-fold scores (each participant scored by the CV fold model that
+  held them out) are kept as a sensitivity analysis (`score_source="oof"` switches to them).
 
 ## Setup
 
@@ -49,6 +54,7 @@ listed at the top of `run_pipeline.sh`):
 bash run_pipeline.sh --submit --only=plots,paper            # re-run figures on existing models
 bash run_pipeline.sh --submit --only=nsig_pooled --tasks=mid
 bash run_pipeline.sh --submit --only=plots --no-brain-maps  # skip Workbench brain maps
+bash run_pipeline.sh --submit --reuse-cv                    # recompute from saved CV fits
 ```
 
 A dry run prints each job's command, resources and dependencies.
@@ -177,9 +183,10 @@ covered by the ABCD data use agreement.
 |---|---|
 | `haufe_features.csv` | The neural signature: Haufe-transformed weight per region |
 | `features.csv` | Raw model coefficients, averaged over CV folds |
-| `predictions.csv` | Out-of-fold predicted probabilities per condition and the `diff` score |
-| `prediction_source.csv` | Whether each score is out-of-fold (training split) or test split |
-| `metadata.csv` | Signature method and the refit model's test-set AUC |
+| `predictions.csv` | Predicted probabilities per condition and the `diff` score, from the refit (used by all analyses) |
+| `oof_predictions.csv` | The same from the out-of-fold CV models (sensitivity analysis) |
+| `split.csv` | Whether each participant is in the training or test split |
+| `metadata.csv` | Signature method, score source, and the refit model's test-set AUC |
 
 ### Fitted models: `models/`
 

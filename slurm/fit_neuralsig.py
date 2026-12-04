@@ -4,6 +4,10 @@ python fit_neuralsig.py mid                     # per-timepoint models
 python fit_neuralsig.py --pool_timepoints mid   # all timepoints pooled
 python fit_neuralsig.py --complete_cases mid    # complete-case sensitivity
 python fit_neuralsig.py --timepoints baseline_year_1_arm_1 --contrasts ra-na mid
+python fit_neuralsig.py --from_saved mid        # reuse saved CV fits (see below)
+
+--from_saved loads the saved model instead of re-running cross-validation, adds any missing
+refits (e.g. run1/run2), then recomputes signatures, scores, ICCs and exports as usual.
 """
 
 import argparse
@@ -22,30 +26,34 @@ def fit_model(
     n_cores: int = -1,
     complete_cases: bool = False,
     pool_timepoints: bool = False,
+    from_saved: bool = False,
 ) -> None:
     n_jobs = resolve_n_jobs(n_cores)
-
-    task = BaseTask(
-        task_name,
-        timepoints=timepoints,
-        contrasts=contrasts,
-        filepaths=filepaths,
-        complete_cases=complete_cases,
-        pool_timepoints=pool_timepoints,
-    )
-
-    task.fit_all_models(filepaths, n_jobs)
-    task.fit_refit_models(n_jobs=n_jobs)
-    task.compute_neural_signature()
-    if not pool_timepoints:
-        task.compute_iccs()
-    task.write_neural_signature()
 
     append = ""
     if complete_cases:
         append += "_complete_cases"
     if pool_timepoints:
         append += "_pooled"
+
+    if from_saved:
+        task = BaseTask.load(f"{filepaths['nsig_model_path']}{task_name}{append}.pkl")
+    else:
+        task = BaseTask(
+            task_name,
+            timepoints=timepoints,
+            contrasts=contrasts,
+            filepaths=filepaths,
+            complete_cases=complete_cases,
+            pool_timepoints=pool_timepoints,
+        )
+        task.fit_all_models(filepaths, n_jobs)
+
+    task.fit_refit_models(n_jobs=n_jobs)  # only refits not already present
+    task.compute_neural_signature()
+    if not pool_timepoints:
+        task.compute_iccs()
+    task.write_neural_signature()
 
     task.save(filepaths, append=append)
 
@@ -91,6 +99,11 @@ def main():
         action="store_true",
         help="Concatenate all timepoints and fit a pooled model",
     )
+    parser.add_argument(
+        "--from_saved",
+        action="store_true",
+        help="Reuse the saved model's CV fits; --timepoints/--contrasts are then ignored",
+    )
     args = parser.parse_args()
 
     fit_model(
@@ -101,6 +114,7 @@ def main():
         n_cores=args.n_cores,
         complete_cases=args.complete_cases,
         pool_timepoints=args.pool_timepoints,
+        from_saved=args.from_saved,
     )
 
 

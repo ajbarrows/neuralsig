@@ -150,6 +150,9 @@ class BaseTask:
         # prediction scores. "best_fold": legacy (best CV fold for both). Pickles made
         # before this attribute existed fall back to "best_fold".
         self.signature_method = "refit"
+        # which diff scores every downstream analysis uses: "refit" (the training-split
+        # refit; see compute_scoring_checks for why) or "oof" (out-of-fold CV models)
+        self.score_source = "refit"
         self.complete_cases = complete_cases
         self.pool_timepoints = pool_timepoints
 
@@ -468,28 +471,53 @@ class BaseTask:
             if save_intermediate:
                 self._save_model(timepoint, contrast, filepaths)
 
-    def fit_refit_models(self, scope: str = "both", n_jobs: int = 1, random_state: int = 42):
-        """Refit each timepoint x contrast pipeline once on all training participants.
+    def fit_refit_models(
+        self,
+        scopes: tuple = ("both", "run1", "run2"),
+        n_jobs: int = 1,
+        random_state: int = 42,
+        overwrite: bool = False,
+    ):
+        """Refit each timepoint x contrast x scope pipeline once on all training participants.
 
         The cross-validated fits (fit_all_models) estimate out-of-sample performance;
-        this single refit, tuned by the same grouped inner CV, is the model the neural
-        signature (Haufe map) is taken from. The test split is held out.
+        this single refit, tuned by the same grouped inner CV, gives the neural signature
+        (Haufe map, "both" scope) and, by default, every participant's diff score. The
+        run1/run2 refits score the runs separately for the run-to-run ICCs. The test split
+        is held out. Existing refits are kept unless overwrite=True.
         """
         self.refit_models = getattr(self, "refit_models", {}) or {}
         for timepoint, contrast in product(self.timepoints, self.contrasts):
-            print(f"Refitting {self.task_name}/{timepoint}/{contrast} on the training set")
-            estimator, _ = self.fit_single_model(
-                timepoint,
-                contrast,
-                scope=scope,
-                n_jobs=n_jobs,
-                random_state=random_state,
-                subjects="train",
-            )
-            self.refit_models.setdefault(timepoint, {})[contrast] = {
-                "estimator": estimator,
-                "scope": scope,
-            }
+            fits = self._refit_scopes(timepoint, contrast)
+            for scope in scopes:
+                if scope in fits and not overwrite:
+                    continue
+                print(f"Refitting {self.task_name}/{timepoint}/{contrast}/{scope} on training set")
+                fits[scope], _ = self.fit_single_model(
+                    timepoint,
+                    contrast,
+                    scope=scope,
+                    n_jobs=n_jobs,
+                    random_state=random_state,
+                    subjects="train",
+                )
+            self.refit_models.setdefault(timepoint, {})[contrast] = fits
+
+    def _refit_scopes(self, timepoint: str, contrast: str) -> dict:
+        """{scope: estimator} of existing refits; reads the older single-refit layout too."""
+        entry = (getattr(self, "refit_models", {}) or {}).get(timepoint, {}).get(contrast, {})
+        if "estimator" in entry:  # pickles from before per-scope refits
+            return {entry["scope"]: entry["estimator"]}
+        return dict(entry)
+
+    def refit_estimator(self, timepoint: str, contrast: str, scope: str = "both"):
+        """The training-split refit for one timepoint x contrast x scope."""
+        try:
+            return self._refit_scopes(timepoint, contrast)[scope]
+        except KeyError as e:
+            raise RuntimeError(
+                f"No {scope} refit for {timepoint}/{contrast}; run fit_refit_models() first."
+            ) from e
 
     def fit_single_model(
         self,
@@ -808,15 +836,19 @@ class BaseTask:
         return preds
 
     def get_refit_predictions(
-        self, timepoint: str, contrast: str, condition_1: str, condition_0: str
+        self,
+        timepoint: str,
+        contrast: str,
+        condition_1: str,
+        condition_0: str,
+        scope: str = "both",
     ) -> pd.DataFrame:
         """Every participant scored by the training-split refit (in-sample for training).
 
-        Same shape as get_oof_predictions(); kept to check how much out-of-fold scoring
-        matters (see compute_scoring_checks).
+        Same shape as get_oof_predictions(). compute_scoring_checks() shows how closely
+        these agree with out-of-fold scores.
         """
-        refit = self.refit_models[timepoint][contrast]
-        estimator, scope = refit["estimator"], refit["scope"]
+        estimator = self.refit_estimator(timepoint, contrast, scope)
         X, _ = self.data[timepoint][contrast]["dataset"][[scope, "target"]].get_Xy()
         proba = pd.Series(estimator.predict_proba(X)[:, class_1_index(estimator)], index=X.index)
         return self._pivot_diff(proba, condition_1, condition_0)
@@ -825,15 +857,8 @@ class BaseTask:
         self, timepoint: str, contrast: str, condition_1: str, condition_0: str
     ) -> Tuple[pd.Series, float]:
         """Haufe map from the training-set refit, and the refit's test-set ROC AUC."""
-        try:
-            refit = self.refit_models[timepoint][contrast]
-        except (AttributeError, KeyError) as e:
-            raise RuntimeError(
-                f"No refit model for {timepoint}/{contrast}; run fit_refit_models() first "
-                "or use method='best_fold'."
-            ) from e
-
-        estimator, scope = refit["estimator"], refit["scope"]
+        scope = "both"
+        estimator = self.refit_estimator(timepoint, contrast, scope)
         ds = self.data[timepoint][contrast]["dataset"][[scope, "target"]]
 
         X_train, _ = ds.get_Xy(subjects="train")
@@ -906,6 +931,12 @@ class BaseTask:
         self.scoring_checks = pd.DataFrame(rows)
         return self.scoring_checks
 
+    def _score_source(self) -> str:
+        source = getattr(self, "score_source", "refit")
+        if source not in ("refit", "oof"):
+            raise ValueError(f"Unknown score source {source!r}")
+        return source
+
     def _signature_method(self, method: str | None = None) -> str:
         method = method or getattr(self, "signature_method", "best_fold")
         if method not in ("refit", "best_fold"):
@@ -915,11 +946,14 @@ class BaseTask:
     def compute_neural_signature(self, scope="both", method: str | None = None):
         """Neural signature, prediction scores and feature weights per timepoint x contrast.
 
-        method="refit" (default for new models): Haufe map from fit_refit_models();
-        prediction scores out-of-fold (see get_oof_predictions). method="best_fold":
-        legacy behavior, where the best CV fold supplies both.
+        method="refit" (default for new models): Haufe map from fit_refit_models(); diff
+        scores in "predictions" come from the refit (score_source="refit", default) or the
+        out-of-fold CV models ("oof"), with the other kept as "{source}_predictions" for
+        sensitivity analyses, and "split" marking train/test participants.
+        method="best_fold": legacy behavior, where the best CV fold supplies both.
         """
         method = self._signature_method(method)
+        source = self._score_source()
 
         if not hasattr(self, "neural_signature"):
             setattr(self, "neural_signature", {})
@@ -943,12 +977,17 @@ class BaseTask:
                     haufe_features, entry["refit_test_auc"] = self.get_refit_neural_signature(
                         timepoint, contrast, condition_1, condition_0
                     )
-                    predictions, entry["prediction_source"] = self.get_oof_predictions(
+                    oof, split = self.get_oof_predictions(
                         comp_res, scope, condition_1, condition_0
                     )
-                    entry["refit_predictions"] = self.get_refit_predictions(
-                        timepoint, contrast, condition_1, condition_0
+                    refit = self.get_refit_predictions(
+                        timepoint, contrast, condition_1, condition_0, scope
                     )
+                    predictions = refit if source == "refit" else oof
+                    other = "oof" if source == "refit" else "refit"
+                    entry[f"{other}_predictions"] = oof if other == "oof" else refit
+                    entry["score_source"] = source
+                    entry["split"] = split.map({"oof": "train", "test": "test"}).rename("split")
 
                 entry["haufe_features"] = haufe_features
                 entry["predictions"] = predictions
@@ -1072,11 +1111,17 @@ class BaseTask:
         ns_df, brain_df = pd.DataFrame(), pd.DataFrame()
         idx = ["src_subject_id", "eventname"]
 
-        use_oof = self._signature_method() == "refit"
+        # score each session the same way as the signature's own diff scores
+        legacy = self._signature_method() != "refit"
+        source = self._score_source()
 
         for sess_id, tp, run in sessions:
             res = self.model_results[tp][contrast][run]
-            if use_oof:
+            if not legacy and source == "refit":
+                predictions = self.get_refit_predictions(
+                    tp, contrast, condition_1, condition_0, scope=run
+                )
+            elif not legacy:
                 predictions, _ = self.get_oof_predictions(res, run, condition_1, condition_0)
             else:
                 _, _, predictions = self.get_neural_signature(

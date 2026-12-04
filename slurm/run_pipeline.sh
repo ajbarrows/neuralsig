@@ -31,6 +31,7 @@
 #   bash run_pipeline.sh --submit --only=plots,paper  # just these stages (names above)
 #   bash run_pipeline.sh --submit --only=nsig_pooled --tasks=mid
 #   bash run_pipeline.sh --submit --only=plots --no-brain-maps
+#   bash run_pipeline.sh --submit --reuse-cv          # signature stages reuse saved CV fits
 #   bash run_pipeline.sh --submit --no-deps           # submit without dependencies
 #
 # Stages not selected are simply not waited on, so e.g. --only=plots re-runs the plots
@@ -49,6 +50,7 @@ SKIP_DEPS=false
 ONLY=""
 TASK_LIST=""
 BRAIN_MAPS=true
+REUSE_CV=false
 for arg in "$@"; do
     case "$arg" in
         --submit)        DRY_RUN=false ;;
@@ -56,6 +58,7 @@ for arg in "$@"; do
         --only=*)        ONLY=${arg#--only=} ;;
         --tasks=*)       TASK_LIST=${arg#--tasks=} ;;
         --no-brain-maps) BRAIN_MAPS=false ;;
+        --reuse-cv)      REUSE_CV=true ;;
         *) echo "unknown argument: $arg" >&2; exit 1 ;;
     esac
 done
@@ -76,6 +79,10 @@ RUN_CC_PLOTS=${RUN_CC_PLOTS:-true}
 RUN_PAPER=${RUN_PAPER:-true}
 RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 RUN_SCORING_CHECKS=${RUN_SCORING_CHECKS:-true}
+
+# --reuse-cv: signature stages reuse the saved CV fits (fit_neuralsig.py --from_saved)
+FROM_SAVED=""
+$REUSE_CV && FROM_SAVED=" --from_saved"
 
 # --only=stage,stage: run just those stages (names as in the header table)
 if [[ -n $ONLY ]]; then
@@ -179,17 +186,17 @@ for t in "${TASKS[@]}"; do
     if $RUN_NSIG; then
         cpus=$(awk '{print $3}' <<< "${R_NSIG[$t]}")
         NSIG[$t]=$(submit "neuralsig_$t" "${R_NSIG[$t]}" "$(deps "$DATA")" \
-            "uv run python fit_neuralsig.py --n_cores=$cpus $t")
+            "uv run python fit_neuralsig.py --n_cores=$cpus$FROM_SAVED $t")
     fi
     if $RUN_NSIG_POOLED; then
         cpus=$(awk '{print $3}' <<< "${R_NSIG_POOLED[$t]}")
         NSIG_POOLED[$t]=$(submit "neuralsig_pooled_$t" "${R_NSIG_POOLED[$t]}" "$(deps "$DATA")" \
-            "uv run python fit_neuralsig.py --n_cores=$cpus --pool_timepoints $t")
+            "uv run python fit_neuralsig.py --n_cores=$cpus$FROM_SAVED --pool_timepoints $t")
     fi
     if $RUN_NSIG_CC; then
         cpus=$(awk '{print $3}' <<< "${R_NSIG_CC[$t]}")
         NSIG_CC[$t]=$(submit "neuralsig_cc_$t" "${R_NSIG_CC[$t]}" "$(deps "$DATA")" \
-            "uv run python fit_neuralsig.py --n_cores=$cpus --complete_cases $t")
+            "uv run python fit_neuralsig.py --n_cores=$cpus$FROM_SAVED --complete_cases $t")
     fi
     if $RUN_SENSITIVITY; then
         cpus=$(awk '{print $3}' <<< "${R_SENS[$t]}")

@@ -160,6 +160,13 @@ def _results(with_cc=True) -> PaperResults:
         ksads=ksads,
         subtypes=None,
         complete_cases=cc,
+        stability=pd.DataFrame(
+            [
+                dict(task=t, contrast=FOCAL[t], icc=0.3, lower=0.25, upper=0.35, n=900)
+                for t in TASKS
+            ]
+        ),
+        weight_correlations=pd.DataFrame([dict(task=t, r_min=0.9, r_max=0.99) for t in TASKS]),
         contrast_names={
             "2b-0b": "2-back vs. 0-back",
             "cs-cg": "Correct Stop vs. Correct Go",
@@ -175,8 +182,14 @@ def test_macros_cover_the_paper_including_complete_cases():
     assert v["aucNbackTwoBZeroBBaseline"] == "0.800"
     assert v["aucTestMidRaNaPooled"] == "0.790"
     assert v["iccCiSstCsCgYearTwo"] == "[0.45, 0.55]"
-    assert v["betaMidNegativeUrgency"] == "$-0.050$"
-    assert v["pMidNegativeUrgency"] == "$p < .001$"
+    assert v["betaMidNegativeUrgency"] == "\\ensuremath{-}0.050"
+    assert v["pMidNegativeUrgency"] == "\\ensuremath{p < .001}"
+    assert v["ageBaseline"] == "10.00 \\ensuremath{\\pm} 0.60"
+    assert v["pctFemaleYearTwo"] == "50.0--50.0"
+    assert v["aucMinNbackTwoBZeroB"] == v["aucMaxNback"] == "0.800"
+    assert v["iccLowerSstCsCgPooled"] == "0.45" and v["iccMaxMid"] == "0.50"
+    assert v["iccTimeNback"] == "0.30" and v["nTimeMid"] == 900
+    assert v["rWeightsMin"] == "0.900" and v["rWeightsMaxSst"] == "0.990"
     assert v["pctTestFamilies"] == "20.0"
     assert v["nCompleteNback"] == 500 and v["aucCompleteSstBaseline"] == "0.780"
     tex = latex_macros(v, m.descriptions)  # every value is writable
@@ -191,3 +204,4 @@ def test_summary_has_a_complete_case_section_with_sample_sizes():
     assert "Complete cases" in section and "Full sample" in section
     assert "from code abc1234" in md
     assert "Complete-Case" not in results_markdown(_results(with_cc=False))
+    assert "## Stability Across Waves" in md and "| EN-Back | 900 | 0.30 [0.25, 0.35] |" in md

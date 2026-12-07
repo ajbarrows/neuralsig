@@ -19,7 +19,9 @@ from brain_signature.paper_figures import (
     _TIMEPOINT_LABELS,
     FOCAL_CONTRASTS,
     TASK_NAME_MAP,
+    compute_timepoint_icc,
     focal_behavior_summaries,
+    get_complete_case_subjects,
     get_performance_summary,
     stars,
     wave_stats,
@@ -189,6 +191,46 @@ def complete_case_tables(nsig_cc: dict) -> dict:
     }
 
 
+def stability_table(nsig: dict) -> pd.DataFrame:
+    """Across-wave ICC of focal-contrast signature scores (Figure 4, bottom row).
+
+    Participants with signature scores at every wave; n is their number.
+    """
+    rows = []
+    for t in TASK_ORDER:
+        contrast = FOCAL_CONTRASTS[t]
+        ns = compute_timepoint_icc(nsig[t], contrast)["ns_icc"].iloc[0]
+        rows.append(
+            {
+                "task": t,
+                "contrast": contrast,
+                "icc": ns["icc"],
+                "lower": ns["lower"],
+                "upper": ns["upper"],
+                "n": len(get_complete_case_subjects(nsig[t], contrast)),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def weight_correlation_table(nsig: dict) -> pd.DataFrame:
+    """Lowest and highest correlation of focal-contrast signatures between waves (Figure 4)."""
+    rows = []
+    for t in TASK_ORDER:
+        contrast = FOCAL_CONTRASTS[t]
+        weights = pd.concat(
+            {
+                tp: nsig[t].neural_signature[tp][contrast]["haufe_features"]
+                for tp in nsig[t].timepoints
+            },
+            axis=1,
+        )
+        corr = weights.corr().to_numpy()
+        off_diag = corr[~np.eye(len(corr), dtype=bool)]
+        rows.append({"task": t, "r_min": off_diag.min(), "r_max": off_diag.max()})
+    return pd.DataFrame(rows)
+
+
 @dataclass
 class PaperResults:
     sample: pd.DataFrame
@@ -202,6 +244,8 @@ class PaperResults:
     subtypes: pd.DataFrame | None
     complete_cases: dict | None
     contrast_names: dict = field(default_factory=dict)
+    stability: pd.DataFrame | None = None
+    weight_correlations: pd.DataFrame | None = None
 
 
 def collect_results(
@@ -236,6 +280,8 @@ def collect_results(
         contrast_names={
             k: v for t in TASK_ORDER for k, v in parameters["contrast_names"][t].items()
         },
+        stability=stability_table(nsig),
+        weight_correlations=weight_correlation_table(nsig),
     )
 
 
@@ -258,12 +304,17 @@ def fmt_p(p: float) -> str:
 
 
 def tex_signed(x: float, digits: int) -> str:
-    """A signed number for the text: $-0.012$ (a true minus sign), or 0.012."""
-    return f"${x:.{digits}f}$" if x < 0 else f"{x:.{digits}f}"
+    """A signed number for the text or math mode: \\ensuremath{-}0.012 (a true minus), or 0.012."""
+    return f"\\ensuremath{{-}}{abs(x):.{digits}f}" if x < 0 else f"{x:.{digits}f}"
 
 
 def tex_p(p: float) -> str:
-    return "$p < .001$" if p < 0.001 else f"$p = {fmt_p(p)}$"
+    """ "p < .001" or "p = .012", usable in text or math mode."""
+    return "\\ensuremath{p < .001}" if p < 0.001 else f"\\ensuremath{{p = {fmt_p(p)}}}"
+
+
+def _range(lo: float, hi: float, digits: int) -> str:
+    return f"{lo:.{digits}f}--{hi:.{digits}f}"
 
 
 def _md_table(df: pd.DataFrame) -> str:
@@ -308,6 +359,25 @@ def paper_macros(res: PaperResults) -> Macros:
             f"{where}: % female",
         )
 
+    # Table 1's across-task columns: age and % female at each wave
+    for tp, sub in res.sample.groupby("timepoint", sort=False):
+        ages, sd = sub["age_mean"], sub["age_sd"].mean()
+        age = (
+            f"{ages.mean():.2f}"
+            if ages.max() - ages.min() < 0.02
+            else _range(ages.min(), ages.max(), 2)
+        )
+        m.add(
+            ["age", tp_label[tp]],
+            f"{age} \\ensuremath{{\\pm}} {sd:.2f}",
+            f"{tp_label[tp]}: age, mean (or range of task means) \u00b1 mean SD, as in Table 1",
+        )
+        m.add(
+            ["pctFemale", tp_label[tp]],
+            _range(sub["pct_female"].min(), sub["pct_female"].max(), 1),
+            f"{tp_label[tp]}: % female, range across tasks, as in Table 1",
+        )
+
     # the held-out set
     h = res.held_out
     m.add(["nFamilies"], h["n_families"], "families in any task's focal-contrast data")
@@ -345,6 +415,43 @@ def paper_macros(res: PaperResults) -> Macros:
             f"{where}: 95% CI of the ICC",
         )
 
+    # ranges, as quoted in the text
+    waves = res.auc[res.auc["timepoint"] != "pooled"]
+    for (t, c), sub in waves.groupby(["task", "contrast"], sort=False):
+        where = f"{name[t]} {res.contrast_names.get(c, c)}, across waves (not pooled)"
+        m.add(["aucMin", t, c], fmt(sub["auc"].min(), 3), f"{where}: lowest ROC AUC")
+        m.add(["aucMax", t, c], fmt(sub["auc"].max(), 3), f"{where}: highest ROC AUC")
+    for t, sub in waves.groupby("task", sort=False):
+        where = f"{name[t]}, every plotted contrast, across waves (not pooled)"
+        m.add(["aucMin", t], fmt(sub["auc"].min(), 3), f"{where}: lowest ROC AUC")
+        m.add(["aucMax", t], fmt(sub["auc"].max(), 3), f"{where}: highest ROC AUC")
+    for r in res.icc.itertuples():
+        parts, where = [r.task, r.contrast, tp_label[r.timepoint]], _where(res, r)
+        m.add(["iccLower", *parts], fmt(r.lower, 2), f"{where}: lower 95% CI of the ICC")
+        m.add(["iccUpper", *parts], fmt(r.upper, 2), f"{where}: upper 95% CI of the ICC")
+    for t, sub in res.icc.groupby("task", sort=False):
+        where = f"{name[t]}, every plotted contrast, every wave and pooled"
+        m.add(["iccMin", t], fmt(sub["icc"].min(), 2), f"{where}: lowest run 1 vs. run 2 ICC")
+        m.add(["iccMax", t], fmt(sub["icc"].max(), 2), f"{where}: highest run 1 vs. run 2 ICC")
+
+    # stability across waves and signature similarity between waves (Figure 4)
+    if res.stability is not None:
+        for r in res.stability.itertuples():
+            where = f"{name[r.task]} focal contrast, participants with scores at every wave"
+            m.add(["iccTime", r.task], fmt(r.icc, 2), f"{where}: across-wave ICC")
+            m.add(["iccTimeLower", r.task], fmt(r.lower, 2), f"{where}: lower 95% CI")
+            m.add(["iccTimeUpper", r.task], fmt(r.upper, 2), f"{where}: upper 95% CI")
+            m.add(["nTime", r.task], int(r.n), f"{where}: number of participants")
+    if res.weight_correlations is not None:
+        wc = res.weight_correlations
+        for r in wc.itertuples():
+            where = f"{name[r.task]} focal contrast, signatures of different waves"
+            m.add(["rWeightsMin", r.task], fmt(r.r_min, 3), f"{where}: lowest correlation")
+            m.add(["rWeightsMax", r.task], fmt(r.r_max, 3), f"{where}: highest correlation")
+        where = "focal contrasts of all tasks, signatures of different waves"
+        m.add(["rWeightsMin"], fmt(wc["r_min"].min(), 3), f"{where}: lowest correlation")
+        m.add(["rWeightsMax"], fmt(wc["r_max"].max(), 3), f"{where}: highest correlation")
+
     # behavior (focal contrasts, baseline)
     for r in res.behavior.itertuples():
         where = f"{name[r.task]} focal contrast, baseline, {r.measure}"
@@ -371,7 +478,7 @@ def paper_macros(res: PaperResults) -> Macros:
             )
             m.add(
                 ["rBetween", t],
-                tex_signed(r.between_subtype_r, 2),
+                tex_signed(r.between_subtype_r, 3),
                 f"{name[t]}: between-subtype Spearman r",
             )
             m.add(
@@ -381,7 +488,7 @@ def paper_macros(res: PaperResults) -> Macros:
             )
             m.add(
                 ["rhoWithin", t],
-                tex_signed(r.within_subtype_rho, 2),
+                tex_signed(r.within_subtype_rho, 3),
                 f"{name[t]}: mean within-subtype Spearman rho",
             )
 
@@ -518,6 +625,32 @@ def results_markdown(res: PaperResults, code_version: str = "") -> str:
         wide = _order_by_pooled(wide, res.auc.query("task == @t"), "auc").rename(index=cname)
         out += [f"### {name[t]}", "", _md_table(wide.rename_axis("Contrast").reset_index()), ""]
 
+    if res.stability is not None:
+        out += [
+            "## Stability Across Waves (focal contrasts)",
+            "",
+            "ICC of signature scores across waves, for participants with scores at every wave; "
+            "correlation of the signature weights between waves.",
+            "",
+        ]
+        st = res.stability.set_index("task")
+        wc = (
+            res.weight_correlations.set_index("task")
+            if res.weight_correlations is not None
+            else None
+        )
+        rows = []
+        for t in TASK_ORDER:
+            row = {
+                "Task": name[t],
+                "n": f"{int(st.loc[t, 'n']):,}",
+                "ICC (95% CI)": f"{st.loc[t, 'icc']:.2f} [{st.loc[t, 'lower']:.2f}, {st.loc[t, 'upper']:.2f}]",
+            }
+            if wc is not None:
+                row["Weight r (range)"] = f"{wc.loc[t, 'r_min']:.3f}–{wc.loc[t, 'r_max']:.3f}"
+            rows.append(row)
+        out += [_md_table(pd.DataFrame(rows)), ""]
+
     # behavior
     out += [
         "## Behavioral Associations at Baseline (signature score, standardized β)",
@@ -560,9 +693,9 @@ def results_markdown(res: PaperResults, code_version: str = "") -> str:
                         "Task": st["task"],
                         "Phenotype": st["phenotype"],
                         "Subtypes": st["n_subtypes"],
-                        "Between-subtype r": st["between_subtype_r"].map(lambda x: fmt(x, 2)),
+                        "Between-subtype r": st["between_subtype_r"].map(lambda x: fmt(x, 3)),
                         "p": st["between_subtype_p"].map(fmt_p),
-                        "Mean within-subtype ρ": st["within_subtype_rho"].map(lambda x: fmt(x, 2)),
+                        "Mean within-subtype ρ": st["within_subtype_rho"].map(lambda x: fmt(x, 3)),
                     }
                 )
             ),

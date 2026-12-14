@@ -20,6 +20,8 @@
 #   10  supplement    supplement tables as .tex (reports/supplement) ← 9
 #   11  scoring_checks out-of-fold vs. refit scoring diagnostics    ← 2a 2b (all), after 9
 #   12  summary       results_summary.md + numbers.tex (manuscript)  ← 2c 3a 5 (all), 9
+#   13  reversals     exploratory maps of backward-scoring groups    ← 2a (all); off unless
+#                     selected (--only=reversals or RUN_REVERSALS=true)
 #
 # Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
 # computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
@@ -81,6 +83,7 @@ RUN_PAPER=${RUN_PAPER:-true}
 RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 RUN_SCORING_CHECKS=${RUN_SCORING_CHECKS:-true}
 RUN_SUMMARY=${RUN_SUMMARY:-true}
+RUN_REVERSALS=${RUN_REVERSALS:-false}
 
 # --reuse-cv: signature stages reuse the saved CV fits (fit_neuralsig.py --from_saved)
 FROM_SAVED=""
@@ -94,7 +97,7 @@ if [[ -n $ONLY ]]; then
         [beh_pooled]=RUN_BEHAVIORAL_POOLED [longitudinal]=RUN_LONGITUDINAL
         [subtypes]=RUN_SUBTYPES [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
         [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT [scoring_checks]=RUN_SCORING_CHECKS
-        [summary]=RUN_SUMMARY
+        [summary]=RUN_SUMMARY [reversals]=RUN_REVERSALS
     )
     for var in "${STAGE_VAR[@]}"; do printf -v "$var" false; done
     IFS=, read -ra selected <<< "$ONLY"
@@ -288,6 +291,17 @@ if $RUN_SUMMARY; then
     submit results_summary "0:30:00 64G 2" \
         "$(deps "$PAPER" "${NSIG_CC[@]}" "${BEH[@]}" "${SUBTYPE[@]}")" \
         "uv run python produce_results_summary.py" --partition=short > /dev/null
+fi
+
+# ── 13: exploratory reversal-group maps (opt-in) ──────────────────────────────
+if $RUN_REVERSALS; then
+    log "reversal groups"
+    if $BRAIN_MAPS; then
+        REV_CMD="bash -lc '$WB_MODULES && uv run python explore_reversals.py --tasks ${TASKS[*]}'"
+    else
+        REV_CMD="uv run python explore_reversals.py --tasks ${TASKS[*]} --no-brain-maps"
+    fi
+    submit reversals "4:00:00 64G 4" "$(deps "${NSIG[@]}")" "$REV_CMD" > /dev/null
 fi
 
 if $DRY_RUN; then

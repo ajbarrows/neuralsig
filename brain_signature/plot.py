@@ -1263,8 +1263,9 @@ def plot_reversal_proportions(props: pd.DataFrame, cmap=plt.cm.tab10):
     colors = dict(zip(combos, cmap(np.linspace(0, 1, len(combos)))))
 
     fig, axes = plt.subplots(1, len(tasks), figsize=(4 * len(tasks), 5), sharey=True)
+    axes = np.atleast_1d(axes)
 
-    for ax, task in zip(np.atleast_1d(axes), tasks):
+    for ax, task in zip(axes, tasks):
         pivot = (
             props[props["task"] == task]
             .pivot(index="contrast", columns="combo", values="proportion")
@@ -1285,8 +1286,65 @@ def plot_reversal_proportions(props: pd.DataFrame, cmap=plt.cm.tab10):
     sns.despine()
 
     fig.subplots_adjust(top=0.85)
-    fig.suptitle("Participants with Neural Siganture Scores < 0")
+    fig.suptitle("Participants with Neural Signature Scores < 0")
     return fig, axes
+
+
+def plot_reversal_group_maps(
+    maps: pd.DataFrame,
+    summary: pd.DataFrame,
+    datapaths: PolydataPaths,
+    aseg_atlas_path: str,
+    title: str | None = None,
+    scale=3,
+):
+    """Brain maps per reversal group: Haufe (top row) and activation (bottom row).
+
+    maps and summary are one (task, timepoint, contrast) slice of
+    reversals.explore_reversals(). Each row shares a symmetric color scale; groups too
+    small to map (all-NaN) are left blank.
+    """
+    groups = list(summary["group"])
+    n_by_group = summary.set_index("group")["n"]
+    rows = [("haufe", "Within-group Haufe"), ("activation", "Avg. Activation (Cohen's d)")]
+
+    fig = plt.figure(figsize=(4 * len(groups) + 1, 10))
+    outer = GridSpec(
+        2, len(groups) + 1, hspace=-0.6, wspace=0.3, width_ratios=[1] * len(groups) + [0.08]
+    )
+
+    for r, (name, label) in enumerate(rows):
+        wide = maps[maps["map"] == name].pivot(index="feature", columns="group", values="value")
+        absmax = np.nanmax(np.abs(wide.to_numpy())) if wide.notna().any().any() else 1.0
+        vlim = (-absmax, absmax)
+
+        for c, group in enumerate(groups):
+            inner = GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[r, c], hspace=-0.8)
+            cortical_ax, subcort_ax = fig.add_subplot(inner[0]), fig.add_subplot(inner[1])
+            cortical_ax.set_title(f"{group}\nn = {n_by_group[group]}", fontsize=11)
+            features = wide[group].dropna() if group in wide else pd.Series(dtype=float)
+            if features.empty:
+                cortical_ax.set_axis_off()
+                subcort_ax.set_axis_off()
+                continue
+            lh, rh, aseg_map, _ = format_yabplot_data(features, datapaths)
+            generate_yabplot_collage(
+                lh,
+                rh,
+                aseg_map,
+                vlim,
+                cortical_ax,
+                subcort_ax,
+                scale=scale,
+                aseg_atlas_path=aseg_atlas_path,
+                surpress_scalar_bar=True,
+            )
+
+        add_col_colorbar(fig, fig.add_subplot(outer[r, len(groups)]), vlim, "coolwarm", label)
+
+    if title is not None:
+        fig.suptitle(title, fontsize=16)
+    return fig
 
 
 def plot_structural_correlation(

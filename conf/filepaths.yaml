@@ -108,6 +108,8 @@ figure_path: ../reports/figures/
 complete_case_figure_path: ../reports/complete_cases/
 # model diagnostics, e.g. out-of-fold vs. refit scoring checks (slurm/check_scoring.py)
 diagnostics_path: ../reports/diagnostics/
+# exploratory maps for backward-scoring participants (slurm/explore_reversals.py)
+reversal_path: ../reports/diagnostics/reversals/
 # supplement tables as standalone .tex files (slurm/produce_supplement_tables.py)
 supplement_path: ../reports/supplement/
 # results summary and the manuscript's numbers as LaTeX macros (slurm/produce_results_summary.py);

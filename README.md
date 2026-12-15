@@ -100,7 +100,7 @@ uv run python produce_paper_figures.py
 make supplement      # supplement tables as .tex files in reports/supplement/
 make summary         # reports/results_summary.md and the manuscript's numbers.tex
 make render_paper    # online supplement website
-make render          # internal progress site (quarto/, local only; not in the repository)
+make render          # internal progress site (reports/quarto/, local only; not in the repository)
 ```
 
 ## Where to find outputs
@@ -182,7 +182,7 @@ Regenerate rather than edit.
 | Location | Contents | Built by |
 |---|---|---|
 | `quarto_paper/_site/` | Online supplement website, including the Signature Weights page (reads `reports/supplement/*.csv`; run `make supplement` first). Not rebuilt by the pipeline | `make render_paper` |
-| `quarto/_site/` | Internal progress site (local only; not in the repository) | `make render` |
+| `reports/quarto/_site/` | Internal progress site (local only; not in the repository) | `make render` |
 
 ### Exported signatures: `data/exported/{task}/{task}_{contrast}_{timepoint}/`
 

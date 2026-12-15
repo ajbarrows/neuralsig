@@ -57,12 +57,12 @@ register_kernel:
 ## Render the Quarto website using the uv venv
 .PHONY: render
 render:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto/
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render reports/quarto/
 
 ## Preview the Quarto website using the uv venv
 .PHONY: preview
 preview:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview quarto/
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview reports/quarto/
 
 ## Render the paper companion website (two-page standalone site)
 .PHONY: render_paper

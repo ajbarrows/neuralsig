@@ -205,13 +205,17 @@ def format_yabplot_data(features, paths: PolydataPaths):
     return lh, rh, aseg_map, vlim
 
 
-def generate_yabplot_collage(
+def power_of_ten(values) -> int:
+    """Exponent that brings the largest |value| into [1, 10); 0 if all values are 0."""
+    peak = np.nanmax(np.abs(np.asarray(values, dtype=float)))
+    return int(np.floor(np.log10(peak))) if peak > 0 else 0
+
+
+def render_yabplot_images(
     lh,
     rh,
     aseg_map,
     vlim,
-    ax_cort,
-    ax_subcort,
     scale=5,
     aseg_atlas_path="./",
     scalar_bar_title=None,
@@ -220,7 +224,11 @@ def generate_yabplot_collage(
     vertexwise_kwargs={},
     subcortical_kwargs={},
 ):
+    """Render cortical and subcortical views off screen; returns (cortical, subcortical) RGB.
 
+    Both plotters are closed once captured: unclosed, each keeps ~100 MB of VTK render
+    window, which adds up to an out-of-memory error over the hundreds of maps one run draws.
+    """
     cortical_pl = yab.plot_vertexwise(
         lh,
         rh,
@@ -263,6 +271,55 @@ def generate_yabplot_collage(
 
     cortical_img = crop_whitespace(cortical_pl.screenshot(return_img=True, scale=scale))
     subcort_img = crop_whitespace(subcort_pl.screenshot(return_img=True, scale=scale))
+    cortical_pl.close()
+    subcort_pl.close()
+    return cortical_img, subcort_img
+
+
+def stack_images(images, gap=20):
+    """Stack RGB images vertically, centered, on white, with `gap` pixels between them."""
+    width = max(img.shape[1] for img in images)
+    channels = images[0].shape[2]
+    parts = []
+    for i, img in enumerate(images):
+        pad = width - img.shape[1]
+        left = pad // 2
+        padded = np.full((img.shape[0], width, channels), 255, dtype=img.dtype)
+        padded[:, left : left + img.shape[1]] = img
+        parts.append(padded)
+        if i < len(images) - 1:
+            parts.append(np.full((gap, width, channels), 255, dtype=img.dtype))
+    return np.vstack(parts)
+
+
+def generate_yabplot_collage(
+    lh,
+    rh,
+    aseg_map,
+    vlim,
+    ax_cort,
+    ax_subcort,
+    scale=5,
+    aseg_atlas_path="./",
+    scalar_bar_title=None,
+    surpress_scalar_bar=False,
+    label_format="%.2f",
+    vertexwise_kwargs={},
+    subcortical_kwargs={},
+):
+    cortical_img, subcort_img = render_yabplot_images(
+        lh,
+        rh,
+        aseg_map,
+        vlim,
+        scale=scale,
+        aseg_atlas_path=aseg_atlas_path,
+        scalar_bar_title=scalar_bar_title,
+        surpress_scalar_bar=surpress_scalar_bar,
+        label_format=label_format,
+        vertexwise_kwargs=vertexwise_kwargs,
+        subcortical_kwargs=subcortical_kwargs,
+    )
 
     ax_cort.imshow(cortical_img)
     ax_cort.axis("off")

@@ -15,7 +15,8 @@ Writes to filepaths["reversal_path"]:
 - {task}/reversal_maps_{timepoint}_{contrast}_{split}.png: brain maps per group (needs
   Workbench: module load apptainer hcp-workbench; skip with --no-brain-maps).
 
-Uses the saved per-timepoint models; no refitting. Models need the refit signature method.
+Baseline only unless --timepoints names others (e.g. --timepoints all). Uses the saved
+per-timepoint models; no refitting. Models need the refit signature method.
 """
 
 import argparse
@@ -42,7 +43,12 @@ pv.OFF_SCREEN = True
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tasks", nargs="+", choices=list(TASK_KEYS), default=list(TASK_KEYS))
-    parser.add_argument("--timepoints", nargs="+", default=None, help="Default: all fitted.")
+    parser.add_argument(
+        "--timepoints",
+        nargs="+",
+        default=["baseline_year_1_arm_1"],
+        help="Timepoints to map (default: baseline); 'all' for every fitted timepoint.",
+    )
     parser.add_argument(
         "--split",
         choices=["all", "train", "test"],
@@ -64,7 +70,8 @@ def main():
         model = BaseTask.load(f"{filepaths['nsig_model_path']}{task_key}.pkl")
         active = parameters["contrast_names"][task_key]
         contrasts = [c for c in model.contrasts if c in active]
-        timepoints = [t for t in model.timepoints if not args.timepoints or t in args.timepoints]
+        every = "all" in args.timepoints
+        timepoints = [t for t in model.timepoints if every or t in args.timepoints]
 
         for timepoint in timepoints:
             for contrast in contrasts:

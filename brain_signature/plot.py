@@ -22,6 +22,9 @@ from brain_signature.brain_plots import (
     add_col_colorbar,
     format_yabplot_data,
     generate_yabplot_collage,
+    power_of_ten,
+    render_yabplot_images,
+    stack_images,
 )
 from brain_signature.model import BaseTask, BehaviorModel, LongModel, split_fingerprint
 
@@ -1297,53 +1300,123 @@ def plot_reversal_group_maps(
     aseg_atlas_path: str,
     title: str | None = None,
     scale=3,
+    panel_width: float = 4.0,
 ):
     """Brain maps per reversal group: Haufe (top row) and activation (bottom row).
 
     maps and summary are one (task, timepoint, contrast) slice of
-    reversals.explore_reversals(). Each row shares a symmetric color scale; groups too
-    small to map (all-NaN) are left blank.
+    reversals.explore_reversals(). Each row shares a symmetric color scale; the Haufe row is
+    shown in a power of ten, named on its color bar. Each panel is one image (cortical views
+    over subcortical), so every panel has the same shape; groups too small to map (all-NaN)
+    get a blank panel of that shape, keeping titles and rows aligned.
     """
     groups = list(summary["group"])
     n_by_group = summary.set_index("group")["n"]
     rows = [("haufe", "Within-group Haufe"), ("activation", "Avg. Activation (Cohen's d)")]
 
-    fig = plt.figure(figsize=(4 * len(groups) + 1, 10))
+    # render every panel first: the figure is sized from the images' shape
+    panels, scales = {}, {}
+    for name, label in rows:
+        wide = maps[maps["map"] == name].pivot(index="feature", columns="group", values="value")
+        exp = power_of_ten(wide.to_numpy()) if name == "haufe" and wide.notna().any().any() else 0
+        wide = wide / 10.0**exp
+        absmax = np.nanmax(np.abs(wide.to_numpy())) if wide.notna().any().any() else 1.0
+        vlim = (-absmax, absmax)
+        unit = rf" ($\times 10^{{{exp}}}$)" if exp else ""
+        scales[name] = (vlim, label + unit)
+        for group in groups:
+            features = wide[group].dropna() if group in wide else pd.Series(dtype=float)
+            if features.empty:
+                panels[name, group] = None
+                continue
+            lh, rh, aseg_map, _ = format_yabplot_data(features, datapaths)
+            panels[name, group] = stack_images(
+                render_yabplot_images(
+                    lh,
+                    rh,
+                    aseg_map,
+                    vlim,
+                    scale=scale,
+                    aseg_atlas_path=aseg_atlas_path,
+                    surpress_scalar_bar=True,
+                )
+            )
+
+    drawn = [img for img in panels.values() if img is not None]
+    shape = (
+        (max(i.shape[0] for i in drawn), max(i.shape[1] for i in drawn), drawn[0].shape[2])
+        if drawn
+        else (400, 1000, 3)
+    )
+    panel_height = panel_width * shape[0] / shape[1]
+
+    title_space = 1.3 if title is not None else 0.8  # group titles (+ suptitle), inches
+    fig_height = 2 * panel_height + 0.4 + title_space
+    fig = plt.figure(figsize=(panel_width * len(groups) + 1.2, fig_height))
     outer = GridSpec(
-        2, len(groups) + 1, hspace=-0.6, wspace=0.3, width_ratios=[1] * len(groups) + [0.08]
+        2,
+        len(groups) + 1,
+        figure=fig,
+        hspace=0.4 / panel_height,
+        wspace=0.08,
+        width_ratios=[1] * len(groups) + [0.12],
+        top=1 - title_space / fig_height,
+        bottom=0.02,
+        left=0.04,
+        right=0.98,
     )
 
     for r, (name, label) in enumerate(rows):
-        wide = maps[maps["map"] == name].pivot(index="feature", columns="group", values="value")
-        absmax = np.nanmax(np.abs(wide.to_numpy())) if wide.notna().any().any() else 1.0
-        vlim = (-absmax, absmax)
-
+        vlim, cbar_label = scales[name]
         for c, group in enumerate(groups):
-            inner = GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[r, c], hspace=-0.8)
-            cortical_ax, subcort_ax = fig.add_subplot(inner[0]), fig.add_subplot(inner[1])
-            cortical_ax.set_title(f"{group}\nn = {n_by_group[group]}", fontsize=11)
-            features = wide[group].dropna() if group in wide else pd.Series(dtype=float)
-            if features.empty:
-                cortical_ax.set_axis_off()
-                subcort_ax.set_axis_off()
-                continue
-            lh, rh, aseg_map, _ = format_yabplot_data(features, datapaths)
-            generate_yabplot_collage(
-                lh,
-                rh,
-                aseg_map,
-                vlim,
-                cortical_ax,
-                subcort_ax,
-                scale=scale,
-                aseg_atlas_path=aseg_atlas_path,
-                surpress_scalar_bar=True,
-            )
+            ax = fig.add_subplot(outer[r, c])
+            img = panels[name, group]
+            if img is None:
+                ax.imshow(np.full(shape, 255, dtype=np.uint8))
+                ax.text(
+                    0.5,
+                    0.5,
+                    "too few participant-visits to map",
+                    ha="center",
+                    va="center",
+                    fontsize=10,
+                    color="grey",
+                    transform=ax.transAxes,
+                )
+            else:
+                # pad to the common panel shape, so every axes gets the same box
+                pad = np.full(shape, 255, dtype=img.dtype)
+                top, left = (shape[0] - img.shape[0]) // 2, (shape[1] - img.shape[1]) // 2
+                pad[top : top + img.shape[0], left : left + img.shape[1]] = img[..., : shape[2]]
+                ax.imshow(pad)
+            ax.set_axis_off()
+            if r == 0:
+                ax.set_title(f"{group}\nn = {n_by_group[group]}", fontsize=11)
+            if c == 0:
+                ax.text(
+                    -0.04,
+                    0.5,
+                    label,
+                    rotation=90,
+                    ha="right",
+                    va="center",
+                    fontsize=12,
+                    fontweight="semibold",
+                    transform=ax.transAxes,
+                )
 
-        add_col_colorbar(fig, fig.add_subplot(outer[r, len(groups)]), vlim, "coolwarm", label)
+        add_col_colorbar(
+            fig,
+            fig.add_subplot(outer[r, len(groups)]),
+            vlim,
+            "coolwarm",
+            cbar_label,
+            shrink=0.8,
+            width_scale=0.35,
+        )
 
     if title is not None:
-        fig.suptitle(title, fontsize=16)
+        fig.suptitle(title, fontsize=16, y=1 - 0.25 / fig_height, va="top")
     return fig
 
 

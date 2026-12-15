@@ -9,10 +9,10 @@
 #   2b  nsig_pooled   pooled-timepoint models                       ← 1
 #   2c  nsig_cc       complete-case models                          ← 1
 #   2d  sensitivity   sample-size sensitivity fits (training split) ← 1
-#   3a  behavioral    behavioral associations                       ← 2a[task]
-#   3b  beh_pooled    pooled behavioral associations                ← 2b[task]
+#   3a  behavioral    behavioral associations                       ← 1 2a[task]
+#   3b  beh_pooled    pooled behavioral associations                ← 1 2b[task]
 #   4   longitudinal  longitudinal models                           ← 2a[task]
-#   5   subtypes      performance-subtype models                    ← 2a[task]
+#   5   subtypes      performance-subtype models                    ← 1 2a[task]
 #   6   joint         joint model                                   ← 4[task]
 #   7   plots         per-task figures (incl. sensitivity curve)    ← 2a 2b 2d 3a 3b 4 [task]
 #   8   cc_plots      complete-case figures                         ← 2c (all tasks)
@@ -21,7 +21,7 @@
 #   11  scoring_checks out-of-fold vs. refit scoring diagnostics    ← 2a 2b (all), after 9
 #   12  summary       results_summary.md + numbers.tex (manuscript)  ← 2c 3a 5 (all), 9
 #   13  reversals     exploratory maps of backward-scoring groups    ← 2a (all); off unless
-#                     selected (--only=reversals or RUN_REVERSALS=true)
+#                     selected (--only=reversals or RUN_REVERSALS=true); baseline only
 #
 # Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
 # computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
@@ -216,12 +216,13 @@ for t in "${TASKS[@]}"; do
     log "downstream models: $t"
     if $RUN_BEHAVIORAL; then
         cpus=$(awk '{print $3}' <<< "${R_BEH[$t]}")
-        BEH[$t]=$(submit "nsigbehavior_$t" "${R_BEH[$t]}" "$(deps "${NSIG[$t]}")" \
+        BEH[$t]=$(submit "nsigbehavior_$t" "${R_BEH[$t]}" "$(deps "$DATA" "${NSIG[$t]}")" \
             "uv run python fit_behavioral.py --n_cores=$cpus $t")
     fi
     if $RUN_BEHAVIORAL_POOLED; then
         cpus=$(awk '{print $3}' <<< "${R_BEH[$t]}")
-        BEH_POOLED[$t]=$(submit "nsigbehavior_pooled_$t" "${R_BEH[$t]}" "$(deps "${NSIG_POOLED[$t]}")" \
+        BEH_POOLED[$t]=$(submit "nsigbehavior_pooled_$t" "${R_BEH[$t]}" \
+            "$(deps "$DATA" "${NSIG_POOLED[$t]}")" \
             "uv run python fit_behavioral.py --n_cores=$cpus --pool_timepoints $t")
     fi
     if $RUN_LONGITUDINAL; then
@@ -229,7 +230,7 @@ for t in "${TASKS[@]}"; do
             "uv run python fit_longitudinal.py $t")
     fi
     if $RUN_SUBTYPES; then
-        SUBTYPE[$t]=$(submit "subtypes_$t" "${R_SUBTYPE[$t]}" "$(deps "${NSIG[$t]}")" \
+        SUBTYPE[$t]=$(submit "subtypes_$t" "${R_SUBTYPE[$t]}" "$(deps "$DATA" "${NSIG[$t]}")" \
             "uv run python fit_subtypes.py $t")
     fi
     if $RUN_JOINT; then

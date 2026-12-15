@@ -88,10 +88,17 @@ subtype_config:
     higher_is_better: false
   mid:
     contrast: "ra-na"
+    # Mean RT on rewarded hits. The reward-speeding alternative
+    # (reward_minus_neutral_positive_mrt, derived below) was tried on Dec 15, 2026:
+    # its within-person correlation with the signature score was near 0.
     phenotype: "reward_positive_mrt"
     n_clusters: 3
     higher_is_better: false
 subtype_ari_ks: [3, 4, 5]
+
+# Phenotypes computed from task_specific_behavioral columns: name -> [a, b], a - b.
+derived_phenotypes:
+  reward_minus_neutral_positive_mrt: ["reward_positive_mrt", "neutral_positive_mrt"]
 
 nback_contrasts:
   - ['2b', '0b']

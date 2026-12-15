@@ -70,3 +70,14 @@ def test_fit_neuralsig_contrast_selection(parameters):
     assert select_contrasts("sst", ["cs-cg"], parameters) == [["cs", "cg"]]
     with pytest.raises(SystemExit, match="Unknown sst contrasts"):
         select_contrasts("sst", ["nope-cg"], parameters)
+
+
+def test_subtype_phenotypes_come_from_loaded_task_variables(parameters, mappings):
+    """Each subtype phenotype is a loaded task variable, or derived from loaded ones."""
+    loaded = {v for task in mappings["task_specific_behavioral"].values() for v in task.values()}
+    derived = parameters.get("derived_phenotypes", {})
+    for task, cfg in parameters["subtype_config"].items():
+        pheno = cfg["phenotype"]
+        inputs = derived.get(pheno, [pheno])
+        assert set(inputs) <= loaded, f"{task}: {pheno} needs {set(inputs) - loaded}"
+        assert pheno in mappings["phenotype_maps"], f"{task}: no display label for {pheno}"

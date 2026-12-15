@@ -20,3 +20,8 @@ def filepaths():
 @pytest.fixture(scope="session")
 def parameters():
     return load_yaml(str(CONF / "parameters.yaml"))
+
+
+@pytest.fixture(scope="session")
+def mappings():
+    return load_yaml(str(CONF / "mappings.yaml"))

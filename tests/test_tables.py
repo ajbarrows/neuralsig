@@ -127,7 +127,8 @@ def test_latex_table_formats_pvalues_and_numbers():
         df, label_cols=["Task"], rename={"p_fdr": "p (FDR)"}, pvalue_cols=("p", "p_fdr")
     )
     assert r"Task & N & p & p (FDR) \\" in tex
-    assert _body_rows(tex) == [r"SST & 12,345 & <0.001 & 0.021 \\"]
+    # a bare "<" prints as an inverted exclamation mark in LaTeX text mode
+    assert _body_rows(tex) == [r"SST & 12,345 & \textless{}0.001 & 0.021 \\"]
 
 
 def test_write_supplement_tables(tmp_path):

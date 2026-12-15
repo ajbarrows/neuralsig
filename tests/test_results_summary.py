@@ -167,6 +167,14 @@ def _results(with_cc=True) -> PaperResults:
             ]
         ),
         weight_correlations=pd.DataFrame([dict(task=t, r_min=0.9, r_max=0.99) for t in TASKS]),
+        waves=pd.DataFrame(
+            [
+                dict(
+                    timepoint=tp, n=1300, age_mean=10.0, age_sd=0.6, n_female=650, pct_female=50.0
+                )
+                for tp in tps
+            ]
+        ),
         contrast_names={
             "2b-0b": "2-back vs. 0-back",
             "cs-cg": "Correct Stop vs. Correct Go",
@@ -185,7 +193,7 @@ def test_macros_cover_the_paper_including_complete_cases():
     assert v["betaMidNegativeUrgency"] == "\\ensuremath{-}0.050"
     assert v["pMidNegativeUrgency"] == "\\ensuremath{p < .001}"
     assert v["ageBaseline"] == "10.00 \\ensuremath{\\pm} 0.60"
-    assert v["pctFemaleYearTwo"] == "50.0--50.0"
+    assert v["pctFemaleYearTwo"] == "50.0" and v["nWaveBaseline"] == 1300
     assert v["aucMinNbackTwoBZeroB"] == v["aucMaxNback"] == "0.800"
     assert v["iccLowerSstCsCgPooled"] == "0.45" and v["iccMaxMid"] == "0.50"
     assert v["iccTimeNback"] == "0.30" and v["nTimeMid"] == 900
@@ -205,3 +213,37 @@ def test_summary_has_a_complete_case_section_with_sample_sizes():
     assert "from code abc1234" in md
     assert "Complete-Case" not in results_markdown(_results(with_cc=False))
     assert "## Stability Across Waves" in md and "| EN-Back | 900 | 0.30 [0.25, 0.35] |" in md
+
+
+def test_table1_age_and_sex_count_each_participant_once():
+    """A participant scanned in two tasks at a wave counts once in Table 1's age and sex."""
+    from types import SimpleNamespace
+
+    from brain_signature.paper_figures import pooled_wave_stats
+
+    tp = "baseline_year_1_arm_1"
+
+    def stub(rows):
+        df = pd.DataFrame(rows, columns=["src_subject_id", "cond", "sex", "age"]).assign(
+            eventname=tp
+        )
+        ds = df.set_index(["src_subject_id", "eventname", "cond"])
+        return SimpleNamespace(contrasts={"a-b": ["a", "b"]}, data={tp: {"a-b": {"dataset": ds}}})
+
+    task1 = stub([("s1", "a", "2", 9.0), ("s1", "b", "2", 9.0), ("s2", "a", "1", 10.0)])
+    task2 = stub([("s1", "a", "2", 9.0), ("s3", "a", "1", 11.0)])
+
+    stats = pooled_wave_stats([task1, task2], tp)
+    assert stats["n"] == 3 and stats["n_female"] == 1
+    assert stats["age_mean"] == pytest.approx(10.0)
+
+
+def test_test_auc_range_spans_waves_but_not_pooled():
+    res = _results()
+    test_auc = {"pooled": 0.99, "baseline_year_1_arm_1": 0.70}
+    res.auc["refit_test_auc"] = res.auc["timepoint"].map(test_auc).fillna(0.75)
+
+    v = paper_macros(res).values
+    assert v["aucTestMinMidRaNa"] == "0.700"
+    assert v["aucTestMaxMidRaNa"] == "0.750"
+    assert v["aucTestMinMid"] == "0.700" and v["aucTestMaxMid"] == "0.750"

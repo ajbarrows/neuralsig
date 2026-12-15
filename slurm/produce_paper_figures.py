@@ -17,6 +17,7 @@ from brain_signature.brain_plots import (  # noqa: E402
     format_yabplot_data,
     generate_yabplot_collage,
     load_polydata_paths,
+    power_of_ten,
 )
 from brain_signature.model import BaseTask, BehaviorModel  # noqa: E402
 from brain_signature.paper_figures import (  # noqa: E402
@@ -43,10 +44,10 @@ FIGURES = Path(__file__).resolve().parent.parent / "reports" / "figures" / "pape
 
 TASK_ORDER = ["nback", "sst", "mid"]
 
-FIG2_ROW_LABELS = [
-    "EN-Back\n\n2-back\nvs.\n0-back",
-    "SST\n\nCor. Stop\nvs.\nCor. Go",
-    "MID\n\nReward Ant.\nvs. Neutral",
+FIG2_TASK_LABELS = [
+    "EN-Back\n2-back\nvs. 0-back",
+    "SST\nCor. Stop\nvs. Cor. Go",
+    "MID\nReward Ant.\nvs. Neutral Ant.",
 ]
 FIG3_LABELS = [
     "EN-Back 2b vs. 0b.",
@@ -56,7 +57,7 @@ FIG3_LABELS = [
 FIG4_COL_LABELS = [
     "EN-Back\n2-back vs. 0-back",
     "SST\nCor. Stop vs. Cor. Go",
-    "MID\nReward Ant. vs. Neutral",
+    "MID\nReward Ant. vs. Neutral Ant.",
 ]
 
 
@@ -89,7 +90,7 @@ def figure1(tasks, pooled, contrast_names, mid_contrasts):
         summary=summary,
         contrast_names=contrast_names,
         mid_contrasts=mid_contrasts,
-        spacer_height=3,
+        spacer_height=4,
         row_height_per_contrast=0.5,
         save_path=str(FIGURES / "fig1_classifier_performance.png"),
     )
@@ -103,7 +104,7 @@ def figure2(behavior, mappings):
     plot_phenotype_associations(
         summary=behavior_summary,
         task_order=TASK_ORDER,
-        row_labels=FIG2_ROW_LABELS,
+        task_labels=FIG2_TASK_LABELS,
         save_path=str(FIGURES / "fig2_phenotype_associations.png"),
     )
     plt.close("all")
@@ -119,8 +120,14 @@ def figure3(pooled, filepaths):
 
     _, axes = plt.subplots(2, 3, figsize=(18, 8))
     for i, (label, feats) in enumerate(zip(FIG3_LABELS, features)):
-        lh, rh, aseg_map, vlim = format_yabplot_data(feats, datapaths)
-        axes[0, i].set_title(label, fontsize=14, fontweight="bold")
+        # weights differ by orders of magnitude between tasks (MID's are smallest), so
+        # each map is shown in its own power of ten, named in the title; otherwise the
+        # color bar's two-decimal labels read 0.00
+        exp = power_of_ten(feats)
+        scaled = feats / 10.0**exp
+        lh, rh, aseg_map, vlim = format_yabplot_data(scaled, datapaths)
+        unit = rf"Haufe weight ($\times 10^{{{exp}}}$)" if exp else "Haufe weight"
+        axes[0, i].set_title(f"{label}\n{unit}", fontsize=14, fontweight="bold")
         generate_yabplot_collage(
             lh,
             rh,

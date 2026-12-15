@@ -20,13 +20,13 @@ from joblib import Parallel, delayed
 import numpy as np
 import pandas as pd
 from pyrelimri.icc import sumsq_icc
-from scipy.stats import zscore
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import OneHotEncoder
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
 from brain_signature.data import strip_names
+from brain_signature.family_lme import fit_family_lme
 
 
 def haufe_transform(X, y_pred, chunk_size=10000):
@@ -1267,6 +1267,71 @@ class BaseTask:
         self.icc["brain_iccs"] = brain_iccs
 
 
+BEHAVIOR_NON_PREDICTOR_SCOPES = ("covariates", "dependent_vars", "family")
+
+
+def _standardize(x: pd.Series) -> pd.Series:
+    return (x - x.mean()) / x.std(ddof=0)
+
+
+def fit_association(
+    y: pd.Series,
+    x: pd.Series,
+    covariates: pd.DataFrame,
+    groups: pd.Series,
+    min_n: int = 30,
+    label: str = "",
+) -> dict | None:
+    """Coefficient of one predictor for one outcome, adjusted for covariates and family.
+
+    Uses only rows with the outcome, the predictor and every covariate present. The
+    outcome (if continuous) and the predictor are z-scored on those rows; categorical
+    covariates become indicators (first level dropped), and indicators with no variation
+    in those rows are dropped. Continuous outcome: linear mixed model with a family random
+    intercept. Binary (categorical) outcome: logistic regression with family-clustered
+    standard errors; the coefficient is a log-odds ratio. Returns None (with a warning) if
+    there are too few rows or the fit fails.
+    """
+    keep = y.notna() & x.notna() & covariates.notna().all(axis=1) & groups.notna()
+    if keep.sum() < min_n:
+        print(f"WARNING: skipping fit [{label}]: {keep.sum()} complete rows")
+        return None
+
+    binary = pd.api.types.is_categorical_dtype(y)
+    y_fit = y[keep].cat.codes.astype(float) if binary else _standardize(y[keep])
+    predictor = _standardize(x[keep]).rename("predictor")
+
+    design = pd.get_dummies(covariates[keep], drop_first=True, dtype=float)
+    design = design.loc[:, design.std(ddof=0) > 0]
+    design = sm.add_constant(predictor.to_frame().join(design), has_constant="add")
+
+    try:
+        if binary:
+            mod = sm.Logit(y_fit, design).fit(
+                disp=False,
+                cov_type="cluster",
+                cov_kwds={"groups": pd.factorize(groups[keep])[0]},
+            )
+        else:
+            mod = fit_family_lme(y_fit, design, groups[keep])
+    except Exception as e:  # singular design, separation, ...
+        print(f"WARNING: skipping fit [{label}]: {e}")
+        return None
+
+    ci_low, ci_high = mod.conf_int().loc["predictor"]
+    return {
+        "predictor": x.name,
+        "coef": mod.params["predictor"],
+        "se": mod.bse["predictor"],
+        "pvalue": mod.pvalues["predictor"],
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "aic": mod.aic,
+        "bic": mod.bic,
+        "n": int(keep.sum()),
+    }
+
+
 class BehaviorModel:
     def __init__(self, BaseTask, filepaths: dict = None, parameters: dict = None):
         self.__dict__.update(vars(BaseTask))
@@ -1296,6 +1361,9 @@ class BehaviorModel:
             .filter(task_targets)
             .reset_index()
         )
+        absent = [t for t in task_targets if t not in task_specific_behavioral.columns]
+        if absent:
+            print(f"WARNING: task outcomes not in task_specific_behavioral: {', '.join(absent)}")
 
         idx = ["src_subject_id", "eventname"]
         self.model_data["behavioral"] = (
@@ -1320,18 +1388,28 @@ class BehaviorModel:
             self.model_data["behavioral"].astype("float").pipe(convert_binary_to_categorical)
         )
 
+        family = BaseTask._load_family(self, filepaths)
+
         self.data = {}
         for timepoint in self.timepoints:
             self.data[timepoint] = {}
 
             for contrast in self.contrasts.items():
                 self.data[timepoint][contrast[0]] = self._prepare_data(
-                    timepoint, contrast, parameters
+                    timepoint, contrast, parameters, family
                 )
 
         self.model_data = {}
 
-    def _prepare_data(self, timepoint, contrast, parameters, na_thresh=0.85):
+    def _prepare_data(self, timepoint, contrast, parameters, family, na_thresh=0.85):
+        """One participant-visit per row; brain, behavior and covariates for one contrast.
+
+        Rows are not dropped here: each association model drops only the rows missing its
+        own outcome, predictor or covariates (see fit_lme). Brain and covariate columns
+        missing in more than 1 - na_thresh of rows are dropped; outcomes are kept however
+        sparse, since each outcome's models use only its own rows. The "family" scope holds
+        each row's family ID (participants without one are their own family).
+        """
 
         def filter_timepoint(df, timepoint):
             return (
@@ -1353,20 +1431,15 @@ class BehaviorModel:
         # neural signature
         nsig = self.neural_signature[timepoint][contrast[0]]
         nsig_diff = nsig["predictions"].filter(items=["diff"])  # "difference" score
-        nsig_haufe_weights = nsig["haufe_features"]
 
         # ROI Beta weights
         contrast_df = self._make_contrast(*self._split_df(model_data[["both"]], contrast))
-
-        # ROI Betas weighted by neural signature
-        weighted_contrast_df = self._weight_rois(contrast_df, nsig_haufe_weights)
 
         # For pooled: filter all brain/neural DataFrames to behavioral_timepoint
         # so each subject contributes exactly one row before joining with behavior.
         if timepoint == "pooled":
             covars_df = filter_timepoint(covars_df, behavioral_timepoint)
             contrast_df = filter_timepoint(contrast_df, behavioral_timepoint)
-            weighted_contrast_df = filter_timepoint(weighted_contrast_df, behavioral_timepoint)
             nsig_diff = filter_timepoint(nsig_diff, behavioral_timepoint)
 
         # behavioral targets (always from behavioral_timepoint)
@@ -1374,24 +1447,35 @@ class BehaviorModel:
 
         scopes = {
             "contrast_rois": list(contrast_df),
-            "weighted_contrast_rois": list(weighted_contrast_df),
             "nsig_diff": list(nsig_diff),
             "covariates": list(covars_df),
             "dependent_vars": list(behavioral_df),
         }
 
-        return (
-            contrast_df.join(weighted_contrast_df)
-            .join(behavioral_df)
+        df = (
+            contrast_df.join(behavioral_df)
             .join(covars_df)
             .join(nsig_diff)
             .pipe(pd.DataFrame)  # may still be bp.Dataset object
             .apply(self.clean_categorical)
             .pipe(self._drop_duplicates)
-            .pipe(lambda df: df.loc[:, df.notna().mean() >= na_thresh])
-            .dropna()
-            .pipe(self._assemble_predictors, scopes)
         )
+        sparse = [
+            c
+            for c in df.columns[df.notna().mean() < na_thresh]
+            if c not in scopes["dependent_vars"]
+        ]
+        if sparse:
+            print(
+                f"{timepoint}/{contrast[0]}: dropping {len(sparse)} brain/covariate columns "
+                f"missing in more than {1 - na_thresh:.0%} of rows: {', '.join(sparse)}"
+            )
+        collection = self._assemble_predictors(df.drop(columns=sparse), scopes)
+        subjects = collection["covariates"].index.get_level_values("src_subject_id")
+        families = pd.Series(subjects.map(family), index=collection["covariates"].index)
+        own = pd.Series(subjects, index=families.index)  # no family ID: own family
+        collection["family"] = families.astype(object).fillna(own)
+        return collection
 
     def _assemble_predictors(self, df: pd.DataFrame, scopes: dict):
         collection = {}
@@ -1424,10 +1508,6 @@ class BehaviorModel:
 
         return _strip_names(c1) - _strip_names(c0)
 
-    def _weight_rois(self, rois: pd.DataFrame, nsig_features: pd.Series):
-
-        return (rois * nsig_features).set_axis([c + "_weighted" for c in rois.columns], axis=1)
-
     def clean_categorical(self, x: pd.Series, categories=["555", "888"]):
 
         if pd.api.types.is_categorical_dtype(x):
@@ -1450,89 +1530,49 @@ class BehaviorModel:
         _ = self.get_model_summary()
 
     def fit_lme(self, timepoint: str, contrast: str, n_jobs=-1):
+        """Associations of each predictor with each outcome, one model per pair.
 
+        For every outcome and every predictor column of every predictor scope
+        (``nsig_diff``: the signature score; ``contrast_rois``: one ROI at a time), fit
+
+            z(outcome) ~ z(predictor) + covariates + (1 | family)
+
+        on the rows that have that outcome, that predictor and the covariates. Continuous
+        outcomes use a linear mixed model with a family random intercept (maximum
+        likelihood; brain_signature.family_lme). Binary outcomes (KSADS) use logistic
+        regression with family-clustered standard errors. Only the predictor's coefficient
+        is kept: results[scope] is a list, one {"coefs": DataFrame} per outcome, with one
+        row per predictor.
+        """
         data_scopes = self.data[timepoint][contrast]
+        groups = data_scopes["family"]
+        outcomes = data_scopes["dependent_vars"]
+        predictor_scopes = {
+            k: v for k, v in data_scopes.items() if k not in BEHAVIOR_NON_PREDICTOR_SCOPES
+        }
 
-        def prepare_predictors(data_scopes: dict, scope: str):
+        def fit_outcome(dep_var, scope):
+            label = f"{timepoint} / {contrast} / {scope} / {dep_var}"
+            if outcomes[dep_var].notna().sum() < 30:
+                print(f"WARNING: skipping [{label}]: outcome has fewer than 30 values")
+                return {"coefs": pd.DataFrame()}
+            rows = [
+                fit_association(
+                    outcomes[dep_var],
+                    predictor_scopes[scope][predictor],
+                    data_scopes["covariates"],
+                    groups,
+                    label=f"{label} / {predictor}",
+                )
+                for predictor in predictor_scopes[scope]
+            ]
+            coefs = pd.DataFrame([r for r in rows if r is not None])
+            return {"coefs": coefs.assign(dep_var=dep_var, scope=scope) if len(coefs) else coefs}
 
-            is_num = pd.api.types.is_numeric_dtype
-
-            return (
-                data_scopes["covariates"]
-                .join(data_scopes[scope])
-                .apply(lambda x: zscore(x) if is_num(x) else x)
-                .pipe(pd.get_dummies, drop_first=True)
+        for scope in predictor_scopes:
+            self.model_results[timepoint][contrast][scope] = Parallel(n_jobs=n_jobs)(
+                delayed(fit_outcome)(dep_var, scope) for dep_var in outcomes
             )
-
-        def extract_relevant_coefficients(mod, scope_vars, dep_var, scope):
-            # LME exposes fixed-effect indices via fe_params; GLM/Logit uses params directly
-            idx = mod.fe_params.index if hasattr(mod, "fe_params") else mod.params.index
-            params = mod.params.loc[idx]
-            pvalues = mod.pvalues.loc[idx]
-            ci = mod.conf_int().loc[idx]
-
-            return (
-                pd.DataFrame()
-                .assign(
-                    coef=params,
-                    pvalue=pvalues,
-                    aic=mod.aic,
-                    bic=mod.bic,
-                    dep_var=dep_var,
-                    scope=scope,
-                )
-                .join(ci.set_axis(["ci_low", "ci_high"], axis=1))
-                .reset_index(names="predictor")
-                .query("predictor in @scope_vars")
-            )
-
-        def fit_model(dep_var, X, groups, scope):
-
-            y = data_scopes["dependent_vars"][dep_var]
-
-            scope_vars = list(data_scopes[scope])
-            is_binary = pd.api.types.is_categorical_dtype(y)
-
-            if is_binary:
-                # Binary outcome (e.g. KSADS symptom presence): use logistic regression.
-                # Coefficients are log-odds. Site is already a fixed-effect covariate so
-                # we drop the LME random intercept without losing site control.
-                y = y.cat.codes.astype(float)
-            else:
-                y = zscore(y)
-
-            X_const = sm.add_constant(X, has_constant="add")
-
-            try:
-                if is_binary:
-                    mod = sm.Logit(endog=y, exog=X_const).fit(disp=False)
-                else:
-                    mod = sm.MixedLM(
-                        endog=y,
-                        exog=X_const,
-                        groups=groups,
-                    ).fit(reml=False)
-                coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
-            except (np.linalg.LinAlgError, Exception) as e:
-                print(
-                    f"WARNING: skipping fit [{timepoint} / {contrast} / {scope} / {dep_var}]: {e}"
-                )
-                coefs = pd.DataFrame()
-
-            return {"coefs": coefs}
-
-        groups = data_scopes["covariates"].reset_index()["src_subject_id"]
-        dep_vars = list(data_scopes["dependent_vars"])
-
-        for scope, data in data_scopes.items():
-            if scope not in ["covariates", "dependent_vars"]:
-                X = prepare_predictors(data_scopes, scope)
-
-                res = Parallel(n_jobs=n_jobs)(
-                    delayed(fit_model)(y, X, groups, scope) for y in dep_vars
-                )
-
-                self.model_results[timepoint][contrast][scope] = res
 
     def get_model_summary(self):
 
@@ -1631,11 +1671,13 @@ class LongModel:
         df = (
             self.data[contrast]["ind"]
             .pipe(_define_baseline_age)
-            .dropna(subset=["diff", motion_var, "sex", "eventname"])
+            .dropna(subset=["diff", motion_var, "sex", "eventname", "baseline_age"])
             .reset_index(drop=True)
         )
+        # Mean-centered, so the intercept is the score at the average baseline age.
+        df["baseline_age"] = df["baseline_age"] - df["baseline_age"].mean()
 
-        fm = f"diff ~ {tpt_var} + {sex_var} + {motion_var}"
+        fm = f"diff ~ {tpt_var} + baseline_age + {sex_var} + {motion_var}"
 
         if re_struct == "subject":
             mod = smf.mixedlm(fm, data=df, groups="src_subject_id", re_formula="1")

@@ -24,6 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
+from scipy.stats import t as t_dist
 import seaborn as sns
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
@@ -119,6 +120,21 @@ def _coverage_report(task, contrast, behavioral_long, phenotypes, timepoints):
             print(f"  {tpt}: ERROR - {e}")
 
 
+def add_derived_phenotypes(df, derived):
+    """Add difference phenotypes: ``derived`` maps name -> [a, b], giving a - b.
+
+    Derived phenotypes whose inputs are not in ``df`` are skipped with a warning.
+    """
+    df = df.copy()
+    for name, (a, b) in derived.items():
+        missing = [c for c in (a, b) if c not in df.columns]
+        if missing:
+            print(f"WARNING: cannot derive {name}: missing {', '.join(missing)}")
+            continue
+        df[name] = df[a] - df[b]
+    return df
+
+
 def compute_phenotype_subtype_data(
     task,
     contrast,
@@ -161,7 +177,9 @@ def compute_phenotype_subtype_data(
     if timepoints is None:
         timepoints = parameters["timepoints"]
 
-    behavioral_long = pd.read_parquet(filepaths["task_specific_behavioral"])
+    behavioral_long = pd.read_parquet(filepaths["task_specific_behavioral"]).pipe(
+        add_derived_phenotypes, parameters.get("derived_phenotypes", {})
+    )
 
     if verbose:
         _coverage_report(task, contrast, behavioral_long, phenotypes, timepoints)
@@ -267,14 +285,36 @@ def _prepare_subtype_frame(data, mappings, higher_is_better):
     return clusters, task_label, contrast_label, pheno, pheno_label, sign, n_clusters
 
 
-def _within_subtype_rho(clusters, pheno, sign):
-    """Per-subtype Spearman correlation of (sign-adjusted) performance with NS score."""
+def within_person_correlation(df, x, y, subject="src_subject_id", sign=1):
+    """Repeated-measures (within-person) correlation of x with y.
 
-    def _rho(g):
-        g = g[[pheno, "diff"]].dropna()
-        return spearmanr(sign * g[pheno], g["diff"]).statistic if len(g) > 2 else np.nan
+    Each participant's x and y are centered on that participant's own mean across
+    visits, and the centered values are correlated, pooled over participants (rmcorr;
+    Bakdash & Marusich, 2017). Differences between participants, including between
+    performance subtypes, drop out: r says whether a participant's signature score is
+    higher at the visits where their own performance is better. Tested with N - k - 1
+    degrees of freedom (N visits, k participants). Participants with fewer than two
+    complete visits are left out. ``sign`` (+1/-1) flips x, e.g. so that higher means
+    better for response times.
 
-    return clusters.groupby("subtype").apply(_rho)
+    Returns
+    -------
+    dict
+        r, p, df, n_obs, n_subjects.
+    """
+    d = df[[subject, x, y]].dropna()
+    d = d[d.groupby(subject)[subject].transform("size") >= 2]
+    xc = sign * (d[x] - d.groupby(subject)[x].transform("mean"))
+    yc = d[y] - d.groupby(subject)[y].transform("mean")
+    n_obs, n_subjects = len(d), d[subject].nunique()
+    dof = n_obs - n_subjects - 1
+    denom = np.sqrt((xc**2).sum() * (yc**2).sum())
+    if dof < 1 or denom == 0:
+        return dict(r=np.nan, p=np.nan, df=dof, n_obs=n_obs, n_subjects=n_subjects)
+    r = float((xc * yc).sum() / denom)
+    t_stat = r * np.sqrt(dof / max(1 - r**2, 1e-12))
+    p = float(2 * t_dist.sf(abs(t_stat), dof))
+    return dict(r=r, p=p, df=dof, n_obs=n_obs, n_subjects=n_subjects)
 
 
 def plot_concordance(
@@ -332,8 +372,8 @@ def plot_concordance(
             else [f"S{i}" for i in range(n_clusters)]
         )
 
-        # individual-level (within-subtype) correlation of performance with NS
-        rho = _within_subtype_rho(clusters, pheno, sign).mean()
+        # within-person correlation of performance with NS (participant-centered)
+        within_r = within_person_correlation(clusters, pheno, "diff", sign=sign)["r"]
 
         # row 0 - task-performance trajectories by subtype
         ax1 = axs[0, j] if n_tasks > 1 else axs[0]
@@ -348,7 +388,8 @@ def plot_concordance(
             ax=ax1,
             legend=False,
         )
-        arrow = "↑ better" if sign == 1 else "↓ better"
+        # lower-is-better phenotypes are response times (MID RT, SST SSRT): lower = faster
+        arrow = "↑ better" if sign == 1 else "↓ faster"
         ax1.set_title(f"{pheno_label}  ({arrow})", fontsize=10)
         ax1.set_xlabel("")
         ax1.set_ylabel("Task Performance" if j == 0 else "")
@@ -374,7 +415,7 @@ def plot_concordance(
         ymin, ymax = ax0.get_ylim()
         ax0.set_ylim(ymin, ymax + 0.18 * (ymax - ymin))
         ax0.annotate(
-            f"individual-level correlation\nwith task performance ρ={rho:.2f}",
+            f"within-person correlation\nwith task performance r = {within_r:.2f}",
             xy=(0.03, 0.94),
             xycoords="axes fraction",
             fontsize=9,
@@ -418,9 +459,11 @@ def compute_subtype_correlation_table(data_list, mappings, higher_is_better=None
       This is the group-level concordance visible when comparing the top
       (performance) and bottom (NS score) trajectory lines in
       :func:`plot_concordance` — one point per (subtype, timepoint) cell.
-    * ``within_subtype_rho`` — mean, across subtypes, of the individual-level
-      correlation between a subject's performance and their NS score. This is
-      the same value annotated on each panel of :func:`plot_concordance`.
+    * ``within_person_r`` — repeated-measures (participant-centered) Pearson
+      correlation of performance with NS score across visits (see
+      :func:`within_person_correlation`), with ``within_person_p`` and
+      ``within_person_df``. This is the value annotated on each panel of
+      :func:`plot_concordance`.
 
     Parameters
     ----------
@@ -435,7 +478,7 @@ def compute_subtype_correlation_table(data_list, mappings, higher_is_better=None
     pd.DataFrame
         One row per task, columns: task, contrast, phenotype, n_subtypes,
         n_group_points, between_subtype_r, between_subtype_p,
-        within_subtype_rho.
+        within_person_r, within_person_p, within_person_df, within_person_n_subjects.
     """
     if higher_is_better is None:
         higher_is_better = DEFAULT_HIGHER_IS_BETTER
@@ -449,7 +492,7 @@ def compute_subtype_correlation_table(data_list, mappings, higher_is_better=None
         group_means = clusters.groupby(["subtype", "eventname"])[[pheno, "diff"]].mean().dropna()
         between_r, between_p = spearmanr(sign * group_means[pheno], group_means["diff"])
 
-        within = _within_subtype_rho(clusters, pheno, sign)
+        within = within_person_correlation(clusters, pheno, "diff", sign=sign)
 
         rows.append(
             dict(
@@ -460,7 +503,10 @@ def compute_subtype_correlation_table(data_list, mappings, higher_is_better=None
                 n_group_points=len(group_means),
                 between_subtype_r=between_r,
                 between_subtype_p=between_p,
-                within_subtype_rho=within.mean(),
+                within_person_r=within["r"],
+                within_person_p=within["p"],
+                within_person_df=within["df"],
+                within_person_n_subjects=within["n_subjects"],
             )
         )
 

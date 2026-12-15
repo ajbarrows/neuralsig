@@ -23,6 +23,7 @@ from brain_signature.paper_figures import (
     focal_behavior_summaries,
     get_complete_case_subjects,
     get_performance_summary,
+    pooled_wave_stats,
     stars,
     wave_stats,
 )
@@ -65,6 +66,16 @@ def sample_table(nsig: dict) -> pd.DataFrame:
         {"task": t, "timepoint": tp, **wave_stats(nsig[t], tp)}
         for t in TASK_ORDER
         for tp in nsig[t].timepoints
+    ]
+    return pd.DataFrame(rows)
+
+
+def wave_table(nsig: dict) -> pd.DataFrame:
+    """Table 1's age and sex columns: each wave's participants in any task, counted once."""
+    timepoints = nsig[TASK_ORDER[0]].timepoints
+    rows = [
+        {"timepoint": tp, **pooled_wave_stats([nsig[t] for t in TASK_ORDER], tp)}
+        for tp in timepoints
     ]
     return pd.DataFrame(rows)
 
@@ -246,6 +257,7 @@ class PaperResults:
     contrast_names: dict = field(default_factory=dict)
     stability: pd.DataFrame | None = None
     weight_correlations: pd.DataFrame | None = None
+    waves: pd.DataFrame | None = None
 
 
 def collect_results(
@@ -282,6 +294,7 @@ def collect_results(
         },
         stability=stability_table(nsig),
         weight_correlations=weight_correlation_table(nsig),
+        waves=wave_table(nsig),
     )
 
 
@@ -311,10 +324,6 @@ def tex_signed(x: float, digits: int) -> str:
 def tex_p(p: float) -> str:
     """ "p < .001" or "p = .012", usable in text or math mode."""
     return "\\ensuremath{p < .001}" if p < 0.001 else f"\\ensuremath{{p = {fmt_p(p)}}}"
-
-
-def _range(lo: float, hi: float, digits: int) -> str:
-    return f"{lo:.{digits}f}--{hi:.{digits}f}"
 
 
 def _md_table(df: pd.DataFrame) -> str:
@@ -359,24 +368,22 @@ def paper_macros(res: PaperResults) -> Macros:
             f"{where}: % female",
         )
 
-    # Table 1's across-task columns: age and % female at each wave
-    for tp, sub in res.sample.groupby("timepoint", sort=False):
-        ages, sd = sub["age_mean"], sub["age_sd"].mean()
-        age = (
-            f"{ages.mean():.2f}"
-            if ages.max() - ages.min() < 0.02
-            else _range(ages.min(), ages.max(), 2)
-        )
-        m.add(
-            ["age", tp_label[tp]],
-            f"{age} \\ensuremath{{\\pm}} {sd:.2f}",
-            f"{tp_label[tp]}: age, mean (or range of task means) \u00b1 mean SD, as in Table 1",
-        )
-        m.add(
-            ["pctFemale", tp_label[tp]],
-            _range(sub["pct_female"].min(), sub["pct_female"].max(), 1),
-            f"{tp_label[tp]}: % female, range across tasks, as in Table 1",
-        )
+    # Table 1's across-task columns: age and % female at each wave, over every
+    # participant scanned at that wave in any task
+    if res.waves is not None:
+        for r in res.waves.itertuples():
+            where = f"{tp_label[r.timepoint]}, participants in any task"
+            m.add(
+                ["age", tp_label[r.timepoint]],
+                f"{fmt(r.age_mean, 2)} \\ensuremath{{\\pm}} {fmt(r.age_sd, 2)}",
+                f"{where}: age, mean \u00b1 SD, as in Table 1",
+            )
+            m.add(
+                ["pctFemale", tp_label[r.timepoint]],
+                fmt(r.pct_female, 1),
+                f"{where}: % female, as in Table 1",
+            )
+            m.add(["nWave", tp_label[r.timepoint]], int(r.n), f"{where}: participants")
 
     # the held-out set
     h = res.held_out
@@ -421,10 +428,34 @@ def paper_macros(res: PaperResults) -> Macros:
         where = f"{name[t]} {res.contrast_names.get(c, c)}, across waves (not pooled)"
         m.add(["aucMin", t, c], fmt(sub["auc"].min(), 3), f"{where}: lowest ROC AUC")
         m.add(["aucMax", t, c], fmt(sub["auc"].max(), 3), f"{where}: highest ROC AUC")
+        test = sub["refit_test_auc"].dropna()
+        if len(test):
+            m.add(
+                ["aucTestMin", t, c],
+                fmt(test.min(), 3),
+                f"{where}: lowest test-split ROC AUC (refit model)",
+            )
+            m.add(
+                ["aucTestMax", t, c],
+                fmt(test.max(), 3),
+                f"{where}: highest test-split ROC AUC (refit model)",
+            )
     for t, sub in waves.groupby("task", sort=False):
         where = f"{name[t]}, every plotted contrast, across waves (not pooled)"
         m.add(["aucMin", t], fmt(sub["auc"].min(), 3), f"{where}: lowest ROC AUC")
         m.add(["aucMax", t], fmt(sub["auc"].max(), 3), f"{where}: highest ROC AUC")
+        test = sub["refit_test_auc"].dropna()
+        if len(test):
+            m.add(
+                ["aucTestMin", t],
+                fmt(test.min(), 3),
+                f"{where}: lowest test-split ROC AUC (refit model)",
+            )
+            m.add(
+                ["aucTestMax", t],
+                fmt(test.max(), 3),
+                f"{where}: highest test-split ROC AUC (refit model)",
+            )
     for r in res.icc.itertuples():
         parts, where = [r.task, r.contrast, tp_label[r.timepoint]], _where(res, r)
         m.add(["iccLower", *parts], fmt(r.lower, 2), f"{where}: lower 95% CI of the ICC")
@@ -487,9 +518,19 @@ def paper_macros(res: PaperResults) -> Macros:
                 f"{name[t]}: p-value of the between-subtype r",
             )
             m.add(
-                ["rhoWithin", t],
-                tex_signed(r.within_subtype_rho, 3),
-                f"{name[t]}: mean within-subtype Spearman rho",
+                ["rWithin", t],
+                tex_signed(r.within_person_r, 3),
+                f"{name[t]}: within-person (participant-centered) r, performance vs. signature",
+            )
+            m.add(
+                ["pWithin", t],
+                tex_p(r.within_person_p),
+                f"{name[t]}: p-value of the within-person r",
+            )
+            m.add(
+                ["dfWithin", t],
+                int(r.within_person_df),
+                f"{name[t]}: degrees of freedom of the within-person r",
             )
 
     # complete cases
@@ -695,12 +736,16 @@ def results_markdown(res: PaperResults, code_version: str = "") -> str:
                         "Subtypes": st["n_subtypes"],
                         "Between-subtype r": st["between_subtype_r"].map(lambda x: fmt(x, 3)),
                         "p": st["between_subtype_p"].map(fmt_p),
-                        "Mean within-subtype ρ": st["within_subtype_rho"].map(lambda x: fmt(x, 3)),
+                        "Within-person r": st["within_person_r"].map(lambda x: fmt(x, 3)),
+                        "p (within)": st["within_person_p"].map(fmt_p),
                     }
                 )
             ),
             "",
-            "Sign-adjusted so that higher means better performance with a higher signature score.",
+            "Sign-adjusted so that higher means better performance with a higher signature score. "
+            "Between-subtype r: Spearman correlation of subtype-by-wave means. Within-person r: "
+            "repeated-measures correlation, each participant's scores centered on their own "
+            "mean across waves.",
             "",
         ]
 

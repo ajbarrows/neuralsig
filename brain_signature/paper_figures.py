@@ -5,6 +5,7 @@ from typing import Optional
 from matplotlib.font_manager import FontProperties
 import matplotlib.pyplot as plt
 from matplotlib.textpath import TextPath
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
 from pandas.api.types import CategoricalDtype
@@ -12,7 +13,12 @@ from scipy.stats import false_discovery_control, gaussian_kde
 import seaborn as sns
 import yabplot as yab
 
-from brain_signature.brain_plots import PolydataPaths, crop_whitespace, format_yabplot_data
+from brain_signature.brain_plots import (
+    PolydataPaths,
+    crop_whitespace,
+    format_yabplot_data,
+    power_of_ten,
+)
 
 TASK_NAME_MAP = {
     "nback": "EN-Back",
@@ -175,8 +181,9 @@ def plot_classifier_performance(
     fig_height: Optional[float] = None,
     row_height_per_contrast: float = 0.35,
     spacer_height: float = 0.9,
+    header_height: float = 1.5,
     task_palettes: Optional[dict] = None,
-    fontsize: float = 17,
+    fontsize: float = 22,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
     """Combined AUC + ICC figure across all tasks and timepoints.
@@ -194,13 +201,14 @@ def plot_classifier_performance(
             from row_height_per_contrast and spacer_height.
         row_height_per_contrast: Inches allocated per contrast in each AUC/ICC row.
             Only used when fig_height is None. Default 0.35.
-        spacer_height: Relative height of header and inter-task spacer rows as a
-            fraction of a single-contrast row. Default 0.75.
+        spacer_height: Height of the spacer rows between tasks, in single-contrast
+            rows. The next task's top AUC axis labels sit in this space. Default 0.9.
+        header_height: Height of the column-header row, in single-contrast rows.
         task_palettes: Dict mapping task_name to a seaborn palette name used for
             the ICC violin plots. Defaults to
             {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}.
         fontsize: Base font size (points) for axis labels, tick labels, column
-            headers, and task name labels. Default 16.
+            headers, and task name labels. Default 22.
         save_path: If provided, save the figure here.
     """
     if task_palettes is None:
@@ -243,7 +251,7 @@ def plot_classifier_performance(
 
     # header row + per-task (auc, icc) rows, with spacers between tasks
     # row heights proportional to each task's contrast count
-    height_ratios = [spacer_height]
+    height_ratios = [header_height]
     spacer_rows = {0}  # header row also hides label axes, tracked separately
     for i, nc in enumerate(task_n_contrasts):
         height_ratios += [nc, nc]
@@ -253,9 +261,8 @@ def plot_classifier_performance(
     n_rows = len(height_ratios)
 
     if fig_height is None:
-        total_contrast_rows = sum(task_n_contrasts) * 2
-        n_spacers = n_tasks  # header + inter-task spacers
-        fig_height = total_contrast_rows * row_height_per_contrast + n_spacers * 0.4
+        # every height-ratio unit is one contrast row
+        fig_height = sum(height_ratios) * row_height_per_contrast
 
     # Reserve enough width in the leftmost (label) column that the task-name row
     # labels don't collide with the y-tick contrast labels bled left from column 1
@@ -299,6 +306,9 @@ def plot_classifier_performance(
     for r in icc_rows:
         for j in range(1, n_cols):
             axs[r, j].sharex(ref_icc)
+    # fewer x ticks, so the larger tick labels don't crowd
+    for ref in (ref_auc, ref_icc):
+        ref.xaxis.set_major_locator(MaxNLocator(nbins=3))
 
     # column headers
     axs[0, 0].set_axis_off()
@@ -379,15 +389,20 @@ def plot_classifier_performance(
                         contrast=lambda x: x["contrast"].astype(cat_dtype)
                     )
 
+                    # signature ICC: large black points with a white edge, drawn over
+                    # lightened ROI violins so they stand out
                     ax.errorbar(
                         x=ns["icc"],
                         y=ns["contrast"].cat.codes,
                         xerr=[ns["icc"] - ns["lower"], ns["upper"] - ns["icc"]],
                         fmt="o",
                         color="black",
-                        capsize=2,
-                        markersize=3,
-                        linewidth=1,
+                        markeredgecolor="white",
+                        markeredgewidth=1.2,
+                        capsize=4,
+                        markersize=9,
+                        linewidth=2.2,
+                        zorder=10,
                     )
                     sns.violinplot(
                         data=brain,
@@ -395,6 +410,8 @@ def plot_classifier_performance(
                         y="contrast",
                         inner=None,
                         palette=task_palettes.get(task.task_name, "Set2"),
+                        alpha=0.5,
+                        linewidth=0.5,
                         ax=ax,
                     )
                     ax.set_xlabel("Run1-Run2 ICC", fontsize=fontsize)
@@ -441,156 +458,190 @@ def plot_classifier_performance(
 def _ridge_cell(
     ax,
     summary_cell: pd.DataFrame,
-    scale: float = 0.4,
+    dep_vars: list,
+    scale: float = 0.6,
     normalize_ridges: bool = True,
+    fontsize: float = 16,
+    labels_inside: bool = False,
+    n_slots: Optional[int] = None,
 ) -> None:
-    """Draw one (task × group) panel as a ridgeline + NS errorbar overlay.
+    """Draw one (task x outcome group) panel: a ridge per outcome plus the NS estimate.
 
-    For each dep_var:
-      - KDE ridge showing the distribution of contrast-ROI betas
-      - Point + errorbar for the NS diff-score beta
+    For each outcome in ``dep_vars`` (bottom to top in reverse order, so the list reads
+    top-down):
+      - a KDE ridge of the single-ROI coefficients (one model per ROI)
+      - a point and 95% CI for the neural signature score's coefficient
 
     Args:
-        scale: Controls ridge height as a fraction of inter-item spacing.
-            With normalize_ridges=True (default), each ridge's peak is set to
-            ``scale`` data units, so all ridges are the same height and only
-            their shape (spread) differs.  With normalize_ridges=False, heights
-            are proportional to absolute KDE density — useful for within-panel
-            comparisons but can produce runaway ridges for near-zero distributions
-            (e.g. binary KSADS variables).
-        normalize_ridges: If True (default), normalize each KDE to unit peak
-            before scaling.  This is standard ridgeline convention and avoids
-            very tall ridges for narrow distributions.
+        dep_vars: Outcome order, shared across the tasks in a row.
+        scale: Ridge height in units of the spacing between outcomes.
+        normalize_ridges: Scale every ridge to the same peak height, so only its shape
+            (spread) differs; otherwise height is proportional to density.
+        labels_inside: Write each outcome's name above its ridge instead of as a y tick
+            label (for rows whose outcomes differ between tasks).
+        n_slots: Vertical slots in the panel (default len(dep_vars)); outcomes fill them
+            from the top, so panels with fewer outcomes keep the same spacing.
     """
-    dep_vars = summary_cell.query("scope == 'contrast_rois'")["dep_var"].unique().tolist()
-    if not dep_vars:
-        ax.set_visible(False)
-        return
-
-    color = "steelblue"
-    pos = {dv: k for k, dv in enumerate(dep_vars)}
-    # Scale by n so density→figure-height is panel-invariant across panels with
-    # different numbers of dep_vars (only matters when normalize_ridges=False).
+    n_slots = n_slots or len(dep_vars)
+    pos = {dv: n_slots - 1 - k for k, dv in enumerate(dep_vars)}
+    rois = summary_cell.query("scope == 'contrast_rois'")
     effective_scale = scale * len(dep_vars)
 
-    for k, dv in enumerate(dep_vars):
-        vals = summary_cell.query("scope == 'contrast_rois' and dep_var == @dv")["coef"].dropna()
-
-        if len(vals) >= 2:
-            kde = gaussian_kde(vals)
+    for dv, k in pos.items():
+        vals = rois.loc[rois["dep_var"] == dv, "coef"].dropna()
+        if len(vals) >= 2 and vals.std() > 0:
             x_grid = np.linspace(vals.min(), vals.max(), 200)
-            y_kde = kde(x_grid)
-            if normalize_ridges:
-                peak = y_kde.max()
-                if peak > 0:
-                    y_kde = y_kde / peak * scale
-            else:
-                y_kde = y_kde * effective_scale
-            ax.fill_between(x_grid, k, k + y_kde, alpha=0.55, color=color)
-            ax.plot(x_grid, k + y_kde, color=color, linewidth=0.8)
+            y_kde = gaussian_kde(vals)(x_grid)
+            y_kde = y_kde / y_kde.max() * scale if normalize_ridges else y_kde * effective_scale
+            ax.fill_between(x_grid, k, k + y_kde, alpha=0.45, color=ROI_COLOR, linewidth=0)
+            ax.plot(x_grid, k + y_kde, color=ROI_COLOR, linewidth=1.2)
 
-    # NS diff-score overlay
-    ns = summary_cell.query("scope == 'nsig_diff'")
-    for _, row in ns.iterrows():
-        if row["dep_var"] not in pos:
+    for row in summary_cell.query("scope == 'nsig_diff'").itertuples():
+        if row.dep_var not in pos:
             continue
-        k = pos[row["dep_var"]]
         ax.errorbar(
-            x=row["coef"],
-            y=k,
-            xerr=[[row["coef"] - row["ci_low"]], [row["ci_high"] - row["coef"]]],
+            x=row.coef,
+            y=pos[row.dep_var],
+            xerr=[[row.coef - row.ci_low], [row.ci_high - row.coef]],
             fmt="o",
-            color="tomato",
-            capsize=3,
-            markersize=4,
-            linewidth=1,
+            color=NS_COLOR,
+            markeredgecolor="white",
+            markeredgewidth=1,
+            capsize=4,
+            markersize=9,
+            linewidth=2.2,
             zorder=5,
         )
 
-    ax.set_yticks(range(len(dep_vars)))
-    ax.set_yticklabels(dep_vars, fontsize=12)
-    ax.axvline(x=0, linestyle="dashed", color="lightgrey", zorder=0)
+    ax.axvline(x=0, linestyle="dashed", color="0.6", linewidth=1, zorder=0)
+    ax.set_ylim(-0.3, n_slots - 1 + (1.0 if labels_inside else scale + 0.15))
+    ax.set_yticks(list(pos.values()))
+    if labels_inside:
+        ax.set_yticklabels([])
+        ax.tick_params(axis="y", length=0)
+        for dv, k in pos.items():
+            ax.text(
+                0.02,
+                k + scale + 0.08,
+                dv,
+                transform=ax.get_yaxis_transform(),
+                fontsize=fontsize,
+                va="bottom",
+            )
+    else:
+        ax.set_yticklabels(list(pos), fontsize=fontsize)
+    ax.tick_params(axis="x", labelsize=fontsize - 2)
+
+
+ROI_COLOR = "steelblue"
+NS_COLOR = "tomato"
+_GROUP_ORDER = ["UPPS", "NIH Toolbox", "CBCL", "BIS/BAS", "Task Performance"]
 
 
 def plot_phenotype_associations(
     summary: pd.DataFrame,
-    row_labels: Optional[list] = None,
+    task_labels: Optional[list] = None,
     task_order: Optional[list] = None,
-    ridge_scale: float = 0.4,
+    ridge_scale: float = 0.6,
     normalize_ridges: bool = True,
+    fontsize: float = 18,
+    width: float = 15,
+    height_per_outcome: float = 0.42,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
-    """Behavioral phenotype associations figure (ridgeline version).
+    """Behavioral phenotype associations: tasks in columns, outcome groups in rows.
 
-    Each cell shows the distribution of ROI betas (KDE ridge) and the NS
-    diff-score coefficient (point + errorbar) for one task × behavioral-group
-    combination.
+    Each panel shows, per outcome, the distribution of single-ROI coefficients (ridge)
+    and the neural signature score's coefficient with its 95% CI (point). Rows share the
+    x axis across tasks and, where every task has the same outcomes, the outcome labels.
+    Task performance outcomes differ by task, so that row labels each panel's ridges in
+    place and does not share the x axis.
 
     Args:
-        summary: Output of reshape_behavioral_summary(), already filtered to the
-            desired timepoint(s) and contrasts, with variable names replaced via
-            mappings['phenotype_maps'] and groupings replaced via GROUPINGS_MAP.
-            Must have columns: dep_var, coef, ci_low, ci_high, scope, grouping, task_name.
-        row_labels: Display strings for each task row.
-        task_order: Task name strings defining row order.
-            Defaults to ["nback", "sst", "mid"].
-        ridge_scale: Vertical scale factor for KDE ridges. Default 0.4.
-        save_path: If provided, save the figure here.
+        summary: Output of focal_behavior_summaries() (non-KSADS): columns dep_var, coef,
+            ci_low, ci_high, scope, grouping, task_name.
+        task_labels: Column titles, in task_order.
+        task_order: Task names, left to right. Defaults to ["nback", "sst", "mid"].
+        ridge_scale: Ridge height, in units of the spacing between outcomes.
+        fontsize: Base font size (outcome labels); titles are larger, ticks smaller.
+        width: Figure width in inches; the height follows from the number of outcomes.
     """
-    if task_order is None:
-        task_order = ["nback", "sst", "mid"]
-    if row_labels is None:
-        row_labels = [TASK_NAME_MAP.get(t, t) for t in task_order]
+    task_order = task_order or ["nback", "sst", "mid"]
+    task_labels = task_labels or [TASK_NAME_MAP.get(t, t) for t in task_order]
+    present = set(summary["grouping"].dropna())
+    groups = [g for g in _GROUP_ORDER if g in present]
+    groups += sorted(present - set(groups))
 
-    groupings = [g for g in summary["grouping"].dropna().unique() if pd.notna(g)]
-    col_labels = [""] + list(groupings)
-    row_display = [""] + row_labels
+    def outcomes(group, task=None):
+        sub = summary[summary["grouping"] == group]
+        if task is not None:
+            sub = sub[sub["task_name"] == task]
+        return list(dict.fromkeys(sub.loc[sub["scope"] == "nsig_diff", "dep_var"]))
 
-    n_rows = len(row_display)
-    n_cols = len(col_labels)
+    per_task = {
+        g: len({tuple(outcomes(g, t)) for t in task_order if outcomes(g, t)}) > 1 for g in groups
+    }
+    n_slots = {g: max(len(outcomes(g, t)) for t in task_order) for g in groups}
+    row_units = [n_slots[g] * (1.8 if per_task[g] else 1) + 1.5 for g in groups]
 
-    fig, axs = plt.subplots(
-        ncols=n_cols,
-        nrows=n_rows,
-        figsize=(22, 10),
-        gridspec_kw={
-            "wspace": 1.25,
-            "hspace": 0.25,
-            "height_ratios": [0.2] + [1] * (n_rows - 1),
-            "width_ratios": [0.5] + [1] * (n_cols - 1),
-        },
+    fig_height = sum(row_units) * height_per_outcome + 2.5
+    fig = plt.figure(figsize=(width, fig_height))
+    outer = fig.add_gridspec(
+        len(groups),
+        1,
+        height_ratios=row_units,
+        hspace=0.12,
+        top=1 - 2.2 / fig_height,  # room for the column titles and the legend
+        bottom=0.6 / fig_height,
     )
 
-    # share x-axes within each column across task rows
-    for j in range(1, n_cols):
-        for i in range(2, n_rows):
-            axs[i, j].sharex(axs[1, j])
-
-    for i, task in enumerate([""] + task_order):
-        for j, group in enumerate(col_labels):
-            ax = axs[i, j]
-
-            if j == 0:
-                ax.text(
-                    0.01, 0.5, row_display[i], fontsize=12, fontstyle="normal", weight="semibold"
-                )
+    for i, group in enumerate(groups):
+        cells = outer[i].subgridspec(1, len(task_order), wspace=0.06)
+        shared = outcomes(group)
+        axes = []
+        for j, task in enumerate(task_order):
+            ax = fig.add_subplot(
+                cells[j], sharex=axes[0] if axes and not per_task[group] else None
+            )
+            axes.append(ax)
+            sub = summary[(summary["grouping"] == group) & (summary["task_name"] == task)]
+            dep_vars = outcomes(group, task) if per_task[group] else shared
+            if sub.empty:
                 ax.set_axis_off()
+                continue
+            _ridge_cell(
+                ax,
+                sub,
+                dep_vars,
+                scale=ridge_scale * (0.75 if per_task[group] else 1),
+                normalize_ridges=normalize_ridges,
+                fontsize=fontsize - 2,
+                labels_inside=per_task[group],
+                n_slots=n_slots[group] if per_task[group] else None,
+            )
+            if j > 0 and not per_task[group]:
+                ax.tick_params(axis="y", labelleft=False)
+            if i == 0:
+                ax.set_title(task_labels[j], fontsize=fontsize + 1, weight="bold", pad=12)
+            if i == len(groups) - 1:
+                ax.set_xlabel("Standardized \N{GREEK SMALL LETTER BETA}", fontsize=fontsize)
+            ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+            sns.despine(ax=ax)
+        axes[0].set_ylabel(group, fontsize=fontsize + 1, weight="bold", labelpad=10)
 
-            elif i == 0:
-                ax.text(0.25, 0.5, group, fontsize=12, fontstyle="normal", weight="semibold")
-                ax.set_axis_off()
-
-            else:
-                sub = summary.query("grouping == @group and task_name == @task")
-                _ridge_cell(ax, sub, scale=ridge_scale, normalize_ridges=normalize_ridges)
-
-                if i < n_rows - 1:
-                    ax.set_xlabel("")
-                    ax.tick_params(axis="x", labelbottom=False)
-                else:
-                    ax.set_xlabel("Standardized Beta")
-
-    sns.despine()
+    handles = [
+        plt.Rectangle((0, 0), 1, 1, color=ROI_COLOR, alpha=0.45),
+        plt.Line2D([], [], color=NS_COLOR, marker="o", markersize=9, linewidth=2.2),
+    ]
+    fig.legend(
+        handles,
+        ["Single-ROI associations (one model per ROI)", "Neural signature score (95% CI)"],
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.0),
+        ncol=2,
+        frameon=False,
+        fontsize=fontsize,
+    )
 
     if save_path:
         plt.savefig(save_path, bbox_inches="tight", dpi=300)
@@ -727,6 +778,8 @@ def plot_neural_signatures(
 
         cortical_imgs.append(crop_whitespace(cortical_pl.screenshot(return_img=True, scale=3)))
         subcort_imgs.append(crop_whitespace(subcort_pl.screenshot(return_img=True, scale=3)))
+        cortical_pl.close()  # free the render windows (see brain_plots.generate_yabplot_collage)
+        subcort_pl.close()
 
     n_tasks = len(tasks)
     fig, axes = plt.subplots(2, n_tasks, figsize=(6 * n_tasks, 8))
@@ -750,18 +803,22 @@ def plot_neural_signatures(
 # ---------------------------------------------------------------------------
 
 
-def wave_stats(task, timepoint: str) -> dict:
-    """Participants at one wave of a task (Table 1): N, age mean/SD, number and % female.
+def wave_participants(task, timepoint: str) -> pd.DataFrame:
+    """Participants at one wave of a task: one row per participant, with sex and age.
 
-    Counted on the task's first contrast, one row per participant-visit with sex and age.
+    Counted on the task's first contrast.
     """
     c0 = list(task.contrasts.keys())[0]
-    subs = (
+    return (
         task.data[timepoint][c0]["dataset"][["sex", "age"]]
         .reset_index()
         .drop_duplicates(subset=["src_subject_id", "eventname"])
         .dropna(subset=["sex", "age"])
+        .set_index("src_subject_id")[["sex", "age"]]
     )
+
+
+def _demographics(subs: pd.DataFrame) -> dict:
     n = len(subs)
     n_female = int((subs["sex"].astype(str) == "2").sum())
     return {
@@ -771,6 +828,20 @@ def wave_stats(task, timepoint: str) -> dict:
         "n_female": n_female,
         "pct_female": 100 * n_female / n,
     }
+
+
+def wave_stats(task, timepoint: str) -> dict:
+    """Participants at one wave of a task (Table 1): N, age mean/SD, number and % female."""
+    return _demographics(wave_participants(task, timepoint))
+
+
+def pooled_wave_stats(tasks, timepoint: str) -> dict:
+    """Table 1's age and sex columns: every participant scanned at a wave, in any task.
+
+    Each participant counts once, however many tasks they contributed to.
+    """
+    subs = pd.concat([wave_participants(task, timepoint) for task in tasks])
+    return _demographics(subs[~subs.index.duplicated(keep="first")])
 
 
 def compute_sample_size_table(
@@ -795,18 +866,10 @@ def compute_sample_size_table(
             name: tuple(wave_stats(task, label).values()) for name, task in task_objects.items()
         }
 
-        # Age and sex are nearly identical across tasks; report the range
-        ages = [s[1] for s in stats_by_task.values()]
-        sds = [s[2] for s in stats_by_task.values()]
-        pcts = [s[4] for s in stats_by_task.values()]
-        age_sd = np.mean(sds)
-
-        if max(ages) - min(ages) < 0.02:
-            age_str = f"{np.mean(ages):.2f} ± {age_sd:.2f}"
-        else:
-            age_str = f"{min(ages):.2f}–{max(ages):.2f} ± {age_sd:.2f}"
-
-        pct_str = f"{min(pcts):.1f}–{max(pcts):.1f}%"
+        # Age and sex: one value over every participant at this wave, in any task
+        wave = pooled_wave_stats(task_objects.values(), label)
+        age_str = f"{wave['age_mean']:.2f} ± {wave['age_sd']:.2f}"
+        pct_str = f"{wave['pct_female']:.1f}%"
 
         row = {"Timepoint": tp}
         for name, stats in stats_by_task.items():
@@ -1000,7 +1063,8 @@ def latex_table(
         label_cols: Columns to treat as wrapping labels when the index is a plain
             RangeIndex. Defaults to the index columns.
         rename: Header renames applied after moving the index into columns.
-        pvalue_cols: Numeric columns shown as p-values (3 decimals, "<0.001").
+        pvalue_cols: Numeric columns shown as p-values (3 decimals; below .001 as
+            \\textless{}0.001, since a bare "<" prints as "¡" in LaTeX text mode).
         na_rep: Shown for missing values.
         font: LaTeX font-size command name for the table body.
     """
@@ -1028,7 +1092,7 @@ def latex_table(
         if value is None or (isinstance(value, float) and np.isnan(value)):
             return na_rep
         if col in pvalue_cols:
-            return "<0.001" if value < 0.001 else f"{value:.3f}"
+            return r"\textless{}0.001" if value < 0.001 else f"{value:.3f}"
         if isinstance(value, (int, np.integer)):
             return f"{value:,}"
         if isinstance(value, (float, np.floating)):
@@ -1181,8 +1245,7 @@ def scale_weight_columns(weights: pd.DataFrame, columns: list) -> tuple[pd.DataF
     """
     out, exponents = weights.copy(), []
     for c in columns:
-        peak = weights[c].abs().max()
-        exp = int(np.floor(np.log10(peak))) if peak > 0 else 0
+        exp = power_of_ten(weights[c])
         out[c] = (weights[c] / 10.0**exp).map("{:.2f}".format)
         exponents.append(exp)
     return out, exponents
@@ -1442,6 +1505,7 @@ def plot_developmental_figure(
     focal_contrasts: dict,
     col_labels: Optional[list] = None,
     task_palettes: Optional[dict] = None,
+    fontsize: float = 18,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
     """Three-row developmental figure.
@@ -1457,10 +1521,13 @@ def plot_developmental_figure(
             {"nback": "2b-0b", "sst": "cs-ig", "mid": "ra-na"}.
         col_labels: Column header strings. Defaults to task name + contrast.
         task_palettes: Dict mapping task_name -> seaborn palette name.
+        fontsize: Font size (points) of axis labels; titles are 2 pt larger, tick
+            labels and legend 2 pt smaller, heatmap cell values 5 pt smaller.
         save_path: If provided, save figure here.
     """
     if task_palettes is None:
         task_palettes = {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}
+    tick_size = fontsize - 2
 
     tp_keys = list(_TIMEPOINT_LABELS.keys())
     tp_labels = list(_TIMEPOINT_LABELS.values())
@@ -1515,17 +1582,21 @@ def plot_developmental_figure(
             cmap="viridis",
             annot=True,
             fmt=".3f",
-            annot_kws={"size": 9},
+            annot_kws={"size": fontsize - 5},
             square=True,
             linewidths=0.5,
             cbar=show_cbar,
-            cbar_kws={"shrink": 0.75, "label": "Pearson r"} if show_cbar else {},
+            cbar_kws={"shrink": 0.75} if show_cbar else {},
         )
-        ax.set_title(col_labels[j], fontsize=14, fontweight="semibold")
+        if show_cbar:
+            cbar = ax.collections[0].colorbar
+            cbar.set_label("Pearson r", fontsize=fontsize)
+            cbar.ax.tick_params(labelsize=tick_size)
+        ax.set_title(col_labels[j], fontsize=fontsize + 2, fontweight="semibold")
         ax.set_xlabel("")
-        ax.set_ylabel("Feature Importance Correlation" if j == 0 else "")
-        ax.tick_params(axis="x", rotation=30)
-        ax.tick_params(axis="y", rotation=0)
+        ax.set_ylabel("Feature Importance Correlation" if j == 0 else "", fontsize=fontsize)
+        ax.tick_params(axis="x", rotation=30, labelsize=tick_size)
+        ax.tick_params(axis="y", rotation=0, labelsize=tick_size)
 
         # ------------------------------------------------------------------ #
         # Row 2 – score development violins
@@ -1570,8 +1641,9 @@ def plot_developmental_figure(
         )
         ax.axhline(0, linestyle="--", color="lightgrey", zorder=0)
         ax.set_xlabel("")
-        ax.set_ylabel("Neural Siganture Score" if j == 0 else "")
-        ax.tick_params(axis="x", rotation=30)
+        ax.set_ylabel("Neural Signature Score" if j == 0 else "", fontsize=fontsize)
+        ax.tick_params(axis="x", rotation=30, labelsize=tick_size)
+        ax.tick_params(axis="y", labelsize=tick_size)
         if j > 0:
             ax.set_yticklabels([])
 
@@ -1600,11 +1672,12 @@ def plot_developmental_figure(
         ax.axvline(0, linestyle="--", color="lightgrey", zorder=0)
         ax.set_xlim(-0.15, 1.0)
         ax.set_ylim(bottom=0)
-        ax.set_xlabel("Timepoint ICC")
-        ax.set_ylabel("Density (Complete Cases)" if j == 0 else "")
+        ax.set_xlabel("Timepoint ICC", fontsize=fontsize)
+        ax.set_ylabel("Density (Complete Cases)" if j == 0 else "", fontsize=fontsize)
         ax.set_yticks([])
+        ax.tick_params(axis="x", labelsize=tick_size)
         if j == 0:
-            ax.legend(loc="upper right", fontsize=14)
+            ax.legend(loc="upper right", fontsize=tick_size)
 
     sns.despine()
     plt.tight_layout()

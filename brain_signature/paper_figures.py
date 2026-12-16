@@ -9,7 +9,7 @@ from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
 from pandas.api.types import CategoricalDtype
-from scipy.stats import false_discovery_control, gaussian_kde
+from scipy.stats import gaussian_kde
 import seaborn as sns
 import yabplot as yab
 
@@ -38,7 +38,6 @@ GROUPINGS_MAP = {
     "nihtbx": "NIH Toolbox",
     "cbcl": "CBCL",
     "bisbas": "BIS/BAS",
-    "ksads": "KSADS",
     "task_performance": "Task Performance",
 }
 
@@ -123,13 +122,12 @@ def get_behavior_summary(*behavior_tasks) -> pd.DataFrame:
 
 def focal_behavior_summaries(
     behavior_models, mappings: dict, timepoint: str = BASELINE
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> pd.DataFrame:
     """Behavioral associations of the focal contrasts at one timepoint.
 
-    Shared by Figure 2, Table 4 and the KSADS table, in the manuscript and supplement.
-
-    Returns:
-        (behavior_summary, ksads_summary): non-KSADS outcomes, and KSADS outcomes.
+    Shared by Figure 2 and Table 4, in the manuscript and supplement. Outcomes are those in
+    mappings["behavioral"]; others a model was fit on (e.g. KSADS, in older pickles) are
+    dropped.
     """
     focal = list(FOCAL_CONTRASTS.values())  # noqa: F841 (used in .query string)
     full = (
@@ -141,7 +139,7 @@ def focal_behavior_summaries(
         .replace(mappings["phenotype_maps"])
         .replace(GROUPINGS_MAP)
     )
-    return full.query("grouping != 'KSADS'"), full.query("grouping == 'KSADS'")
+    return full
 
 
 def reshape_behavioral_summary(summary: pd.DataFrame, mappings: dict) -> pd.DataFrame:
@@ -558,7 +556,7 @@ def plot_phenotype_associations(
     place and does not share the x axis.
 
     Args:
-        summary: Output of focal_behavior_summaries() (non-KSADS): columns dep_var, coef,
+        summary: Output of focal_behavior_summaries(): columns dep_var, coef,
             ci_low, ci_high, scope, grouping, task_name.
         task_labels: Column titles, in task_order.
         task_order: Task names, left to right. Defaults to ["nback", "sst", "mid"].
@@ -647,73 +645,6 @@ def plot_phenotype_associations(
         plt.savefig(save_path, bbox_inches="tight", dpi=300)
 
     return fig
-
-
-# ---------------------------------------------------------------------------
-# Logistic regression table (binary outcomes)
-# ---------------------------------------------------------------------------
-
-
-def format_logistic_table(
-    summary: pd.DataFrame,
-    scope: str = "nsig_diff",
-    fdr: bool = True,
-) -> pd.DataFrame:
-    """Format logistic regression results as a publication-ready table.
-
-    Expects a behavior_summary slice already filtered to binary/KSADS outcomes.
-    Coefficients are log-odds; the table reports odds ratios with 95% CIs.
-
-    Args:
-        summary: Rows from get_behavior_summary() (after reshape and name
-            replacement) for the binary outcomes of interest.
-        scope: Which predictor scope to report. Default 'nsig_diff' (NS score).
-        fdr: If True, add a Benjamini-Hochberg FDR-corrected p-value column.
-
-    Returns:
-        DataFrame with columns: Task, Contrast, Outcome, OR (95% CI), p,
-        and optionally p_fdr.
-    """
-    sub = summary.query("scope == @scope").copy()
-
-    sub["OR"] = np.exp(sub["coef"])
-    sub["CI_low"] = np.exp(sub["ci_low"])
-    sub["CI_high"] = np.exp(sub["ci_high"])
-    sub["OR (95% CI)"] = (
-        sub["OR"].map("{:.2f}".format)
-        + " ("
-        + sub["CI_low"].map("{:.2f}".format)
-        + "–"
-        + sub["CI_high"].map("{:.2f}".format)
-        + ")"
-    )
-
-    if fdr and len(sub) > 1:
-        sub["p_fdr"] = false_discovery_control(sub["pvalue"])
-
-    return (
-        sub.rename(
-            columns={
-                "task_name": "Task",
-                "contrast": "Contrast",
-                "dep_var": "Outcome",
-                "pvalue": "p",
-            }
-        )
-        .filter(
-            items=[
-                "Task",
-                "Contrast",
-                "Outcome",
-                "OR (95% CI)",
-                "p",
-                *(["p_fdr"] if fdr and len(sub) > 1 else []),
-            ]
-        )
-        .replace(TASK_NAME_MAP)
-        .sort_values(["Task", "Contrast", "Outcome"])
-        .reset_index(drop=True)
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -1001,8 +932,8 @@ def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
 
     Args:
         behavior_summary: Output of reshape_behavioral_summary(), filtered to
-            the desired contrasts/grouping (see notebooks/4.01 for the KSADS
-            exclusion + phenotype/grouping name replacement applied upstream).
+            the desired contrasts/grouping (see focal_behavior_summaries() for the
+            phenotype/grouping name replacement applied upstream).
     """
     ns = (
         behavior_summary.query("scope == 'nsig_diff'")
@@ -1348,9 +1279,7 @@ def supplement_tables(
         *[nsig_pooled[t] for t in _TASK_ORDER],
         contrast_names=contrast_names,
     )
-    behavior_summary, ksads_summary = focal_behavior_summaries(
-        [behavioral[t] for t in _TASK_ORDER], mappings
-    )
+    behavior_summary = focal_behavior_summaries([behavioral[t] for t in _TASK_ORDER], mappings)
     focal = ", ".join(
         f"{TASK_NAME_MAP[t]} {contrast_names[FOCAL_CONTRASTS[t]]}" for t in _TASK_ORDER
     )
@@ -1387,16 +1316,6 @@ def supplement_tables(
         + ". Mixed effects linear models; site, age, sex as covariates. "
         + "*p\\textless0.05; **p\\textless0.01; ***p\\textless0.001.}",
     )
-    tables["table5_ksads_logistic"] = (
-        "Table 5 - KSADS anhedonia logistic regression",
-        latex_table(
-            format_logistic_table(ksads_summary).replace(contrast_names),
-            label_cols=["Task", "Contrast", "Outcome"],
-            rename={"p_fdr": "p (FDR)"},
-            pvalue_cols=("p", "p_fdr"),
-        ),
-    )
-
     # Table 6: pooled-model signature weights for every plotted contrast, one table per task
     legend = []
     for t in _TASK_ORDER:

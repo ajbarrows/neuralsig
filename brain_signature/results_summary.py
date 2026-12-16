@@ -11,7 +11,6 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
-from scipy.stats import false_discovery_control
 
 from brain_signature.latex import Macros
 from brain_signature.model import split_group_labels
@@ -155,32 +154,17 @@ def icc_table(models, contrasts: dict) -> pd.DataFrame:
     )
 
 
-def behavior_tables(behavioral: dict, mappings: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Focal-contrast associations at baseline (Table 4) and KSADS odds ratios (Table 5)."""
-    behavior, ksads = focal_behavior_summaries([behavioral[t] for t in TASK_ORDER], mappings)
-    behavior = (
-        behavior.query("scope == 'nsig_diff'")
+def behavior_tables(behavioral: dict, mappings: dict) -> pd.DataFrame:
+    """Focal-contrast associations at baseline (Table 4)."""
+    return (
+        focal_behavior_summaries([behavioral[t] for t in TASK_ORDER], mappings)
+        .query("scope == 'nsig_diff'")
         .rename(columns={"task_name": "task", "dep_var": "measure", "coef": "beta"})
         .assign(grouping=lambda x: x["grouping"].astype(str))[
             ["task", "contrast", "grouping", "measure", "beta", "pvalue"]
         ]
         .reset_index(drop=True)
     )
-    ksads = ksads.query("scope == 'nsig_diff'").copy()
-    ksads = pd.DataFrame(
-        {
-            "task": ksads["task_name"],
-            "contrast": ksads["contrast"],
-            "outcome": ksads["dep_var"],
-            "odds_ratio": np.exp(ksads["coef"]),
-            "lower": np.exp(ksads["ci_low"]),
-            "upper": np.exp(ksads["ci_high"]),
-            "pvalue": ksads["pvalue"],
-        }
-    ).reset_index(drop=True)
-    # FDR across all KSADS rows, as in format_logistic_table (Table 5)
-    ksads["p_fdr"] = false_discovery_control(ksads["pvalue"]) if len(ksads) > 1 else np.nan
-    return behavior, ksads
 
 
 def subtype_table(subtype_data: list, mappings: dict) -> pd.DataFrame:
@@ -251,7 +235,6 @@ class PaperResults:
     auc: pd.DataFrame
     icc: pd.DataFrame
     behavior: pd.DataFrame
-    ksads: pd.DataFrame
     subtypes: pd.DataFrame | None
     complete_cases: dict | None
     contrast_names: dict = field(default_factory=dict)
@@ -276,7 +259,7 @@ def collect_results(
     """
     contrasts = {t: list(parameters["contrast_names"][t]) for t in TASK_ORDER}
     models = [*(nsig[t] for t in TASK_ORDER), *(nsig_pooled[t] for t in TASK_ORDER)]
-    behavior, ksads = behavior_tables(behavioral, mappings)
+    behavior = behavior_tables(behavioral, mappings)
     focal_models = {t: [nsig[t], nsig_pooled[t]] for t in TASK_ORDER}
     return PaperResults(
         sample=sample_table(nsig),
@@ -286,7 +269,6 @@ def collect_results(
         auc=auc_table(models, contrasts),
         icc=icc_table(models, contrasts),
         behavior=behavior,
-        ksads=ksads,
         subtypes=subtype_table(subtype_data, mappings) if subtype_data else None,
         complete_cases=complete_case_tables(nsig_cc) if nsig_cc else None,
         contrast_names={
@@ -488,17 +470,6 @@ def paper_macros(res: PaperResults) -> Macros:
         where = f"{name[r.task]} focal contrast, baseline, {r.measure}"
         m.add(["beta", r.task, r.measure], tex_signed(r.beta, 3), f"{where}: standardized beta")
         m.add(["p", r.task, r.measure], tex_p(r.pvalue), f"{where}: p-value")
-    for r in res.ksads.itertuples():
-        where = f"{name[r.task]} focal contrast, baseline, {r.outcome}"
-        m.add(["or", r.task, r.outcome], fmt(r.odds_ratio, 2), f"{where}: odds ratio")
-        m.add(
-            ["orCi", r.task, r.outcome],
-            f"[{fmt(r.lower, 2)}, {fmt(r.upper, 2)}]",
-            f"{where}: 95% CI of the OR",
-        )
-        m.add(["p", r.task, r.outcome], tex_p(r.pvalue), f"{where}: p-value")
-        if not pd.isna(r.p_fdr):
-            m.add(["pFdr", r.task, r.outcome], tex_p(r.p_fdr), f"{where}: FDR-corrected p-value")
 
     # subtypes
     if res.subtypes is not None:
@@ -707,21 +678,6 @@ def results_markdown(res: PaperResults, code_version: str = "") -> str:
         wide = wide[[t for t in TASK_ORDER if t in wide.columns]]
         wide.columns = [name[t] for t in wide.columns]
         out += [f"### {grouping}", "", _md_table(wide.rename_axis("Measure").reset_index()), ""]
-
-    # KSADS
-    out += ["## KSADS Anhedonia: Logistic Regression (OR, 95% CI)", ""]
-    k = pd.DataFrame(
-        {
-            "Task": res.ksads["task"].map(name),
-            "Outcome": res.ksads["outcome"],
-            "OR (95% CI)": res.ksads.apply(
-                lambda r: f"{r.odds_ratio:.2f} ({r.lower:.2f}–{r.upper:.2f})", axis=1
-            ),
-            "p": res.ksads["pvalue"].map(fmt_p),
-            "p (FDR)": res.ksads["p_fdr"].map(fmt_p),
-        }
-    )
-    out += [_md_table(k), ""]
 
     # subtypes
     if res.subtypes is not None:

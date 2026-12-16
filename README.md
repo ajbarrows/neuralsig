@@ -125,7 +125,6 @@ Written by `produce_paper_figures.py`.
 | `table2_classifier_performance.csv` | ROC AUC (mean ± SD) by task, contrast and timepoint |
 | `table3_icc.csv` | Run 1 vs. run 2 reliability (ICC, 95% CI) of signature scores |
 | `table4_behavioral_associations.csv` | Standardized associations with behavior |
-| `table_ksads_logistic.csv` | KSADS logistic-regression results |
 
 ### Per-task diagnostic plots: `reports/figures/{mid,sst,nback}/`
 
@@ -163,7 +162,6 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table2_auc_{nback,sst,mid}.tex` | ROC AUC (mean ± SD) by contrast and timepoint |
 | `table3_icc_{nback,sst,mid}.tex` | Run 1 vs. run 2 ICC (95% CI) by contrast and timepoint |
 | `table4_behavioral.tex`, `table4_behavioral_note.tex` | Behavioral associations, and the note naming the focal contrasts |
-| `table5_ksads_logistic.tex` | KSADS anhedonia logistic regression |
 | `table6_signature_weights_{nback,sst,mid}.tex` | Neural signature weights (pooled model) for every region and plotted contrast; multi-page `longtable` |
 | `table6_signature_weights_note.tex` | What the weights are, the per-column scaling, and the contrast codes |
 | `table7_scoring_checks.tex`, `table7_scoring_checks_note.tex` | Signature stability across CV folds, and agreement of out-of-fold vs. refit signature scores, for every task, contrast and timepoint (multi-page) |
@@ -173,7 +171,7 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 ### Results summary: `reports/results_summary.md`
 
 Written by `make summary` from the same numbers as `numbers.tex`: sample sizes, the held-out
-set, AUCs, ICCs, behavioral and KSADS associations, subtype concordance, and the
+set, AUCs, ICCs, behavioral associations, subtype concordance, and the
 complete-case sensitivity analysis (sample sizes, AUC and ICC vs. the full sample).
 Regenerate rather than edit.
 

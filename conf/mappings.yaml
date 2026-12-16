@@ -178,9 +178,6 @@ behavioral:
     mh_y_bisbas__bas__rr_sum__v01: 'bisbas_rewrespv1_sum'
     mh_y_bisbas__bis_sum: 'bisbas_bis_sum'
     mh_y_bisbas__bis_sum__v01: 'bisbas_bisv1_sum'
-  ksads:
-    mh_p_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_parent'
-    mh_y_ksads__dep__anhed__pres_sx: 'ksads_anhedonia_pres_youth'
   task_performance:
     issrt: issrt
     correct_go_mrt: correct_go_mrt
@@ -282,8 +279,6 @@ phenotype_maps:
  'bisbas_rewrespv1_sum': "BAS Reward Resp. (Alt.)"
  'bisbas_bis_sum': "BIS Sum"
  'bisbas_bisv1_sum': "BIS Sum (Alt.)"
- 'ksads_anhedonia_pres_parent': "Anhedonia (Parent)"
- 'ksads_anhedonia_pres_youth': "Anhedonia (Youth)"
  'issrt': "SSRT"
  'correct_go_mrt': "Correct Go Mean RT"
  'correct_go_sdrt': "Correct Go RT Var."

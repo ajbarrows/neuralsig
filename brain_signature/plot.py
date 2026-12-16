@@ -553,7 +553,7 @@ def reshape_behavioral_plot_summary(
 
 def make_behavioral_plot(model: BehaviorModel, summary: pd.DataFrame, mappings: dict):
 
-    groups = {k: v for k, v in mappings["behavioral"].items() if k != "ksads"}
+    groups = dict(mappings["behavioral"])
 
     # look for task-specific behavioral
     task_groups = mappings["task_specific_behavioral"]
@@ -678,7 +678,7 @@ def make_behavioral_plot_combined(
 ):
     """One column per timepoint (Baseline → Year 6 → Pooled) version of make_behavioral_plot."""
 
-    groups = {k: v for k, v in mappings["behavioral"].items() if k != "ksads"}
+    groups = dict(mappings["behavioral"])
     task_groups = mappings["task_specific_behavioral"]
     if model.task_name in task_groups:
         groups["task_behavior"] = task_groups[model.task_name]

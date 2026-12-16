@@ -127,21 +127,6 @@ def _results(with_cc=True) -> PaperResults:
             for t in TASKS
         ]
     )
-    ksads = pd.DataFrame(
-        [
-            dict(
-                task=t,
-                contrast=FOCAL[t],
-                outcome="Anhedonia (youth)",
-                odds_ratio=0.9,
-                lower=0.8,
-                upper=1.01,
-                pvalue=0.06,
-                p_fdr=0.12,
-            )
-            for t in TASKS
-        ]
-    )
     cc = None
     if with_cc:
         cc = {
@@ -157,7 +142,6 @@ def _results(with_cc=True) -> PaperResults:
         auc=auc,
         icc=icc,
         behavior=behavior,
-        ksads=ksads,
         subtypes=None,
         complete_cases=cc,
         stability=pd.DataFrame(

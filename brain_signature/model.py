@@ -1539,7 +1539,7 @@ class BehaviorModel:
 
         on the rows that have that outcome, that predictor and the covariates. Continuous
         outcomes use a linear mixed model with a family random intercept (maximum
-        likelihood; brain_signature.family_lme). Binary outcomes (KSADS) use logistic
+        likelihood; brain_signature.family_lme). Binary outcomes use logistic
         regression with family-clustered standard errors. Only the predictor's coefficient
         is kept: results[scope] is a list, one {"coefs": DataFrame} per outcome, with one
         row per predictor.

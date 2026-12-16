@@ -25,7 +25,6 @@ from brain_signature.paper_figures import (  # noqa: E402
     build_contrast_names,
     compute_sample_size_table,
     focal_behavior_summaries,
-    format_logistic_table,
     get_complete_case_subjects,
     get_mid_contrasts,
     make_auc_table,
@@ -99,7 +98,7 @@ def figure1(tasks, pooled, contrast_names, mid_contrasts):
 
 
 def figure2(behavior, mappings):
-    behavior_summary, ksads_summary = focal_behavior_summaries(behavior.values(), mappings)
+    behavior_summary = focal_behavior_summaries(behavior.values(), mappings)
 
     plot_phenotype_associations(
         summary=behavior_summary,
@@ -108,7 +107,7 @@ def figure2(behavior, mappings):
         save_path=str(FIGURES / "fig2_phenotype_associations.png"),
     )
     plt.close("all")
-    return behavior_summary, ksads_summary
+    return behavior_summary
 
 
 def figure3(pooled, filepaths):
@@ -183,7 +182,7 @@ def figure5(filepaths, mappings, parameters):
     plt.close("all")
 
 
-def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names):
+def tables(tasks, pooled, summary, behavior_summary, contrast_names):
     task_objects = {"EN-Back": tasks["nback"], "SST": tasks["sst"], "MID": tasks["mid"]}
     compute_sample_size_table(task_objects).to_csv(str(FIGURES / "table1_sample_sizes.csv"))
 
@@ -200,10 +199,6 @@ def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_nam
 
     make_behavioral_table(behavior_summary).to_csv(
         str(FIGURES / "table4_behavioral_associations.csv")
-    )
-
-    format_logistic_table(ksads_summary).replace(contrast_names).to_csv(
-        str(FIGURES / "table_ksads_logistic.csv"), index=False
     )
 
 
@@ -223,7 +218,7 @@ def main():
     print("Figure 1...")
     summary = figure1(tasks, pooled, contrast_names, mid_contrasts)
     print("Figure 2...")
-    behavior_summary, ksads_summary = figure2(behavior, mappings)
+    behavior_summary = figure2(behavior, mappings)
     print("Figure 3...")
     figure3(pooled, filepaths)
     print("Figure 4...")
@@ -231,7 +226,7 @@ def main():
     print("Figure 5...")
     figure5(filepaths, mappings, parameters)
     print("Tables...")
-    tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names)
+    tables(tasks, pooled, summary, behavior_summary, contrast_names)
     print("done")
 
 

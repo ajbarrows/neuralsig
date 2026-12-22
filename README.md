@@ -96,6 +96,11 @@ uv run python produce_plots.py {task}                       # --no-brain-maps to
 uv run python produce_complete_case_plots.py
 uv run python produce_paper_figures.py
 
+# exploratory, not part of the paper (opt-in pipeline stages)
+uv run python explore_reversals.py                          # backward-scoring participants
+uv run python fit_activation_similarity.py                  # signature vs. average activation
+uv run python produce_activation_similarity_figures.py      # -> reports/figures/exploratory/
+
 # 5. documents (from the repo root)
 make supplement      # supplement tables as .tex files in reports/supplement/
 make summary         # reports/results_summary.md and the manuscript's numbers.tex

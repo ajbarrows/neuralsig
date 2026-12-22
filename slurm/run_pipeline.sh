@@ -22,6 +22,9 @@
 #   12  summary       results_summary.md + numbers.tex (manuscript)  ← 2c 3a 5 (all), 9
 #   13  reversals     exploratory maps of backward-scoring groups    ← 2a (all); off unless
 #                     selected (--only=reversals or RUN_REVERSALS=true); baseline only
+#   14  activation_similarity  exploratory: signature vs. average activation, spin tests
+#                     ← 2a (all); off unless selected (--only=activation_similarity or
+#                     RUN_ACTIVATION_SIMILARITY=true); figures in reports/figures/exploratory/
 #
 # Paper figures start only after the plot jobs end (success or not): produce_paper_figures.py
 # computes the pooled ICCs and re-saves the pooled pickles that the plot jobs read.
@@ -84,6 +87,7 @@ RUN_SUPPLEMENT=${RUN_SUPPLEMENT:-true}
 RUN_SCORING_CHECKS=${RUN_SCORING_CHECKS:-true}
 RUN_SUMMARY=${RUN_SUMMARY:-true}
 RUN_REVERSALS=${RUN_REVERSALS:-false}
+RUN_ACTIVATION_SIMILARITY=${RUN_ACTIVATION_SIMILARITY:-false}
 
 # --reuse-cv: signature stages reuse the saved CV fits (fit_neuralsig.py --from_saved)
 FROM_SAVED=""
@@ -98,6 +102,7 @@ if [[ -n $ONLY ]]; then
         [concordance]=RUN_CONCORDANCE [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
         [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT [scoring_checks]=RUN_SCORING_CHECKS
         [summary]=RUN_SUMMARY [reversals]=RUN_REVERSALS
+        [activation_similarity]=RUN_ACTIVATION_SIMILARITY
     )
     for var in "${STAGE_VAR[@]}"; do printf -v "$var" false; done
     IFS=, read -ra selected <<< "$ONLY"
@@ -303,6 +308,14 @@ if $RUN_REVERSALS; then
         REV_CMD="uv run python explore_reversals.py --tasks ${TASKS[*]} --no-brain-maps"
     fi
     submit reversals "4:00:00 64G 4" "$(deps "${NSIG[@]}")" "$REV_CMD" > /dev/null
+fi
+
+# ── 14: exploratory signature vs. average activation, spin tests (opt-in; all tasks) ──
+if $RUN_ACTIVATION_SIMILARITY; then
+    log "activation similarity"
+    submit activation_similarity "1:00:00 64G 2" "$(deps "${NSIG[@]}")" \
+        "uv run python fit_activation_similarity.py && uv run python produce_activation_similarity_figures.py" \
+        --partition=short > /dev/null
 fi
 
 if $DRY_RUN; then

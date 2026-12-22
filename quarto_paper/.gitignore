@@ -3,3 +3,5 @@
 # render leftovers and generated preview output
 /site_libs/
 *.html.md
+
+**/*.quarto_ipynb

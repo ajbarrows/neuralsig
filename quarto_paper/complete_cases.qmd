@@ -2,14 +2,23 @@
 title: "Complete Case Sensitivity Analyses"
 ---
 
+```{python}
+#| echo: false
+# sample sizes written by slurm/produce_complete_case_plots.py
+import pandas as pd
+
+n = pd.read_csv("reports/complete_cases/complete_case_n.csv").set_index("task")["n"]
+n = {task: f"{count:,}" for task, count in n.items()}
+```
+
 Replication of the main neural signature results restricted to participants with data at
 all four timepoints. One focal contrast shown per task: 
 
 - MID Reward Ant. vs. Neutral,
-- SST Incorrect Stop vs. Correct Go
+- SST Correct Stop vs. Correct Go
 - N-Back 2-back vs. 0-back.
 
-### MID — Reward Anticipation vs. Neutral (n = 1182)
+### MID — Reward Anticipation vs. Neutral (n = `{python} n["mid"]`)
 
 #### Model Fit
 
@@ -23,7 +32,7 @@ all four timepoints. One focal contrast shown per task:
 
 ---
 
-### SST — Incorrect Stop vs. Correct Go (n = 961)
+### SST — Correct Stop vs. Correct Go (n = `{python} n["sst"]`)
 
 #### Model Fit
 
@@ -37,7 +46,7 @@ all four timepoints. One focal contrast shown per task:
 
 ---
 
-### N-Back — 2-Back vs. 0-Back (n = 1011)
+### N-Back — 2-Back vs. 0-Back (n = `{python} n["nback"]`)
 
 #### Model Fit
 

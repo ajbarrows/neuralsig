@@ -165,7 +165,7 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 | `table1_sample_sizes.tex` | Sample sizes, age and sex by timepoint |
 | `table2_auc_{nback,sst,mid}.tex` | ROC AUC (mean ± SD) by contrast and timepoint |
 | `table3_icc_{nback,sst,mid}.tex` | Run 1 vs. run 2 ICC (95% CI) by contrast and timepoint |
-| `table4_behavioral.tex`, `table4_behavioral_note.tex` | Behavioral associations, and the note naming the focal contrasts |
+| `table4_behavioral.tex` | Behavioral associations of the focal contrasts' signature scores at baseline |
 | `table6_signature_weights_{nback,sst,mid}.tex` | Neural signature weights (pooled model) for every region and plotted contrast; multi-page `longtable` |
 | `table6_signature_weights_note.tex` | What the weights are, the per-column scaling, and the contrast codes |
 | `table7_scoring_checks.tex`, `table7_scoring_checks_note.tex` | Signature stability across CV folds, and agreement of out-of-fold vs. refit signature scores, for every task, contrast and timepoint (multi-page) |

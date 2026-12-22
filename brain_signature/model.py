@@ -1270,6 +1270,20 @@ class BaseTask:
 BEHAVIOR_NON_PREDICTOR_SCOPES = ("covariates", "dependent_vars", "family")
 
 
+def behavioral_covariates(covariates: pd.DataFrame, names: list, task_name: str) -> pd.DataFrame:
+    """The behavioral models' covariate columns, in the order given by ``names``.
+
+    "motion" means the task's own mean head motion column (``{task_name}_motion``) and
+    is returned under the name "motion". Raises if a named covariate is missing, so a
+    covariate can't drop out of the models unnoticed.
+    """
+    columns = {n: f"{task_name}_motion" if n == "motion" else n for n in names}
+    missing = [c for c in columns.values() if c not in covariates.columns]
+    if missing:
+        raise KeyError(f"behavioral covariates not found: {', '.join(missing)}")
+    return covariates[list(columns.values())].set_axis(list(columns), axis=1)
+
+
 def _standardize(x: pd.Series) -> pd.Series:
     return (x - x.mean()) / x.std(ddof=0)
 
@@ -1426,7 +1440,9 @@ class BehaviorModel:
 
         # nuisance covariates
         covars_df, _ = self._split_df(model_data["covariates"], contrast)
-        covars_df = covars_df.filter(items=parameters["behavioral_covars"])
+        covars_df = behavioral_covariates(
+            covars_df, parameters["behavioral_covars"], self.task_name
+        )
 
         # neural signature
         nsig = self.neural_signature[timepoint][contrast[0]]

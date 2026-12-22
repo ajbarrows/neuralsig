@@ -667,7 +667,8 @@ def results_markdown(res: PaperResults, code_version: str = "") -> str:
     out += [
         "## Behavioral Associations at Baseline (signature score, standardized β)",
         "",
-        "Focal contrasts; mixed-effects linear models with site, age and sex as covariates. "
+        "Focal contrasts; linear mixed models with a family random intercept, adjusted for "
+        "age, sex, site and head motion. "
         "*p < .05, **p < .01, ***p < .001 (uncorrected).",
         "",
     ]

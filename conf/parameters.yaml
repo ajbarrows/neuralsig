@@ -112,10 +112,13 @@ scopes: {
   'run2': '_run2_'
 }
 
+# Covariates of the behavioral association models. 'motion' is the task's own mean head
+# motion ({task}_motion in mappings.yaml), resolved by model.behavioral_covariates().
 behavioral_covars:
   - 'age'
   - 'sex'
   - 'site'
+  - 'motion'
 
 sst_behavioral_targets:
  - 'issrt'

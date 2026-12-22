@@ -5,10 +5,11 @@ import warnings
 
 import numpy as np
 import pandas as pd
+import pytest
 import statsmodels.api as sm
 
 from brain_signature.family_lme import fit_family_lme
-from brain_signature.model import BehaviorModel, fit_association
+from brain_signature.model import BehaviorModel, behavioral_covariates, fit_association
 
 
 def test_family_lme_matches_statsmodels_mixedlm():
@@ -110,3 +111,18 @@ def test_binary_outcome_is_logistic():
     nsig = _coefs(_fit(_scopes()), "nsig_diff")
     row = nsig.loc[("ksads", "diff")]
     assert row["coef"] > 0 and row["ci_low"] < row["coef"] < row["ci_high"]
+
+
+def test_behavioral_covariates_use_the_tasks_own_motion():
+    covars = pd.DataFrame(
+        {"age": [10.0], "sex": ["F"], "site": ["s1"], "sst_motion": [0.1], "mid_motion": [0.9]}
+    )
+    out = behavioral_covariates(covars, ["age", "sex", "site", "motion"], "sst")
+    assert list(out) == ["age", "sex", "site", "motion"]
+    assert out["motion"].iloc[0] == 0.1
+
+
+def test_missing_behavioral_covariate_raises():
+    covars = pd.DataFrame({"age": [10.0], "sex": ["F"], "site": ["s1"]})
+    with pytest.raises(KeyError, match="nback_motion"):
+        behavioral_covariates(covars, ["age", "motion"], "nback")

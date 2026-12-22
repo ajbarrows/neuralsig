@@ -1270,8 +1270,8 @@ def supplement_tables(
             (per-timepoint BaseTask, pooled BaseTask, BehaviorModel). Models need ICCs.
 
     Returns:
-        {file stem: (description, LaTeX)}, in reading order. Table 4's note (which
-        names the focal contrasts) is its own entry so it can be placed freely.
+        {file stem: (description, LaTeX)}, in reading order. Table notes are their own
+        entries so they can be placed freely.
     """
     contrast_names = build_contrast_names(parameters)
     summary = prepare_performance_summary(
@@ -1280,9 +1280,6 @@ def supplement_tables(
         contrast_names=contrast_names,
     )
     behavior_summary = focal_behavior_summaries([behavioral[t] for t in _TASK_ORDER], mappings)
-    focal = ", ".join(
-        f"{TASK_NAME_MAP[t]} {contrast_names[FOCAL_CONTRASTS[t]]}" for t in _TASK_ORDER
-    )
 
     tables = {
         "table1_sample_sizes": (
@@ -1308,13 +1305,6 @@ def supplement_tables(
     tables["table4_behavioral"] = (
         "Table 4 - Behavioral associations of signature scores at baseline (beta)",
         latex_table(make_behavioral_table(behavior_summary), rename={"dep_var": "Measure"}),
-    )
-    tables["table4_behavioral_note"] = (
-        "Table 4 note - focal contrasts and model (generated from FOCAL_CONTRASTS)",
-        "\\emph{Focal contrasts: "
-        + latex_escape(focal)
-        + ". Mixed effects linear models; site, age, sex as covariates. "
-        + "*p\\textless0.05; **p\\textless0.01; ***p\\textless0.001.}",
     )
     # Table 6: pooled-model signature weights for every plotted contrast, one table per task
     legend = []

@@ -1,0 +1,41 @@
+---
+title: "Task Performance vs. Signature Scores: Model Specification"
+---
+
+For each task, one focal contrast and one task-performance measure were analyzed: EN-Back 2-back
+vs. 0-back with 2-back accuracy, SST incorrect stop vs. correct go with SSRT, and MID reward
+anticipation vs. neutral with mean response time on rewarded hits. Every participant-visit with a
+signature score, the performance measure and all covariates was included. Participants did not
+need data at every wave.
+
+The signature score and performance were z-scored across visits. Performance was signed so that
+higher values mean better performance (SSRT and response times were reversed). Performance, age
+and head motion were each split into two parts: the participant's mean across their visits
+(between-person, centered across participants) and the visit's deviation from that mean
+(within-person). The linear mixed model was
+
+$$
+\begin{aligned}
+\text{score}_{it} ={}& \beta_W\,(\text{perf}_{it} - \overline{\text{perf}}_i)
+  + \beta_B\,\overline{\text{perf}}_i \\
+&+ \text{age and motion (within and between)} + \text{wave} + \text{sex} + \text{site} \\
+&+ u_{\text{family}} + u_{i} + \varepsilon_{it},
+\end{aligned}
+$$
+
+with random intercepts for family and for participant within family, fit by restricted maximum
+likelihood.
+
+- $\beta_W$ (**within-person**) asks whether a participant's signature score is higher at the
+  visits where their own performance is better. It is equivalent to a participant fixed-effects
+  estimate, so participant characteristics that do not change over time cannot confound it.
+  Wave effects remove development shared by all participants, and within-person age and motion
+  adjust for each participant's own timing and head motion at each visit.
+- $\beta_B$ (**between-person**) asks whether participants who perform better on average have
+  higher signature scores on average, adjusted for sex, site, mean age and mean motion.
+- $\beta_B - \beta_W$ tests whether the two differ. A difference means the between-person
+  association includes something beyond the within-person one, such as stable characteristics
+  shared by performance and signature scores.
+
+Coefficients are in standard deviations of signature score per standard deviation of
+performance.

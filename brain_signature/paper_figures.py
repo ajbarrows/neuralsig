@@ -5,14 +5,20 @@ from typing import Optional
 from matplotlib.font_manager import FontProperties
 import matplotlib.pyplot as plt
 from matplotlib.textpath import TextPath
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
 from pandas.api.types import CategoricalDtype
-from scipy.stats import false_discovery_control, gaussian_kde
+from scipy.stats import gaussian_kde
 import seaborn as sns
 import yabplot as yab
 
-from brain_signature.brain_plots import PolydataPaths, crop_whitespace, format_yabplot_data
+from brain_signature.brain_plots import (
+    PolydataPaths,
+    crop_whitespace,
+    format_yabplot_data,
+    power_of_ten,
+)
 
 TASK_NAME_MAP = {
     "nback": "EN-Back",
@@ -32,7 +38,6 @@ GROUPINGS_MAP = {
     "nihtbx": "NIH Toolbox",
     "cbcl": "CBCL",
     "bisbas": "BIS/BAS",
-    "ksads": "KSADS",
     "task_performance": "Task Performance",
 }
 
@@ -40,6 +45,11 @@ GROUPINGS_MAP = {
 # ---------------------------------------------------------------------------
 # Config helpers
 # ---------------------------------------------------------------------------
+
+
+# The contrast reported for each task throughout the paper and supplement
+FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
+BASELINE = "baseline_year_1_arm_1"
 
 
 def build_contrast_names(parameters: dict) -> dict:
@@ -110,6 +120,28 @@ def get_behavior_summary(*behavior_tasks) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
+def focal_behavior_summaries(
+    behavior_models, mappings: dict, timepoint: str = BASELINE
+) -> pd.DataFrame:
+    """Behavioral associations of the focal contrasts at one timepoint.
+
+    Shared by Figure 2 and Table 4, in the manuscript and supplement. Outcomes are those in
+    mappings["behavioral"]; others a model was fit on (e.g. KSADS, in older pickles) are
+    dropped.
+    """
+    focal = list(FOCAL_CONTRASTS.values())  # noqa: F841 (used in .query string)
+    full = (
+        get_behavior_summary(*behavior_models)
+        .query("contrast in @focal")
+        .pipe(reshape_behavioral_summary, mappings)
+        .query("timepoint == @timepoint")
+        .dropna(subset=["grouping"])
+        .replace(mappings["phenotype_maps"])
+        .replace(GROUPINGS_MAP)
+    )
+    return full
+
+
 def reshape_behavioral_summary(summary: pd.DataFrame, mappings: dict) -> pd.DataFrame:
     """Add a `grouping` column mapping dep_var to its behavioral category."""
     group_map = {value: k for k, v in mappings["behavioral"].items() for value in v.values()}
@@ -147,8 +179,9 @@ def plot_classifier_performance(
     fig_height: Optional[float] = None,
     row_height_per_contrast: float = 0.35,
     spacer_height: float = 0.9,
+    header_height: float = 1.5,
     task_palettes: Optional[dict] = None,
-    fontsize: float = 17,
+    fontsize: float = 22,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
     """Combined AUC + ICC figure across all tasks and timepoints.
@@ -166,13 +199,14 @@ def plot_classifier_performance(
             from row_height_per_contrast and spacer_height.
         row_height_per_contrast: Inches allocated per contrast in each AUC/ICC row.
             Only used when fig_height is None. Default 0.35.
-        spacer_height: Relative height of header and inter-task spacer rows as a
-            fraction of a single-contrast row. Default 0.75.
+        spacer_height: Height of the spacer rows between tasks, in single-contrast
+            rows. The next task's top AUC axis labels sit in this space. Default 0.9.
+        header_height: Height of the column-header row, in single-contrast rows.
         task_palettes: Dict mapping task_name to a seaborn palette name used for
             the ICC violin plots. Defaults to
             {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}.
         fontsize: Base font size (points) for axis labels, tick labels, column
-            headers, and task name labels. Default 16.
+            headers, and task name labels. Default 22.
         save_path: If provided, save the figure here.
     """
     if task_palettes is None:
@@ -215,7 +249,7 @@ def plot_classifier_performance(
 
     # header row + per-task (auc, icc) rows, with spacers between tasks
     # row heights proportional to each task's contrast count
-    height_ratios = [spacer_height]
+    height_ratios = [header_height]
     spacer_rows = {0}  # header row also hides label axes, tracked separately
     for i, nc in enumerate(task_n_contrasts):
         height_ratios += [nc, nc]
@@ -225,9 +259,8 @@ def plot_classifier_performance(
     n_rows = len(height_ratios)
 
     if fig_height is None:
-        total_contrast_rows = sum(task_n_contrasts) * 2
-        n_spacers = n_tasks  # header + inter-task spacers
-        fig_height = total_contrast_rows * row_height_per_contrast + n_spacers * 0.4
+        # every height-ratio unit is one contrast row
+        fig_height = sum(height_ratios) * row_height_per_contrast
 
     # Reserve enough width in the leftmost (label) column that the task-name row
     # labels don't collide with the y-tick contrast labels bled left from column 1
@@ -271,6 +304,9 @@ def plot_classifier_performance(
     for r in icc_rows:
         for j in range(1, n_cols):
             axs[r, j].sharex(ref_icc)
+    # fewer x ticks, so the larger tick labels don't crowd
+    for ref in (ref_auc, ref_icc):
+        ref.xaxis.set_major_locator(MaxNLocator(nbins=3))
 
     # column headers
     axs[0, 0].set_axis_off()
@@ -351,15 +387,20 @@ def plot_classifier_performance(
                         contrast=lambda x: x["contrast"].astype(cat_dtype)
                     )
 
+                    # signature ICC: large black points with a white edge, drawn over
+                    # lightened ROI violins so they stand out
                     ax.errorbar(
                         x=ns["icc"],
                         y=ns["contrast"].cat.codes,
                         xerr=[ns["icc"] - ns["lower"], ns["upper"] - ns["icc"]],
                         fmt="o",
                         color="black",
-                        capsize=2,
-                        markersize=3,
-                        linewidth=1,
+                        markeredgecolor="white",
+                        markeredgewidth=1.2,
+                        capsize=4,
+                        markersize=9,
+                        linewidth=2.2,
+                        zorder=10,
                     )
                     sns.violinplot(
                         data=brain,
@@ -367,6 +408,8 @@ def plot_classifier_performance(
                         y="contrast",
                         inner=None,
                         palette=task_palettes.get(task.task_name, "Set2"),
+                        alpha=0.5,
+                        linewidth=0.5,
                         ax=ax,
                     )
                     ax.set_xlabel("Run1-Run2 ICC", fontsize=fontsize)
@@ -413,228 +456,195 @@ def plot_classifier_performance(
 def _ridge_cell(
     ax,
     summary_cell: pd.DataFrame,
-    scale: float = 0.4,
+    dep_vars: list,
+    scale: float = 0.6,
     normalize_ridges: bool = True,
+    fontsize: float = 16,
+    labels_inside: bool = False,
+    n_slots: Optional[int] = None,
 ) -> None:
-    """Draw one (task × group) panel as a ridgeline + NS errorbar overlay.
+    """Draw one (task x outcome group) panel: a ridge per outcome plus the NS estimate.
 
-    For each dep_var:
-      - KDE ridge showing the distribution of contrast-ROI betas
-      - Point + errorbar for the NS diff-score beta
+    For each outcome in ``dep_vars`` (bottom to top in reverse order, so the list reads
+    top-down):
+      - a KDE ridge of the single-ROI coefficients (one model per ROI)
+      - a point and 95% CI for the neural signature score's coefficient
 
     Args:
-        scale: Controls ridge height as a fraction of inter-item spacing.
-            With normalize_ridges=True (default), each ridge's peak is set to
-            ``scale`` data units, so all ridges are the same height and only
-            their shape (spread) differs.  With normalize_ridges=False, heights
-            are proportional to absolute KDE density — useful for within-panel
-            comparisons but can produce runaway ridges for near-zero distributions
-            (e.g. binary KSADS variables).
-        normalize_ridges: If True (default), normalize each KDE to unit peak
-            before scaling.  This is standard ridgeline convention and avoids
-            very tall ridges for narrow distributions.
+        dep_vars: Outcome order, shared across the tasks in a row.
+        scale: Ridge height in units of the spacing between outcomes.
+        normalize_ridges: Scale every ridge to the same peak height, so only its shape
+            (spread) differs; otherwise height is proportional to density.
+        labels_inside: Write each outcome's name above its ridge instead of as a y tick
+            label (for rows whose outcomes differ between tasks).
+        n_slots: Vertical slots in the panel (default len(dep_vars)); outcomes fill them
+            from the top, so panels with fewer outcomes keep the same spacing.
     """
-    dep_vars = summary_cell.query("scope == 'contrast_rois'")["dep_var"].unique().tolist()
-    if not dep_vars:
-        ax.set_visible(False)
-        return
-
-    color = "steelblue"
-    pos = {dv: k for k, dv in enumerate(dep_vars)}
-    # Scale by n so density→figure-height is panel-invariant across panels with
-    # different numbers of dep_vars (only matters when normalize_ridges=False).
+    n_slots = n_slots or len(dep_vars)
+    pos = {dv: n_slots - 1 - k for k, dv in enumerate(dep_vars)}
+    rois = summary_cell.query("scope == 'contrast_rois'")
     effective_scale = scale * len(dep_vars)
 
-    for k, dv in enumerate(dep_vars):
-        vals = summary_cell.query("scope == 'contrast_rois' and dep_var == @dv")["coef"].dropna()
-
-        if len(vals) >= 2:
-            kde = gaussian_kde(vals)
+    for dv, k in pos.items():
+        vals = rois.loc[rois["dep_var"] == dv, "coef"].dropna()
+        if len(vals) >= 2 and vals.std() > 0:
             x_grid = np.linspace(vals.min(), vals.max(), 200)
-            y_kde = kde(x_grid)
-            if normalize_ridges:
-                peak = y_kde.max()
-                if peak > 0:
-                    y_kde = y_kde / peak * scale
-            else:
-                y_kde = y_kde * effective_scale
-            ax.fill_between(x_grid, k, k + y_kde, alpha=0.55, color=color)
-            ax.plot(x_grid, k + y_kde, color=color, linewidth=0.8)
+            y_kde = gaussian_kde(vals)(x_grid)
+            y_kde = y_kde / y_kde.max() * scale if normalize_ridges else y_kde * effective_scale
+            ax.fill_between(x_grid, k, k + y_kde, alpha=0.45, color=ROI_COLOR, linewidth=0)
+            ax.plot(x_grid, k + y_kde, color=ROI_COLOR, linewidth=1.2)
 
-    # NS diff-score overlay
-    ns = summary_cell.query("scope == 'nsig_diff'")
-    for _, row in ns.iterrows():
-        if row["dep_var"] not in pos:
+    for row in summary_cell.query("scope == 'nsig_diff'").itertuples():
+        if row.dep_var not in pos:
             continue
-        k = pos[row["dep_var"]]
         ax.errorbar(
-            x=row["coef"],
-            y=k,
-            xerr=[[row["coef"] - row["ci_low"]], [row["ci_high"] - row["coef"]]],
+            x=row.coef,
+            y=pos[row.dep_var],
+            xerr=[[row.coef - row.ci_low], [row.ci_high - row.coef]],
             fmt="o",
-            color="tomato",
-            capsize=3,
-            markersize=4,
-            linewidth=1,
+            color=NS_COLOR,
+            markeredgecolor="white",
+            markeredgewidth=1,
+            capsize=4,
+            markersize=9,
+            linewidth=2.2,
             zorder=5,
         )
 
-    ax.set_yticks(range(len(dep_vars)))
-    ax.set_yticklabels(dep_vars, fontsize=12)
-    ax.axvline(x=0, linestyle="dashed", color="lightgrey", zorder=0)
+    ax.axvline(x=0, linestyle="dashed", color="0.6", linewidth=1, zorder=0)
+    ax.set_ylim(-0.3, n_slots - 1 + (1.0 if labels_inside else scale + 0.15))
+    ax.set_yticks(list(pos.values()))
+    if labels_inside:
+        ax.set_yticklabels([])
+        ax.tick_params(axis="y", length=0)
+        for dv, k in pos.items():
+            ax.text(
+                0.02,
+                k + scale + 0.08,
+                dv,
+                transform=ax.get_yaxis_transform(),
+                fontsize=fontsize,
+                va="bottom",
+            )
+    else:
+        ax.set_yticklabels(list(pos), fontsize=fontsize)
+    ax.tick_params(axis="x", labelsize=fontsize - 2)
+
+
+ROI_COLOR = "steelblue"
+NS_COLOR = "tomato"
+_GROUP_ORDER = ["UPPS", "NIH Toolbox", "CBCL", "BIS/BAS", "Task Performance"]
 
 
 def plot_phenotype_associations(
     summary: pd.DataFrame,
-    row_labels: Optional[list] = None,
+    task_labels: Optional[list] = None,
     task_order: Optional[list] = None,
-    ridge_scale: float = 0.4,
+    ridge_scale: float = 0.6,
     normalize_ridges: bool = True,
+    fontsize: float = 18,
+    width: float = 15,
+    height_per_outcome: float = 0.42,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
-    """Behavioral phenotype associations figure (ridgeline version).
+    """Behavioral phenotype associations: tasks in columns, outcome groups in rows.
 
-    Each cell shows the distribution of ROI betas (KDE ridge) and the NS
-    diff-score coefficient (point + errorbar) for one task × behavioral-group
-    combination.
+    Each panel shows, per outcome, the distribution of single-ROI coefficients (ridge)
+    and the neural signature score's coefficient with its 95% CI (point). Rows share the
+    x axis across tasks and, where every task has the same outcomes, the outcome labels.
+    Task performance outcomes differ by task, so that row labels each panel's ridges in
+    place and does not share the x axis.
 
     Args:
-        summary: Output of reshape_behavioral_summary(), already filtered to the
-            desired timepoint(s) and contrasts, with variable names replaced via
-            mappings['phenotype_maps'] and groupings replaced via GROUPINGS_MAP.
-            Must have columns: dep_var, coef, ci_low, ci_high, scope, grouping, task_name.
-        row_labels: Display strings for each task row.
-        task_order: Task name strings defining row order.
-            Defaults to ["nback", "sst", "mid"].
-        ridge_scale: Vertical scale factor for KDE ridges. Default 0.4.
-        save_path: If provided, save the figure here.
+        summary: Output of focal_behavior_summaries(): columns dep_var, coef,
+            ci_low, ci_high, scope, grouping, task_name.
+        task_labels: Column titles, in task_order.
+        task_order: Task names, left to right. Defaults to ["nback", "sst", "mid"].
+        ridge_scale: Ridge height, in units of the spacing between outcomes.
+        fontsize: Base font size (outcome labels); titles are larger, ticks smaller.
+        width: Figure width in inches; the height follows from the number of outcomes.
     """
-    if task_order is None:
-        task_order = ["nback", "sst", "mid"]
-    if row_labels is None:
-        row_labels = [TASK_NAME_MAP.get(t, t) for t in task_order]
+    task_order = task_order or ["nback", "sst", "mid"]
+    task_labels = task_labels or [TASK_NAME_MAP.get(t, t) for t in task_order]
+    present = set(summary["grouping"].dropna())
+    groups = [g for g in _GROUP_ORDER if g in present]
+    groups += sorted(present - set(groups))
 
-    groupings = [g for g in summary["grouping"].dropna().unique() if pd.notna(g)]
-    col_labels = [""] + list(groupings)
-    row_display = [""] + row_labels
+    def outcomes(group, task=None):
+        sub = summary[summary["grouping"] == group]
+        if task is not None:
+            sub = sub[sub["task_name"] == task]
+        return list(dict.fromkeys(sub.loc[sub["scope"] == "nsig_diff", "dep_var"]))
 
-    n_rows = len(row_display)
-    n_cols = len(col_labels)
+    per_task = {
+        g: len({tuple(outcomes(g, t)) for t in task_order if outcomes(g, t)}) > 1 for g in groups
+    }
+    n_slots = {g: max(len(outcomes(g, t)) for t in task_order) for g in groups}
+    row_units = [n_slots[g] * (1.8 if per_task[g] else 1) + 1.5 for g in groups]
 
-    fig, axs = plt.subplots(
-        ncols=n_cols,
-        nrows=n_rows,
-        figsize=(22, 10),
-        gridspec_kw={
-            "wspace": 1.25,
-            "hspace": 0.25,
-            "height_ratios": [0.2] + [1] * (n_rows - 1),
-            "width_ratios": [0.5] + [1] * (n_cols - 1),
-        },
+    fig_height = sum(row_units) * height_per_outcome + 2.5
+    fig = plt.figure(figsize=(width, fig_height))
+    outer = fig.add_gridspec(
+        len(groups),
+        1,
+        height_ratios=row_units,
+        hspace=0.12,
+        top=1 - 2.2 / fig_height,  # room for the column titles and the legend
+        bottom=0.6 / fig_height,
     )
 
-    # share x-axes within each column across task rows
-    for j in range(1, n_cols):
-        for i in range(2, n_rows):
-            axs[i, j].sharex(axs[1, j])
-
-    for i, task in enumerate([""] + task_order):
-        for j, group in enumerate(col_labels):
-            ax = axs[i, j]
-
-            if j == 0:
-                ax.text(
-                    0.01, 0.5, row_display[i], fontsize=12, fontstyle="normal", weight="semibold"
-                )
+    for i, group in enumerate(groups):
+        cells = outer[i].subgridspec(1, len(task_order), wspace=0.06)
+        shared = outcomes(group)
+        axes = []
+        for j, task in enumerate(task_order):
+            ax = fig.add_subplot(
+                cells[j], sharex=axes[0] if axes and not per_task[group] else None
+            )
+            axes.append(ax)
+            sub = summary[(summary["grouping"] == group) & (summary["task_name"] == task)]
+            dep_vars = outcomes(group, task) if per_task[group] else shared
+            if sub.empty:
                 ax.set_axis_off()
+                continue
+            _ridge_cell(
+                ax,
+                sub,
+                dep_vars,
+                scale=ridge_scale * (0.75 if per_task[group] else 1),
+                normalize_ridges=normalize_ridges,
+                fontsize=fontsize - 2,
+                labels_inside=per_task[group],
+                n_slots=n_slots[group] if per_task[group] else None,
+            )
+            if j > 0 and not per_task[group]:
+                ax.tick_params(axis="y", labelleft=False)
+            if i == 0:
+                ax.set_title(task_labels[j], fontsize=fontsize + 1, weight="bold", pad=12)
+            if i == len(groups) - 1:
+                ax.set_xlabel("Standardized \N{GREEK SMALL LETTER BETA}", fontsize=fontsize)
+            ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+            sns.despine(ax=ax)
+        axes[0].set_ylabel(group, fontsize=fontsize + 1, weight="bold", labelpad=10)
 
-            elif i == 0:
-                ax.text(0.25, 0.5, group, fontsize=12, fontstyle="normal", weight="semibold")
-                ax.set_axis_off()
-
-            else:
-                sub = summary.query("grouping == @group and task_name == @task")
-                _ridge_cell(ax, sub, scale=ridge_scale, normalize_ridges=normalize_ridges)
-
-                if i < n_rows - 1:
-                    ax.set_xlabel("")
-                    ax.tick_params(axis="x", labelbottom=False)
-                else:
-                    ax.set_xlabel("Standardized Beta")
-
-    sns.despine()
+    handles = [
+        plt.Rectangle((0, 0), 1, 1, color=ROI_COLOR, alpha=0.45),
+        plt.Line2D([], [], color=NS_COLOR, marker="o", markersize=9, linewidth=2.2),
+    ]
+    fig.legend(
+        handles,
+        ["Single-ROI associations (one model per ROI)", "Neural signature score (95% CI)"],
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.0),
+        ncol=2,
+        frameon=False,
+        fontsize=fontsize,
+    )
 
     if save_path:
         plt.savefig(save_path, bbox_inches="tight", dpi=300)
 
     return fig
-
-
-# ---------------------------------------------------------------------------
-# Logistic regression table (binary outcomes)
-# ---------------------------------------------------------------------------
-
-
-def format_logistic_table(
-    summary: pd.DataFrame,
-    scope: str = "nsig_diff",
-    fdr: bool = True,
-) -> pd.DataFrame:
-    """Format logistic regression results as a publication-ready table.
-
-    Expects a behavior_summary slice already filtered to binary/KSADS outcomes.
-    Coefficients are log-odds; the table reports odds ratios with 95% CIs.
-
-    Args:
-        summary: Rows from get_behavior_summary() (after reshape and name
-            replacement) for the binary outcomes of interest.
-        scope: Which predictor scope to report. Default 'nsig_diff' (NS score).
-        fdr: If True, add a Benjamini-Hochberg FDR-corrected p-value column.
-
-    Returns:
-        DataFrame with columns: Task, Contrast, Outcome, OR (95% CI), p,
-        and optionally p_fdr.
-    """
-    sub = summary.query("scope == @scope").copy()
-
-    sub["OR"] = np.exp(sub["coef"])
-    sub["CI_low"] = np.exp(sub["ci_low"])
-    sub["CI_high"] = np.exp(sub["ci_high"])
-    sub["OR (95% CI)"] = (
-        sub["OR"].map("{:.2f}".format)
-        + " ("
-        + sub["CI_low"].map("{:.2f}".format)
-        + "–"
-        + sub["CI_high"].map("{:.2f}".format)
-        + ")"
-    )
-
-    if fdr and len(sub) > 1:
-        sub["p_fdr"] = false_discovery_control(sub["pvalue"])
-
-    return (
-        sub.rename(
-            columns={
-                "task_name": "Task",
-                "contrast": "Contrast",
-                "dep_var": "Outcome",
-                "pvalue": "p",
-            }
-        )
-        .filter(
-            items=[
-                "Task",
-                "Contrast",
-                "Outcome",
-                "OR (95% CI)",
-                "p",
-                *(["p_fdr"] if fdr and len(sub) > 1 else []),
-            ]
-        )
-        .replace(TASK_NAME_MAP)
-        .sort_values(["Task", "Contrast", "Outcome"])
-        .reset_index(drop=True)
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -699,6 +709,8 @@ def plot_neural_signatures(
 
         cortical_imgs.append(crop_whitespace(cortical_pl.screenshot(return_img=True, scale=3)))
         subcort_imgs.append(crop_whitespace(subcort_pl.screenshot(return_img=True, scale=3)))
+        cortical_pl.close()  # free the render windows (see brain_plots.generate_yabplot_collage)
+        subcort_pl.close()
 
     n_tasks = len(tasks)
     fig, axes = plt.subplots(2, n_tasks, figsize=(6 * n_tasks, 8))
@@ -722,6 +734,47 @@ def plot_neural_signatures(
 # ---------------------------------------------------------------------------
 
 
+def wave_participants(task, timepoint: str) -> pd.DataFrame:
+    """Participants at one wave of a task: one row per participant, with sex and age.
+
+    Counted on the task's first contrast.
+    """
+    c0 = list(task.contrasts.keys())[0]
+    return (
+        task.data[timepoint][c0]["dataset"][["sex", "age"]]
+        .reset_index()
+        .drop_duplicates(subset=["src_subject_id", "eventname"])
+        .dropna(subset=["sex", "age"])
+        .set_index("src_subject_id")[["sex", "age"]]
+    )
+
+
+def _demographics(subs: pd.DataFrame) -> dict:
+    n = len(subs)
+    n_female = int((subs["sex"].astype(str) == "2").sum())
+    return {
+        "n": n,
+        "age_mean": subs["age"].mean(),
+        "age_sd": subs["age"].std(),
+        "n_female": n_female,
+        "pct_female": 100 * n_female / n,
+    }
+
+
+def wave_stats(task, timepoint: str) -> dict:
+    """Participants at one wave of a task (Table 1): N, age mean/SD, number and % female."""
+    return _demographics(wave_participants(task, timepoint))
+
+
+def pooled_wave_stats(tasks, timepoint: str) -> dict:
+    """Table 1's age and sex columns: every participant scanned at a wave, in any task.
+
+    Each participant counts once, however many tasks they contributed to.
+    """
+    subs = pd.concat([wave_participants(task, timepoint) for task in tasks])
+    return _demographics(subs[~subs.index.duplicated(keep="first")])
+
+
 def compute_sample_size_table(
     task_objects: dict,
     timepoint_labels: Optional[dict] = None,
@@ -737,36 +790,17 @@ def compute_sample_size_table(
     if timepoint_labels is None:
         timepoint_labels = _TIMEPOINT_LABELS
 
-    def wave_stats(task, timepoint):
-        """Return (N, age_mean, age_sd, n_female, pct_female) for one task x wave."""
-        c0 = list(task.contrasts.keys())[0]
-        subs = (
-            task.data[timepoint][c0]["dataset"][["sex", "age"]]
-            .reset_index()
-            .drop_duplicates(subset=["src_subject_id", "eventname"])
-            .dropna(subset=["sex", "age"])
-        )
-        n = len(subs)
-        n_female = (subs["sex"].astype(str) == "2").sum()
-        return n, subs["age"].mean(), subs["age"].std(), int(n_female), 100 * n_female / n
-
     # --- per-timepoint rows ---
     rows = []
     for label, tp in timepoint_labels.items():
-        stats_by_task = {name: wave_stats(task, label) for name, task in task_objects.items()}
+        stats_by_task = {
+            name: tuple(wave_stats(task, label).values()) for name, task in task_objects.items()
+        }
 
-        # Age and sex are nearly identical across tasks; report the range
-        ages = [s[1] for s in stats_by_task.values()]
-        sds = [s[2] for s in stats_by_task.values()]
-        pcts = [s[4] for s in stats_by_task.values()]
-        age_sd = np.mean(sds)
-
-        if max(ages) - min(ages) < 0.02:
-            age_str = f"{np.mean(ages):.2f} ± {age_sd:.2f}"
-        else:
-            age_str = f"{min(ages):.2f}–{max(ages):.2f} ± {age_sd:.2f}"
-
-        pct_str = f"{min(pcts):.1f}–{max(pcts):.1f}%"
+        # Age and sex: one value over every participant at this wave, in any task
+        wave = pooled_wave_stats(task_objects.values(), label)
+        age_str = f"{wave['age_mean']:.2f} ± {wave['age_sd']:.2f}"
+        pct_str = f"{wave['pct_female']:.1f}%"
 
         row = {"Timepoint": tp}
         for name, stats in stats_by_task.items():
@@ -898,8 +932,8 @@ def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
 
     Args:
         behavior_summary: Output of reshape_behavioral_summary(), filtered to
-            the desired contrasts/grouping (see notebooks/4.01 for the KSADS
-            exclusion + phenotype/grouping name replacement applied upstream).
+            the desired contrasts/grouping (see focal_behavior_summaries() for the
+            phenotype/grouping name replacement applied upstream).
     """
     ns = (
         behavior_summary.query("scope == 'nsig_diff'")
@@ -915,6 +949,439 @@ def make_behavioral_table(behavior_summary: pd.DataFrame) -> pd.DataFrame:
         .set_index("dep_var")["grouping"]
     )
     return ns.assign(Domain=grouping).set_index("Domain", append=True).swaplevel()
+
+
+# ---------------------------------------------------------------------------
+# LaTeX rendering for the PDF supplement
+# ---------------------------------------------------------------------------
+
+_LATEX_SPECIAL = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\^{}",
+}
+
+
+def latex_escape(text) -> str:
+    """Escape LaTeX special characters in a cell or header."""
+    return "".join(_LATEX_SPECIAL.get(c, c) for c in str(text))
+
+
+def latex_table(
+    df: pd.DataFrame,
+    label_cols: Optional[list] = None,
+    rename: Optional[dict] = None,
+    pvalue_cols: tuple = (),
+    na_rep: str = "—",
+    font: str = "footnotesize",
+) -> str:
+    """Render a table as LaTeX that always fits the text width.
+
+    Label columns (the index, or label_cols) wrap and share the width left over by
+    the value columns (tabularx X columns); a max-width box shrinks the table only if
+    the value columns alone are too wide. Needs booktabs, tabularx, array and adjustbox.
+
+    Args:
+        df: Table; a named index (or MultiIndex) becomes leading label columns, and
+            repeated values in all but the last label column are blanked.
+        label_cols: Columns to treat as wrapping labels when the index is a plain
+            RangeIndex. Defaults to the index columns.
+        rename: Header renames applied after moving the index into columns.
+        pvalue_cols: Numeric columns shown as p-values (3 decimals; below .001 as
+            \\textless{}0.001, since a bare "<" prints as "¡" in LaTeX text mode).
+        na_rep: Shown for missing values.
+        font: LaTeX font-size command name for the table body.
+    """
+    out = df.copy()
+    out.columns.name = None
+    if isinstance(out.index, pd.RangeIndex) and out.index.name is None:
+        labels = list(label_cols or [])
+    else:
+        names = [n if n is not None else f"__index{i}" for i, n in enumerate(out.index.names)]
+        out = out.rename_axis(index=names).reset_index()
+        labels = names
+    out = out.rename(
+        columns={**{n: "" for n in labels if n.startswith("__index")}, **(rename or {})}
+    )
+    labels = [(rename or {}).get(n, "" if n.startswith("__index") else n) for n in labels]
+
+    # blank repeated group labels (e.g. Domain) like pandas' sparsified MultiIndex
+    # (as plain objects: categorical labels, e.g. ordered domains, can't take "")
+    for col in labels[:-1]:
+        out[col] = out[col].astype(object)
+        repeated = out[col].eq(out[col].shift())
+        out[col] = out[col].where(~repeated, "")
+
+    def fmt(value, col):
+        if value is None or (isinstance(value, float) and np.isnan(value)):
+            return na_rep
+        if col in pvalue_cols:
+            return r"\textless{}0.001" if value < 0.001 else f"{value:.3f}"
+        if isinstance(value, (int, np.integer)):
+            return f"{value:,}"
+        if isinstance(value, (float, np.floating)):
+            return f"{value:.3f}"
+        return latex_escape(value)
+
+    label_spec = r">{\raggedright\arraybackslash}X"
+    spec = "".join(label_spec if c in labels else "c" for c in out.columns)
+    header = " & ".join(latex_escape(c) for c in out.columns) + r" \\"
+    body = [" & ".join(fmt(v, c) for c, v in row.items()) + r" \\" for _, row in out.iterrows()]
+    return "\n".join(
+        [
+            r"\begin{center}",
+            f"\\{font}",
+            r"\begin{adjustbox}{max width=\linewidth}",
+            f"\\begin{{tabularx}}{{\\linewidth}}{{{spec}}}",
+            r"\toprule",
+            header,
+            r"\midrule",
+            *body,
+            r"\bottomrule",
+            r"\end{tabularx}",
+            r"\end{adjustbox}",
+            r"\end{center}",
+        ]
+    )
+
+
+def latex_longtable(
+    df: pd.DataFrame,
+    label_col: str,
+    group_col: Optional[str] = None,
+    subheader: Optional[list] = None,
+    label_width: str = "0.3\\linewidth",
+    font: str = "scriptsize",
+) -> str:
+    """Render a long table (many rows) as a page-breaking LaTeX longtable.
+
+    The header repeats on every page. Unlike latex_table(), the table can't be shrunk to
+    fit, so the label column has a fixed wrapping width and value columns are compact.
+    Needs booktabs, array and longtable.
+
+    Args:
+        df: Rows to show; values are written as given (format them beforehand).
+        label_col: Column of row labels (wraps within label_width).
+        group_col: Optional column whose values become italic section rows; it is not
+            shown as a column. Rows should already be sorted by it.
+        subheader: Optional second header row, one raw-LaTeX entry per shown column
+            (e.g. scale factors); not escaped.
+        label_width: Width of the label column.
+        font: LaTeX font-size command name for the table body.
+    """
+    cols = [c for c in df.columns if c != group_col]
+    n = len(cols)
+    spec = "".join(
+        f">{{\\raggedright\\arraybackslash}}p{{{label_width}}}" if c == label_col else "r"
+        for c in cols
+    )
+    header = [" & ".join(latex_escape(c) for c in cols) + r" \\"]
+    if subheader:
+        header.append(" & ".join(subheader) + r" \\")
+
+    body, current = [], None
+    for _, row in df.iterrows():
+        if group_col is not None and row[group_col] != current:
+            current = row[group_col]
+            if body:
+                body.append(r"\addlinespace")
+            body.append(f"\\multicolumn{{{n}}}{{l}}{{\\emph{{{latex_escape(current)}}}}} \\\\")
+        body.append(" & ".join(latex_escape(row[c]) for c in cols) + r" \\")
+
+    return "\n".join(
+        [
+            r"\begingroup",
+            f"\\{font}",
+            r"\setlength{\LTleft}{0pt}",
+            r"\setlength{\LTright}{0pt}",
+            r"\setlength{\tabcolsep}{3pt}",  # many value columns (MID has 10)
+            f"\\begin{{longtable}}{{@{{\\extracolsep{{\\fill}}}}{spec}}}",
+            r"\toprule",
+            *header,
+            r"\midrule",
+            r"\endfirsthead",
+            r"\toprule",
+            *header,
+            r"\midrule",
+            r"\endhead",
+            r"\midrule",
+            f"\\multicolumn{{{n}}}{{r}}{{\\emph{{continued on next page}}}} \\\\",
+            r"\endfoot",
+            r"\bottomrule",
+            r"\endlastfoot",
+            *body,
+            r"\end{longtable}",
+            r"\endgroup",
+        ]
+    )
+
+
+def signature_region_labels(features) -> pd.DataFrame:
+    """Readable atlas, region and hemisphere for ABCD ROI feature names.
+
+    Destrieux names follow the atlas annotation labels (as in the brain maps); ASEG names
+    are title-cased. Returns columns Structure and Region ("<label> (L|R)"), indexed by
+    feature name.
+    """
+    rows = []
+    for name in features:
+        stem, _, hemi = name.rpartition(".")
+        side = {"lh": "L", "rh": "R"}.get(hemi)
+        if side is None:
+            stem, side = name, None
+        if "destrieux_" in stem:
+            prefix, *rest = stem.split("destrieux_")[1].replace("_", ".").split(".")
+            region, structure = prefix.upper() + "_" + "_".join(rest), "Cortical (Destrieux)"
+        elif "aseg_" in stem:
+            region = stem.split("aseg_")[1].replace("_", " ").replace(".", " ").title()
+            structure = "Subcortical (ASEG)"
+        else:
+            region, structure = stem, "Other"
+        rows.append({"Structure": structure, "Region": f"{region} ({side})" if side else region})
+    return pd.DataFrame(rows, index=list(features))
+
+
+def signature_weights(task, contrasts: list, timepoint: str = "pooled") -> pd.DataFrame:
+    """Raw Haufe signature weights: Feature, Structure, Region, then one column per contrast.
+
+    Rows are sorted cortical then subcortical, by region. Values are unscaled.
+    """
+    weights = pd.DataFrame(
+        {c: task.neural_signature[timepoint][c]["haufe_features"] for c in contrasts}
+    )
+    labels = signature_region_labels(weights.index)
+    order = labels["Structure"].map({"Cortical (Destrieux)": 0, "Subcortical (ASEG)": 1})
+    table = pd.concat([labels, weights], axis=1).assign(_order=order.fillna(2))
+    return (
+        table.sort_values(["_order", "Region"])
+        .drop(columns="_order")
+        .rename_axis("Feature")
+        .reset_index()
+    )
+
+
+def scale_weight_columns(weights: pd.DataFrame, columns: list) -> tuple[pd.DataFrame, list]:
+    """Scale each column by its own power of ten (largest |value| in [1, 10)), 2 decimals.
+
+    Returns:
+        (formatted, exponents): a copy with those columns as strings, and the power of
+        ten each was divided by.
+    """
+    out, exponents = weights.copy(), []
+    for c in columns:
+        exp = power_of_ten(weights[c])
+        out[c] = (weights[c] / 10.0**exp).map("{:.2f}".format)
+        exponents.append(exp)
+    return out, exponents
+
+
+def signature_weight_table(task, contrasts: list, timepoint: str = "pooled"):
+    """Signature weights by region and contrast, scaled for display in LaTeX.
+
+    Returns:
+        (table, scale_headers): Structure, Region and one scaled column per contrast; and
+        one raw-LaTeX "×10^k" entry per contrast ("" when k is 0).
+    """
+    raw = signature_weights(task, contrasts, timepoint).drop(columns="Feature")
+    table, exponents = scale_weight_columns(raw, contrasts)
+    scale_headers = [f"$\\times 10^{{{e}}}$" if e else "" for e in exponents]
+    return table, scale_headers
+
+
+# short headers (the value columns can't wrap); the Table 7 note defines each
+SCORING_CHECK_COLUMNS = {
+    "fold_map_r_min": "Fold r",
+    "fold_refit_map_r_min": "Refit r",
+    "score_r_train": "Train r",
+    "score_sd_ratio_train": "SD ratio",
+    "score_r_test": "Test r",
+}
+
+
+def scoring_checks_table(checks: pd.DataFrame, contrast_names: dict) -> pd.DataFrame:
+    """Display version of BaseTask.compute_scoring_checks() output for the supplement.
+
+    Rows ordered by task (EN-Back, SST, MID), contrast as configured, then timepoint
+    (Baseline ... Year 6, Pooled); statistics to three decimals.
+    """
+    timepoint_order = list(_COL_MAP)
+    table = (
+        checks.assign(
+            Task=checks["task"].map(TASK_NAME_MAP),
+            _task=checks["task"].map({t: i for i, t in enumerate(_TASK_ORDER)}),
+            _contrast=checks["contrast"].map({c: i for i, c in enumerate(contrast_names)}),
+            _tp=checks["timepoint"].map({t: i for i, t in enumerate(timepoint_order)}),
+            Contrast=checks["contrast"].map(lambda c: contrast_names.get(c, c)),
+            Timepoint=checks["timepoint"].map(_COL_MAP),
+        )
+        .sort_values(["_task", "_contrast", "_tp"])
+        .reset_index(drop=True)
+    )
+    for col in SCORING_CHECK_COLUMNS:
+        table[col] = table[col].map("{:.3f}".format)
+    # name each contrast once per block of timepoints
+    table["Contrast"] = table["Contrast"].where(
+        table["Contrast"].ne(table["Contrast"].shift()) | table["Task"].ne(table["Task"].shift()),
+        "",
+    )
+    return table[["Task", "Contrast", "Timepoint", *SCORING_CHECK_COLUMNS]].rename(
+        columns=SCORING_CHECK_COLUMNS
+    )
+
+
+def write_signature_weight_csvs(nsig_pooled: dict, parameters: dict, outdir) -> list:
+    """Write raw pooled-model signature weights to {outdir}/signature_weights_{task}.csv."""
+    from pathlib import Path
+
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for t in _TASK_ORDER:
+        path = outdir / f"signature_weights_{t}.csv"
+        signature_weights(nsig_pooled[t], list(parameters["contrast_names"][t])).to_csv(
+            path, index=False
+        )
+        written.append(path)
+    return written
+
+
+# ---------------------------------------------------------------------------
+# Supplement tables as standalone .tex files
+# ---------------------------------------------------------------------------
+
+SUPPLEMENT_PACKAGES = ["booktabs", "array", "tabularx", "adjustbox", "longtable"]
+_TASK_ORDER = ["nback", "sst", "mid"]
+
+
+def supplement_tables(
+    nsig: dict, nsig_pooled: dict, behavioral: dict, parameters: dict, mappings: dict
+) -> dict:
+    """Every supplement table as LaTeX, built like the manuscript tables.
+
+    Args:
+        nsig, nsig_pooled, behavioral: {task: model} for "nback", "sst" and "mid"
+            (per-timepoint BaseTask, pooled BaseTask, BehaviorModel). Models need ICCs.
+
+    Returns:
+        {file stem: (description, LaTeX)}, in reading order. Table notes are their own
+        entries so they can be placed freely.
+    """
+    contrast_names = build_contrast_names(parameters)
+    summary = prepare_performance_summary(
+        *[nsig[t] for t in _TASK_ORDER],
+        *[nsig_pooled[t] for t in _TASK_ORDER],
+        contrast_names=contrast_names,
+    )
+    behavior_summary = focal_behavior_summaries([behavioral[t] for t in _TASK_ORDER], mappings)
+
+    tables = {
+        "table1_sample_sizes": (
+            "Table 1 - Sample sizes, age and sex by timepoint",
+            latex_table(
+                compute_sample_size_table({TASK_NAME_MAP[t]: nsig[t] for t in _TASK_ORDER})
+            ),
+        )
+    }
+    for t in _TASK_ORDER:
+        tables[f"table2_auc_{t}"] = (
+            f"Table 2 - Classifier performance (ROC AUC, mean ± SD): {TASK_NAME_MAP[t]}",
+            latex_table(make_auc_table(summary, t), rename={"contrast": "Contrast"}),
+        )
+    for t in _TASK_ORDER:
+        tables[f"table3_icc_{t}"] = (
+            f"Table 3 - Neural signature run 1 vs. run 2 ICC (95% CI): {TASK_NAME_MAP[t]}",
+            latex_table(
+                make_icc_table(nsig[t], nsig_pooled[t], summary, contrast_names),
+                rename={"contrast": "Contrast"},
+            ),
+        )
+    tables["table4_behavioral"] = (
+        "Table 4 - Behavioral associations of signature scores at baseline (beta)",
+        latex_table(make_behavioral_table(behavior_summary), rename={"dep_var": "Measure"}),
+    )
+    # Table 6: pooled-model signature weights for every plotted contrast, one table per task
+    legend = []
+    for t in _TASK_ORDER:
+        contrasts = list(parameters["contrast_names"][t])
+        weights, scales = signature_weight_table(nsig_pooled[t], contrasts)
+        tables[f"table6_signature_weights_{t}"] = (
+            f"Table 6 - Neural signature weights (pooled model) by region: {TASK_NAME_MAP[t]}",
+            latex_longtable(
+                weights, label_col="Region", group_col="Structure", subheader=["", *scales]
+            ),
+        )
+        legend += [f"{TASK_NAME_MAP[t]} {c} = {contrast_names[c]}" for c in contrasts]
+    tables["table6_signature_weights_note"] = (
+        "Table 6 note - what the weights are, scaling, and contrast codes",
+        "\\emph{Haufe-transformed neural signature weights from the pooled model (all "
+        "timepoints), fit on the training split. Positive weights indicate greater "
+        "activation in the first condition of the contrast. Each column is scaled by the "
+        "power of ten shown beneath its contrast code. Contrasts: "
+        + latex_escape("; ".join(legend))
+        + ".}",
+    )
+
+    # Table 7: does scoring with out-of-fold models vs. the refit matter?
+    checks = pd.concat(
+        [m.compute_scoring_checks() for t in _TASK_ORDER for m in (nsig[t], nsig_pooled[t])],
+        ignore_index=True,
+    )
+    tables["table7_scoring_checks"] = (
+        "Table 7 - Signature stability across CV folds and out-of-fold vs. refit score agreement",
+        latex_longtable(
+            scoring_checks_table(checks, contrast_names),
+            label_col="Contrast",
+            group_col="Task",
+            label_width="0.28\\linewidth",
+        ),
+    )
+    tables["table7_scoring_checks_note"] = (
+        "Table 7 note - what each column means",
+        "\\emph{Fold r: lowest correlation between the Haufe maps of any two of the five "
+        "cross-validation fold models. Refit r: lowest correlation of a fold model's map "
+        "with the map of the model refit on the full training split. Train r and Test r: "
+        "correlation between participants' signature scores (diff) from the out-of-fold "
+        "models and from the refit model, on the training split (refit scores in-sample) "
+        "and the held-out test split (both out-of-sample). SD ratio: SD of refit scores "
+        "divided by SD of out-of-fold scores on the training split; values above 1 would "
+        "indicate overfitting of in-sample scores.}",
+    )
+    return tables
+
+
+def write_supplement_tables(tables: dict, outdir) -> list:
+    """Write each table to {outdir}/{stem}.tex, plus preamble.tex with the packages.
+
+    Files hold only the table (no float or caption) so they can be \\input into a
+    hand-written supplement. Returns the paths written.
+    """
+    from pathlib import Path
+
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    banner = "% Generated by slurm/produce_supplement_tables.py; regenerate rather than edit.\n"
+
+    written = []
+    for stem, (description, tex) in tables.items():
+        path = outdir / f"{stem}.tex"
+        path.write_text(f"% {description}\n{banner}{tex}\n")
+        written.append(path)
+
+    preamble = outdir / "preamble.tex"
+    preamble.write_text(
+        "% Packages needed by the generated supplement tables; \\input in the preamble.\n"
+        + banner
+        + "".join(f"\\usepackage{{{pkg}}}\n" for pkg in SUPPLEMENT_PACKAGES)
+    )
+    written.append(preamble)
+    return written
 
 
 # ---------------------------------------------------------------------------
@@ -947,6 +1414,7 @@ def plot_developmental_figure(
     focal_contrasts: dict,
     col_labels: Optional[list] = None,
     task_palettes: Optional[dict] = None,
+    fontsize: float = 18,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
     """Three-row developmental figure.
@@ -962,10 +1430,13 @@ def plot_developmental_figure(
             {"nback": "2b-0b", "sst": "cs-ig", "mid": "ra-na"}.
         col_labels: Column header strings. Defaults to task name + contrast.
         task_palettes: Dict mapping task_name -> seaborn palette name.
+        fontsize: Font size (points) of axis labels; titles are 2 pt larger, tick
+            labels and legend 2 pt smaller, heatmap cell values 5 pt smaller.
         save_path: If provided, save figure here.
     """
     if task_palettes is None:
         task_palettes = {"mid": "Blues", "sst": "Oranges", "nback": "Greens"}
+    tick_size = fontsize - 2
 
     tp_keys = list(_TIMEPOINT_LABELS.keys())
     tp_labels = list(_TIMEPOINT_LABELS.values())
@@ -1020,17 +1491,21 @@ def plot_developmental_figure(
             cmap="viridis",
             annot=True,
             fmt=".3f",
-            annot_kws={"size": 9},
+            annot_kws={"size": fontsize - 5},
             square=True,
             linewidths=0.5,
             cbar=show_cbar,
-            cbar_kws={"shrink": 0.75, "label": "Pearson r"} if show_cbar else {},
+            cbar_kws={"shrink": 0.75} if show_cbar else {},
         )
-        ax.set_title(col_labels[j], fontsize=14, fontweight="semibold")
+        if show_cbar:
+            cbar = ax.collections[0].colorbar
+            cbar.set_label("Pearson r", fontsize=fontsize)
+            cbar.ax.tick_params(labelsize=tick_size)
+        ax.set_title(col_labels[j], fontsize=fontsize + 2, fontweight="semibold")
         ax.set_xlabel("")
-        ax.set_ylabel("Feature Importance Correlation" if j == 0 else "")
-        ax.tick_params(axis="x", rotation=30)
-        ax.tick_params(axis="y", rotation=0)
+        ax.set_ylabel("Feature Importance Correlation" if j == 0 else "", fontsize=fontsize)
+        ax.tick_params(axis="x", rotation=30, labelsize=tick_size)
+        ax.tick_params(axis="y", rotation=0, labelsize=tick_size)
 
         # ------------------------------------------------------------------ #
         # Row 2 – score development violins
@@ -1075,8 +1550,9 @@ def plot_developmental_figure(
         )
         ax.axhline(0, linestyle="--", color="lightgrey", zorder=0)
         ax.set_xlabel("")
-        ax.set_ylabel("Neural Siganture Score" if j == 0 else "")
-        ax.tick_params(axis="x", rotation=30)
+        ax.set_ylabel("Neural Signature Score" if j == 0 else "", fontsize=fontsize)
+        ax.tick_params(axis="x", rotation=30, labelsize=tick_size)
+        ax.tick_params(axis="y", labelsize=tick_size)
         if j > 0:
             ax.set_yticklabels([])
 
@@ -1105,11 +1581,12 @@ def plot_developmental_figure(
         ax.axvline(0, linestyle="--", color="lightgrey", zorder=0)
         ax.set_xlim(-0.15, 1.0)
         ax.set_ylim(bottom=0)
-        ax.set_xlabel("Timepoint ICC")
-        ax.set_ylabel("Density (Complete Cases)" if j == 0 else "")
+        ax.set_xlabel("Timepoint ICC", fontsize=fontsize)
+        ax.set_ylabel("Density (Complete Cases)" if j == 0 else "", fontsize=fontsize)
         ax.set_yticks([])
+        ax.tick_params(axis="x", labelsize=tick_size)
         if j == 0:
-            ax.legend(loc="upper right", fontsize=14)
+            ax.legend(loc="upper right", fontsize=tick_size)
 
     sns.despine()
     plt.tight_layout()

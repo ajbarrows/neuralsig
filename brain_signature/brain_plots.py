@@ -1,4 +1,5 @@
 from dataclasses import asdict, dataclass
+import shlex
 import subprocess
 import tempfile
 
@@ -9,10 +10,13 @@ import pandas as pd
 import pyvista as pv
 import yabplot as yab
 
+from brain_signature.data import roi_key
+
 
 @dataclass
 class PolydataPaths:
-    annot_path: str
+    lh_annot_path: str
+    rh_annot_path: str
     lh_sphere_fsavg: str
     rh_sphere_fsavg: str
     lh_sphere_fslr: str
@@ -35,16 +39,50 @@ def load_polydata_paths(
     res = {k: str(root / v) for k, v in filepaths["brain_plot_resources"].items()}
     lh_surf, rh_surf = yab.data.get_surface_paths(surface, mesh)
     paths = PolydataPaths(
-        annot_path=res["annot"],
+        lh_annot_path=res["lh_annot"],
+        rh_annot_path=res["rh_annot"],
         lh_sphere_fsavg=res["lh_sphere_fsavg"],
         rh_sphere_fsavg=res["rh_sphere_fsavg"],
         lh_sphere_fslr=res["lh_sphere_fslr"],
         rh_sphere_fslr=res["rh_sphere_fslr"],
         lh_surf=lh_surf,
         rh_surf=rh_surf,
-        wb_command=filepaths.get("wb_command", "wb_command"),
+        wb_command=workbench_command(filepaths, bind=[root]),
     )
     return paths, res["aseg_atlas"]
+
+
+def workbench_command(filepaths: dict, bind=()) -> str:
+    """Command prefix for Connectome Workbench's wb_command.
+
+    wb_command comes from PATH (`module load hcp-workbench`). If filepaths sets
+    wb_container, it runs inside that Apptainer image (`module load apptainer`), which
+    supplies the OpenGL libraries the RHEL 9.8 nodes no longer have; the Workbench
+    install and any `bind` directories are mounted in. /tmp is mounted by default.
+    """
+    from pathlib import Path
+    import shutil
+
+    wb = shutil.which("wb_command")
+    if wb is None:
+        raise RuntimeError("wb_command not found on PATH: run `module load hcp-workbench`")
+
+    container = filepaths.get("wb_container")
+    if not container:
+        return shlex.quote(wb)
+
+    apptainer = shutil.which("apptainer")
+    if apptainer is None:
+        raise RuntimeError("apptainer not found on PATH: run `module load apptainer`")
+    if not Path(container).exists():
+        raise FileNotFoundError(
+            f"Workbench container {container} not found. Build it with "
+            "`apptainer build containers/workbench.sif containers/workbench.def`."
+        )
+
+    wb_root = Path(wb).resolve().parents[1]  # .../hcp-workbench/<version>
+    mounts = ",".join(sorted({str(wb_root), *(str(Path(b).resolve()) for b in bind)}))
+    return shlex.join([apptainer, "exec", "--bind", mounts, str(container), wb])
 
 
 # ABCD uses "thalamus.proper" but the custom atlas mesh is named "Thalamus" (no ".Proper")
@@ -80,12 +118,21 @@ def map_abcd_to_freesurfer(s, atlas="destrieux"):
 
 
 def expand_roi_values_to_vertices(roi_values, annot_path):
+    """Paint each ROI's value on its vertices; vertices without a value are NaN.
+
+    Names are matched by roi_key(), because ABCD's lower-cased names don't equal FreeSurfer's
+    labels ('G_and_s_frontomargin' vs 'G_and_S_frontomargin'). An ROI absent from the
+    annotation is an error, so it can't silently go missing from the map.
+    """
     labels, ctab, names = nib.freesurfer.read_annot(annot_path)
-    names = [n.decode() for n in names]
+    label_ids = {roi_key(name.decode()): i for i, name in enumerate(names)}
+    unmatched = [name for name in roi_values.index if roi_key(name) not in label_ids]
+    if unmatched:
+        raise ValueError(f"ROIs not in {annot_path}: {unmatched}")
+
     vertex_values = np.full(len(labels), np.nan)
-    for i, name in enumerate(names):
-        if name in roi_values.index:
-            vertex_values[labels == i] = roi_values[name]
+    for name, value in roi_values.items():
+        vertex_values[labels == label_ids[roi_key(name)]] = value
     return vertex_values
 
 
@@ -100,7 +147,7 @@ def resample_metric_to_fslr(
     nib.save(nib.gifti.GiftiImage(darrays=[arr]), tmp)
     subprocess.run(
         [
-            wb_command,
+            *shlex.split(wb_command),
             "-metric-resample",
             tmp,
             sphere_fsavg,
@@ -126,7 +173,8 @@ def fslr_gifti_to_polydata(surf_gii, metric_gii):
 
 def abcd_to_polydata(
     s,
-    annot_path,
+    lh_annot_path,
+    rh_annot_path,
     lh_sphere_fsavg,
     rh_sphere_fsavg,
     lh_sphere_fslr,
@@ -137,8 +185,9 @@ def abcd_to_polydata(
 ):
     lh_vals, rh_vals = map_abcd_to_freesurfer(s)
     results = []
-    for vals, sphere_fsavg, sphere_fslr, surf in zip(
+    for vals, annot_path, sphere_fsavg, sphere_fslr, surf in zip(
         [lh_vals, rh_vals],
+        [lh_annot_path, rh_annot_path],
         [lh_sphere_fsavg, rh_sphere_fsavg],
         [lh_sphere_fslr, rh_sphere_fslr],
         [lh_surf, rh_surf],
@@ -171,13 +220,26 @@ def format_yabplot_data(features, paths: PolydataPaths):
     return lh, rh, aseg_map, vlim
 
 
-def generate_yabplot_collage(
+def robust_vlim(values, quantile: float = 0.95) -> list:
+    """Symmetric color limits at a quantile of |value|, so one peak ROI doesn't wash out the map.
+
+    Values beyond the limit saturate at the colormap's ends.
+    """
+    limit = float(np.nanquantile(np.abs(np.asarray(values, dtype=float)), quantile))
+    return [-limit, limit]
+
+
+def power_of_ten(values) -> int:
+    """Exponent that brings the largest |value| into [1, 10); 0 if all values are 0."""
+    peak = np.nanmax(np.abs(np.asarray(values, dtype=float)))
+    return int(np.floor(np.log10(peak))) if peak > 0 else 0
+
+
+def render_yabplot_images(
     lh,
     rh,
     aseg_map,
     vlim,
-    ax_cort,
-    ax_subcort,
     scale=5,
     aseg_atlas_path="./",
     scalar_bar_title=None,
@@ -186,7 +248,11 @@ def generate_yabplot_collage(
     vertexwise_kwargs={},
     subcortical_kwargs={},
 ):
+    """Render cortical and subcortical views off screen; returns (cortical, subcortical) RGB.
 
+    Both plotters are closed once captured: unclosed, each keeps ~100 MB of VTK render
+    window, which adds up to an out-of-memory error over the hundreds of maps one run draws.
+    """
     cortical_pl = yab.plot_vertexwise(
         lh,
         rh,
@@ -229,6 +295,55 @@ def generate_yabplot_collage(
 
     cortical_img = crop_whitespace(cortical_pl.screenshot(return_img=True, scale=scale))
     subcort_img = crop_whitespace(subcort_pl.screenshot(return_img=True, scale=scale))
+    cortical_pl.close()
+    subcort_pl.close()
+    return cortical_img, subcort_img
+
+
+def stack_images(images, gap=20):
+    """Stack RGB images vertically, centered, on white, with `gap` pixels between them."""
+    width = max(img.shape[1] for img in images)
+    channels = images[0].shape[2]
+    parts = []
+    for i, img in enumerate(images):
+        pad = width - img.shape[1]
+        left = pad // 2
+        padded = np.full((img.shape[0], width, channels), 255, dtype=img.dtype)
+        padded[:, left : left + img.shape[1]] = img
+        parts.append(padded)
+        if i < len(images) - 1:
+            parts.append(np.full((gap, width, channels), 255, dtype=img.dtype))
+    return np.vstack(parts)
+
+
+def generate_yabplot_collage(
+    lh,
+    rh,
+    aseg_map,
+    vlim,
+    ax_cort,
+    ax_subcort,
+    scale=5,
+    aseg_atlas_path="./",
+    scalar_bar_title=None,
+    surpress_scalar_bar=False,
+    label_format="%.2f",
+    vertexwise_kwargs={},
+    subcortical_kwargs={},
+):
+    cortical_img, subcort_img = render_yabplot_images(
+        lh,
+        rh,
+        aseg_map,
+        vlim,
+        scale=scale,
+        aseg_atlas_path=aseg_atlas_path,
+        scalar_bar_title=scalar_bar_title,
+        surpress_scalar_bar=surpress_scalar_bar,
+        label_format=label_format,
+        vertexwise_kwargs=vertexwise_kwargs,
+        subcortical_kwargs=subcortical_kwargs,
+    )
 
     ax_cort.imshow(cortical_img)
     ax_cort.axis("off")

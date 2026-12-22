@@ -1,12 +1,18 @@
 #!/bin/bash
+#
+# One-off: build the cerebellar cortex surfaces in resources/ used by the subcortical brain
+# maps, from a FreeSurfer aseg volume.
+#
+#   bash make_cerebellum.sh ../resources/aseg.mgz ../resources
+#
+# Writes {Left,Right}-Cerebellum-Cortex.surf and .vtk to the output directory.
 
-FREESURFER_HOME="/gpfs1/sw/rh9/pkgs/freesurfer/7.4.1"
-export FREESURFER_HOME
-export PATH="$FREESURFER_HOME/bin:$PATH"
-source "$FREESURFER_HOME/SetUpFreeSurfer.sh"
+set -euo pipefail
 
 ASEG_MGZ=$1
 OUT_DIR=$2
+
+module load freesurfer
 
 # Left cerebellum cortex (label 8)
 mri_tessellate "$ASEG_MGZ" 8 "$OUT_DIR/Left-Cerebellum-Cortex.surf"

@@ -42,6 +42,9 @@ cortical_thickness: ../data/raw/abcd-sync/6.0/tabulated/img/abcd_smrip102.csv
 ### PROCESSED ###
 
 covariates: ../data/processed/covariates.parquet
+# family IDs for split grouping: built from family_source by data.py (load_family_ids)
+family_source: ../data/raw/6.0.parquet
+family: ../data/processed/family.parquet
 behavioral: ../data/processed/behavioral.parquet
 task_specific_behavioral: ../data/processed/task_specific_behavioral.parquet
 sst_qc: "../data/processed/sst_qc.parquet"
@@ -90,6 +93,11 @@ area: ../data/processed/area_destrieux.parquet
 thickness: ../data/processed/thickness_destrieux.parquet
 icv: ../data/processed/icv.parquet
 
+### INTERIM ###
+# signature vs. average activation: result tables, ROI maps and spin nulls
+# (slurm/fit_activation_similarity.py; exploratory); figures go to exploratory_figure_path
+activation_similarity_path: ../data/interim/activation_similarity/
+
 ### MODELS ###
 nsig_model_path: ../models/neuralsig/
 behavioral_model_path: ../models/behavioral/
@@ -97,18 +105,35 @@ longitudinal_model_path: ../models/longitudinal/
 structural_model_path: ../models/structural/
 predictive_lm_model_path: ../models/auxiliary/predictive_lm/
 joint_model_path: ../models/joint/
-subtype_model_path: ../models/subtypes/
+concordance_model_path: ../models/concordance/
 
 
 ### REPORTS ###
 figure_path: ../reports/figures/
 complete_case_figure_path: ../reports/complete_cases/
+# model diagnostics, e.g. out-of-fold vs. refit scoring checks (slurm/check_scoring.py)
+diagnostics_path: ../reports/diagnostics/
+# exploratory figures, not part of the paper: signature vs. average activation
+# (slurm/produce_activation_similarity_figures.py)
+exploratory_figure_path: ../reports/figures/exploratory/
+# exploratory maps for backward-scoring participants (slurm/explore_reversals.py)
+reversal_path: ../reports/diagnostics/reversals/
+# supplement tables as standalone .tex files (slurm/produce_supplement_tables.py)
+supplement_path: ../reports/supplement/
+# results summary and the manuscript's numbers as LaTeX macros (slurm/produce_results_summary.py);
+# numbers.tex sits with the supplement tables, on the paper's LaTeX search path
+results_summary: ../reports/results_summary.md
+paper_numbers: ../reports/supplement/numbers.tex
 ### BRAIN PLOTTING (yabplot / Connectome Workbench) ###
 # Templates live in ../resources/ (gitignored; provenance still being documented).
-wb_command: /gpfs1/sw/rh9/pkgs/hcp-workbench/2.0.1/bin_rh_linux64/wb_command
+# wb_command comes from `module load hcp-workbench` and runs inside this Apptainer image
+# (`module load apptainer`; build from containers/workbench.def). Remove to run it directly.
+wb_container: ../containers/workbench.sif
 resources_path: ../resources/
 brain_plot_resources:
-  annot: lh.aparc.a2009s.annot
+  # fsaverage Destrieux labels; each hemisphere has its own (FreeSurfer 7.4.1 fsaverage/label)
+  lh_annot: lh.aparc.a2009s.annot
+  rh_annot: rh.aparc.a2009s.annot
   lh_sphere_fsavg: lh.sphere.reg.surf.gii
   rh_sphere_fsavg: rh.sphere.reg.surf.gii
   lh_sphere_fslr: fs_LR-deformed_to-fsaverage.L.sphere.32k_fs_LR.surf.gii

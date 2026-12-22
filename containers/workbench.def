@@ -1,0 +1,34 @@
+Bootstrap: docker
+From: rockylinux/rockylinux:9.6
+
+%labels
+    Purpose System runtime libraries for Connectome Workbench (hcp-workbench module)
+
+%help
+    Supplies the OS libraries that Connectome Workbench 2.0.1 expects from the host but
+    that RHEL 9.8 compute nodes no longer install. Workbench's bundled libOSMesa needs
+    libglapi.so.0, which Mesa 25 (RHEL/Rocky >= 9.7) no longer ships, so the image is
+    pinned to Rocky 9.6 (Mesa 24.2.8) via the Rocky vault.
+
+    Workbench itself is NOT in the image: it is the hcp-workbench module's install,
+    bind-mounted at run time, so results match the module exactly.
+
+        module load apptainer hcp-workbench
+        apptainer exec --bind /gpfs1 containers/workbench.sif "$(command -v wb_command)" -version
+
+    Build:  module load apptainer && apptainer build containers/workbench.sif containers/workbench.def
+
+%post
+    VAULT=https://dl.rockylinux.org/vault/rocky/9.6
+    KEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9
+    dnf -y --setopt=strict=1 --disablerepo='*' \
+        --repofrompath=vault-baseos,$VAULT/BaseOS/x86_64/os/ \
+        --repofrompath=vault-appstream,$VAULT/AppStream/x86_64/os/ \
+        --setopt=vault-baseos.gpgcheck=1 --setopt=vault-baseos.gpgkey=$KEY \
+        --setopt=vault-appstream.gpgcheck=1 --setopt=vault-appstream.gpgkey=$KEY \
+        install mesa-libglapi mesa-libGL mesa-libGLU freetype fontconfig libgomp
+    dnf clean all
+    # fail the build if dnf skipped anything Workbench needs
+    for lib in libglapi.so.0 libGL.so.1 libGLU.so.1 libfreetype.so.6; do
+        test -e /usr/lib64/$lib || { echo "missing $lib" >&2; exit 1; }
+    done

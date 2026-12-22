@@ -1,3 +1,5 @@
+"""Fit longitudinal models for one task. Run from slurm/."""
+
 import argparse
 
 from abcd_tools.utils.config_loader import load_yaml
@@ -5,51 +7,17 @@ from abcd_tools.utils.config_loader import load_yaml
 from brain_signature.model import BaseTask, LongModel
 
 
-def load_model(task_name: str, filepaths: dict):
-    return BaseTask.load(f"{filepaths['nsig_model_path']}{task_name}.pkl")
+def main():
+    filepaths = load_yaml("../conf/filepaths.yaml")
 
+    parser = argparse.ArgumentParser(description="Fit neural signature longitudinal models.")
+    parser.add_argument("task_name", choices=["mid", "sst", "nback"])
+    args = parser.parse_args()
 
-def fit_model(
-    task: BaseTask, filepaths: dict, timepoint: str, parameters: dict, n_cores: int = -1
-) -> None:
-
-    # if n_cores < 0:
-    #     try:
-    #         n_jobs = os.environ("SLURM_CPUS_PER_TASK")
-    #     except:
-    #         n_jobs = os.cpu_count()
-    # else:
-    #     n_jobs = n_cores
-
+    task = BaseTask.load(f"{filepaths['nsig_model_path']}{args.task_name}.pkl")
     long_model = LongModel(task, filepaths)
     long_model.fit_all_models()
     long_model.save(filepaths)
-
-
-def main():
-
-    filepaths = load_yaml("../conf/filepaths.yaml")
-    parameters = load_yaml("../conf/parameters.yaml")
-
-    parser = argparse.ArgumentParser(description="Define neural signature longitudinal models.")
-
-    parser.add_argument("task_name", type=str, help="Options: mid, sst, nback")
-    parser.add_argument("--timepoint", type=str, default="all")
-    parser.add_argument("--filepaths", type=dict, default=filepaths)
-    parser.add_argument("--parameters", type=dict, default=parameters)
-    parser.add_argument("--n_cores", type=int, default=-1, help="Default: all")
-
-    args = parser.parse_args()
-
-    model = load_model(args.task_name, args.filepaths)
-
-    fit_model(
-        model,
-        filepaths=args.filepaths,
-        timepoint=args.timepoint,
-        parameters=args.parameters,
-        n_cores=args.n_cores,
-    )
 
 
 if __name__ == "__main__":

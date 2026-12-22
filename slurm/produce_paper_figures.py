@@ -1,7 +1,6 @@
 """Produce manuscript figures (Fig 1-5, Fig S) and tables. Run from slurm/."""
 
 from pathlib import Path
-import pickle
 
 import matplotlib
 
@@ -17,14 +16,16 @@ from brain_signature.brain_plots import (  # noqa: E402
     format_yabplot_data,
     generate_yabplot_collage,
     load_polydata_paths,
+    power_of_ten,
+    robust_vlim,
 )
+from brain_signature.concordance import load_concordance, plot_concordance  # noqa: E402
 from brain_signature.model import BaseTask, BehaviorModel  # noqa: E402
 from brain_signature.paper_figures import (  # noqa: E402
-    GROUPINGS_MAP,
+    FOCAL_CONTRASTS,
     build_contrast_names,
     compute_sample_size_table,
-    format_logistic_table,
-    get_behavior_summary,
+    focal_behavior_summaries,
     get_complete_case_subjects,
     get_mid_contrasts,
     make_auc_table,
@@ -34,33 +35,30 @@ from brain_signature.paper_figures import (  # noqa: E402
     plot_developmental_figure,
     plot_phenotype_associations,
     prepare_performance_summary,
-    reshape_behavioral_summary,
 )
-from brain_signature.subtypes import plot_concordance, plot_subtype_diagnostics  # noqa: E402
 
 pv.OFF_SCREEN = True
 
 FIGURES = Path(__file__).resolve().parent.parent / "reports" / "figures" / "paper"
 
 TASK_ORDER = ["nback", "sst", "mid"]
-FOCAL_CONTRASTS = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
-FOCAL_CONTRAST_LIST = list(FOCAL_CONTRASTS.values())
-BASELINE = "baseline_year_1_arm_1"
 
-FIG2_ROW_LABELS = [
-    "EN-Back\n\n2-back\nvs.\n0-back",
-    "SST\n\nCor. Stop\nvs.\nCor. Go",
-    "MID\n\nReward Ant.\nvs. Neutral",
+FIG2_TASK_LABELS = [
+    "EN-Back\n2-back\nvs. 0-back",
+    "SST\nCor. Stop\nvs. Cor. Go",
+    "MID\nReward Ant.\nvs. Neutral Ant.",
 ]
 FIG3_LABELS = [
     "EN-Back 2b vs. 0b.",
     "SST Correct Stop vs. Correct Go",
     "MID Reward Anticipation vs. Neutral",
 ]
+# color limits at this quantile of |Haufe weight|; regions beyond it saturate
+FIG3_VLIM_QUANTILE = 0.90
 FIG4_COL_LABELS = [
     "EN-Back\n2-back vs. 0-back",
     "SST\nCor. Stop vs. Cor. Go",
-    "MID\nReward Ant. vs. Neutral",
+    "MID\nReward Ant. vs. Neutral Ant.",
 ]
 
 
@@ -93,7 +91,7 @@ def figure1(tasks, pooled, contrast_names, mid_contrasts):
         summary=summary,
         contrast_names=contrast_names,
         mid_contrasts=mid_contrasts,
-        spacer_height=3,
+        spacer_height=4,
         row_height_per_contrast=0.5,
         save_path=str(FIGURES / "fig1_classifier_performance.png"),
     )
@@ -102,26 +100,16 @@ def figure1(tasks, pooled, contrast_names, mid_contrasts):
 
 
 def figure2(behavior, mappings):
-    full = (
-        get_behavior_summary(*behavior.values())
-        .query("contrast in @FOCAL_CONTRAST_LIST")
-        .pipe(reshape_behavioral_summary, mappings)
-        .query("timepoint == @BASELINE")
-        .dropna(subset=["grouping"])
-        .replace(mappings["phenotype_maps"])
-        .replace(GROUPINGS_MAP)
-    )
-    behavior_summary = full.query("grouping != 'KSADS'")
-    ksads_summary = full.query("grouping == 'KSADS'")
+    behavior_summary = focal_behavior_summaries(behavior.values(), mappings)
 
     plot_phenotype_associations(
         summary=behavior_summary,
         task_order=TASK_ORDER,
-        row_labels=FIG2_ROW_LABELS,
+        task_labels=FIG2_TASK_LABELS,
         save_path=str(FIGURES / "fig2_phenotype_associations.png"),
     )
     plt.close("all")
-    return behavior_summary, ksads_summary
+    return behavior_summary
 
 
 def figure3(pooled, filepaths):
@@ -133,8 +121,17 @@ def figure3(pooled, filepaths):
 
     _, axes = plt.subplots(2, 3, figsize=(18, 8))
     for i, (label, feats) in enumerate(zip(FIG3_LABELS, features)):
-        lh, rh, aseg_map, vlim = format_yabplot_data(feats, datapaths)
-        axes[0, i].set_title(label, fontsize=14, fontweight="bold")
+        # weights differ by orders of magnitude between tasks (MID's are smallest), so
+        # each map is shown in its own power of ten, named in the title; otherwise the
+        # color bar's two-decimal labels read 0.00. Rescaling alone leaves the colors
+        # unchanged, so the color range is capped at a quantile of |weight|: a single peak
+        # ROI would otherwise push every other region to the white middle of the map
+        exp = power_of_ten(robust_vlim(feats, FIG3_VLIM_QUANTILE))
+        scaled = feats / 10.0**exp
+        lh, rh, aseg_map, _ = format_yabplot_data(scaled, datapaths)
+        vlim = robust_vlim(scaled, FIG3_VLIM_QUANTILE)
+        unit = rf"Haufe weight ($\times 10^{{{exp}}}$)" if exp else "Haufe weight"
+        axes[0, i].set_title(f"{label}\n{unit}", fontsize=14, fontweight="bold")
         generate_yabplot_collage(
             lh,
             rh,
@@ -168,29 +165,21 @@ def figure4(tasks):
 
 
 def figure5(filepaths, mappings, parameters):
-    """Subtype / neural-signature concordance, from slurm/fit_subtypes.py output.
+    """Performance and signature-score trajectories, with within- and between-person
+    coefficients from fit_concordance.py.
 
-    Column order matches the concordance narrative (MID, SST, EN-Back).
+    Task order matches the concordance narrative (MID, SST, EN-Back).
     """
-    subtype_dir = Path(filepaths["subtype_model_path"])
-    subtype_data = []
-    for task_name in ["mid", "sst", "nback"]:
-        with open(subtype_dir / f"{task_name}.pkl", "rb") as f:
-            subtype_data.append(pickle.load(f))
-
     plot_concordance(
-        subtype_data, mappings, parameters, save_path=str(FIGURES / "fig5_concordance.png")
+        load_concordance(filepaths),
+        mappings,
+        wave_labels=parameters["timepoint_names"],
+        save_path=str(FIGURES / "fig5_concordance.png"),
     )
     plt.close("all")
 
-    # Supplement – KMeans cluster-selection diagnostics (elbow / silhouette / ARI)
-    plot_subtype_diagnostics(
-        subtype_data, mappings, save_path=str(FIGURES / "figS_subtype_diagnostics.png")
-    )
-    plt.close("all")
 
-
-def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names):
+def tables(tasks, pooled, summary, behavior_summary, contrast_names):
     task_objects = {"EN-Back": tasks["nback"], "SST": tasks["sst"], "MID": tasks["mid"]}
     compute_sample_size_table(task_objects).to_csv(str(FIGURES / "table1_sample_sizes.csv"))
 
@@ -207,10 +196,6 @@ def tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_nam
 
     make_behavioral_table(behavior_summary).to_csv(
         str(FIGURES / "table4_behavioral_associations.csv")
-    )
-
-    format_logistic_table(ksads_summary).replace(contrast_names).to_csv(
-        str(FIGURES / "table_ksads_logistic.csv"), index=False
     )
 
 
@@ -230,7 +215,7 @@ def main():
     print("Figure 1...")
     summary = figure1(tasks, pooled, contrast_names, mid_contrasts)
     print("Figure 2...")
-    behavior_summary, ksads_summary = figure2(behavior, mappings)
+    behavior_summary = figure2(behavior, mappings)
     print("Figure 3...")
     figure3(pooled, filepaths)
     print("Figure 4...")
@@ -238,7 +223,7 @@ def main():
     print("Figure 5...")
     figure5(filepaths, mappings, parameters)
     print("Tables...")
-    tables(tasks, pooled, summary, behavior_summary, ksads_summary, contrast_names)
+    tables(tasks, pooled, summary, behavior_summary, contrast_names)
     print("done")
 
 

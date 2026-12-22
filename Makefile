@@ -57,22 +57,28 @@ register_kernel:
 ## Render the Quarto website using the uv venv
 .PHONY: render
 render:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto/
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render reports/quarto/
 
 ## Preview the Quarto website using the uv venv
 .PHONY: preview
 preview:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview quarto/
+	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview reports/quarto/
 
 ## Render the paper companion website (two-page standalone site)
 .PHONY: render_paper
 render_paper:
 	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto_paper/
 
-## Render supplement.qmd to PDF (output: quarto/progress/supplement.pdf)
+## Write supplement tables as .tex files to reports/supplement/
 .PHONY: supplement
 supplement:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto_paper/_supplement.qmd --to pdf
+	cd slurm && uv run python produce_supplement_tables.py
+
+## Write reports/results_summary.md and the manuscript's numbers (reports/supplement/numbers.tex)
+.PHONY: summary
+summary:
+	cd slurm && uv run python produce_results_summary.py
+
 
 
 

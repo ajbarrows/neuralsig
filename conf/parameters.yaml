@@ -71,27 +71,31 @@ contrast_names:
     "lpf-lnf": "Loss Pos. vs. Neg. Feedback"
     "rpf-rnf": "Reward Pos. vs. Neg. Feedback"
 
-# Task-performance subtype analysis (see brain_signature/subtypes.py).
-# One focal contrast + performance phenotype per task; subtypes are KMeans
-# clusters on the phenotype's longitudinal trajectory. higher_is_better marks
-# whether a larger metric value = better performance (accuracy) vs worse (RT).
-subtype_config:
+# Task performance vs. signature scores (see brain_signature/concordance.py).
+# One focal contrast + performance phenotype per task, fit as a within-between mixed model
+# (within- and between-person performance effects, adjusted for visit, age, motion, sex and
+# site). higher_is_better marks whether a larger metric value = better performance
+# (accuracy) vs worse (RT); worse-is-higher measures are flipped.
+concordance_config:
   nback:
     contrast: "2b-0b"
     phenotype: "2b_acc"
-    n_clusters: 3
     higher_is_better: true
   sst:
-    contrast: "is-cg"
+    contrast: "cs-cg"
     phenotype: "issrt"
-    n_clusters: 3
     higher_is_better: false
   mid:
     contrast: "ra-na"
+    # Mean RT on rewarded hits. The reward-speeding alternative
+    # (reward_minus_neutral_positive_mrt, derived below) was tried on Dec 15, 2026:
+    # its within-person correlation with the signature score was near 0.
     phenotype: "reward_positive_mrt"
-    n_clusters: 3
     higher_is_better: false
-subtype_ari_ks: [3, 4, 5]
+
+# Phenotypes computed from task_specific_behavioral columns: name -> [a, b], a - b.
+derived_phenotypes:
+  reward_minus_neutral_positive_mrt: ["reward_positive_mrt", "neutral_positive_mrt"]
 
 nback_contrasts:
   - ['2b', '0b']
@@ -108,10 +112,13 @@ scopes: {
   'run2': '_run2_'
 }
 
+# Covariates of the behavioral association models. 'motion' is the task's own mean head
+# motion ({task}_motion in mappings.yaml), resolved by model.behavioral_covariates().
 behavioral_covars:
   - 'age'
   - 'sex'
   - 'site'
+  - 'motion'
 
 sst_behavioral_targets:
  - 'issrt'

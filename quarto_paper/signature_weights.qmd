@@ -1,0 +1,49 @@
+---
+title: "Neural Signature Weights"
+---
+
+Haufe-transformed neural signature weights for every region and contrast, from the pooled
+model (all timepoints), fit on the training split. Positive weights indicate greater
+activation in the first condition of the contrast (e.g. reward anticipation in *Reward
+Ant. vs. Neutral*). Regions are Destrieux cortical parcels and ASEG subcortical structures;
+(L) and (R) mark the hemisphere.
+
+Weights differ in scale by several orders of magnitude across contrasts, so each column is
+divided by the power of ten shown in its header (×10⁻⁴ means the true weight is the shown
+value × 10⁻⁴). The CSV downloads contain the unscaled weights.
+
+```{python}
+#| echo: false
+from display_functions import display_signature_weights
+```
+
+::: {.panel-tabset}
+
+## EN-Back
+
+[Download unscaled weights (CSV)](reports/supplement/signature_weights_nback.csv)
+
+```{python}
+#| echo: false
+display_signature_weights("nback")
+```
+
+## SST
+
+[Download unscaled weights (CSV)](reports/supplement/signature_weights_sst.csv)
+
+```{python}
+#| echo: false
+display_signature_weights("sst")
+```
+
+## MID
+
+[Download unscaled weights (CSV)](reports/supplement/signature_weights_mid.csv)
+
+```{python}
+#| echo: false
+display_signature_weights("mid")
+```
+
+:::

@@ -1,3 +1,6 @@
+import textwrap
+import warnings
+
 import BPt as bp
 import matplotlib
 from matplotlib.cm import ScalarMappable
@@ -20,8 +23,11 @@ from brain_signature.brain_plots import (
     add_col_colorbar,
     format_yabplot_data,
     generate_yabplot_collage,
+    power_of_ten,
+    render_yabplot_images,
+    stack_images,
 )
-from brain_signature.model import BaseTask, BehaviorModel, LongModel
+from brain_signature.model import BaseTask, BehaviorModel, LongModel, split_fingerprint
 
 
 def get_best_model(res: bp.EvalResults, metric="roc_auc"):
@@ -548,7 +554,7 @@ def reshape_behavioral_plot_summary(
 
 def make_behavioral_plot(model: BehaviorModel, summary: pd.DataFrame, mappings: dict):
 
-    groups = {k: v for k, v in mappings["behavioral"].items() if k != "ksads"}
+    groups = dict(mappings["behavioral"])
 
     # look for task-specific behavioral
     task_groups = mappings["task_specific_behavioral"]
@@ -673,7 +679,7 @@ def make_behavioral_plot_combined(
 ):
     """One column per timepoint (Baseline → Year 6 → Pooled) version of make_behavioral_plot."""
 
-    groups = {k: v for k, v in mappings["behavioral"].items() if k != "ksads"}
+    groups = dict(mappings["behavioral"])
     task_groups = mappings["task_specific_behavioral"]
     if model.task_name in task_groups:
         groups["task_behavior"] = task_groups[model.task_name]
@@ -1074,6 +1080,31 @@ def assemble_neuralsig(model: BaseTask, timepoint: str) -> pd.DataFrame:
     return nsig
 
 
+def check_sensitivity_split(model: BaseTask, timepoint: str, sensitivity: pd.DataFrame) -> bool:
+    """Warn unless every contrast's subsamples came from the reference model's training split."""
+    if "split_fingerprint" not in sensitivity:
+        warnings.warn(
+            "Sensitivity results have no split_fingerprint (made before subsampling was "
+            "restricted to the training split); re-run fit_neuralsig_sensitivity.py.",
+            stacklevel=2,
+        )
+        return False
+
+    ok = True
+    for contrast, fps in sensitivity.groupby("contrast")["split_fingerprint"]:
+        if contrast not in model.contrasts:
+            continue
+        expected = split_fingerprint(model.data[timepoint][contrast]["dataset"])
+        if set(fps.unique()) != {expected}:
+            warnings.warn(
+                f"{model.task_name}/{contrast}: sensitivity subsamples were drawn from a "
+                "different training split than the reference signature.",
+                stacklevel=2,
+            )
+            ok = False
+    return ok
+
+
 def compute_sensitivity_correlation(
     model: BaseTask, timepoint: str, sensitivity: pd.DataFrame
 ) -> pd.DataFrame:
@@ -1089,8 +1120,12 @@ def compute_sensitivity_correlation(
     distinct from the across-run/across-timepoint reliability in
     BaseTask.compute_iccs().
 
+    Subsamples should be drawn from the same training split the reference
+    signature was refit on; a warning is raised if the recorded split differs.
+
     Returns a DataFrame with columns ['contrast', 'n', 'repeat', 'r'].
     """
+    check_sensitivity_split(model, timepoint, sensitivity)
     idx = ["feature", "timepoint", "task", "contrast"]
 
     joined = (
@@ -1120,48 +1155,60 @@ def plot_sensitivity_correlation(
         parameters: Loaded parameters.yaml (contrast_names[task_name]).
         mappings: Loaded mappings.yaml (task_name_map[task_name]).
     """
-    g = sns.FacetGrid(data=sens_plot, col="contrast", col_wrap=4)
-    g.map_dataframe(sns.lineplot, x="n", y="r")
+    # sized for legibility: larger facets, fonts and lines than seaborn's defaults
+    with sns.plotting_context("notebook", font_scale=1.4):
+        g = sns.FacetGrid(data=sens_plot, col="contrast", col_wrap=4, height=4, aspect=1.15)
+        g.map_dataframe(sns.lineplot, x="n", y="r", linewidth=2.5)
 
-    label_map = parameters["contrast_names"][task_name]
-    for col_val, ax in g.axes_dict.items():
-        ax.set_title(label_map.get(col_val, col_val))
+        label_map = parameters["contrast_names"][task_name]
+        for col_val, ax in g.axes_dict.items():
+            title = label_map.get(col_val, col_val)
+            ax.set_title("\n".join(textwrap.wrap(title, 28)), fontsize=16, fontweight="bold")
+            ax.tick_params(labelsize=13)
+            ax.grid(axis="y", alpha=0.3)
 
-        sub = sens_plot[sens_plot["contrast"] == col_val]
-        zoom = sub[sub["n"].between(0, 1100)]
+            sub = sens_plot[sens_plot["contrast"] == col_val]
+            zoom = sub[sub["n"].between(0, 1100)]
 
-        axins = inset_axes(
-            ax,
-            width="40%",
-            height="40%",
-            bbox_to_anchor=(0, 0.15, 1, 1),
-            bbox_transform=ax.transAxes,
-            loc="lower right",
-        )
-        sns.lineplot(data=zoom, x="n", y="r", ax=axins)
-        axins.set_ylim(0.8, 1.0)
-        axins.set_xlabel("")
-        axins.set_ylabel("")
-        axins.tick_params(labelsize=6)
-
-        sub = sub.sort_values("n")
-        cross = sub[sub["r"] >= 0.9]
-        if not cross.empty:
-            n_cross = cross["n"].iloc[0]
-            ax.axvline(n_cross, color="gray", linestyle="--", linewidth=1)
-            ax.text(
-                n_cross,
-                0.02,
-                f" n={n_cross:.0f}",
-                transform=ax.get_xaxis_transform(),
-                ha="left",
-                va="bottom",
-                fontsize=7,
-                color="gray",
+            axins = inset_axes(
+                ax,
+                width="45%",
+                height="45%",
+                bbox_to_anchor=(0, 0.15, 1, 1),
+                bbox_transform=ax.transAxes,
+                loc="lower right",
             )
-            axins.axvline(n_cross, color="gray", linestyle="--", linewidth=1)
+            sns.lineplot(data=zoom, x="n", y="r", ax=axins, linewidth=2)
+            axins.set_ylim(0.8, 1.0)
+            axins.set_xlabel("")
+            axins.set_ylabel("")
+            axins.tick_params(labelsize=10)
 
-    g.set_axis_labels("Number of Participants", "Correlation with Full Signature (r)")
+            sub = sub.sort_values("n")
+            cross = sub[sub["r"] >= 0.9]
+            if not cross.empty:
+                n_cross = cross["n"].iloc[0]
+                ax.axvline(n_cross, color="dimgray", linestyle="--", linewidth=1.5)
+                ax.text(
+                    n_cross,
+                    0.02,
+                    f" n={n_cross:.0f}",
+                    transform=ax.get_xaxis_transform(),
+                    ha="left",
+                    va="bottom",
+                    fontsize=13,
+                    fontweight="bold",
+                    color="dimgray",
+                )
+                axins.axvline(n_cross, color="dimgray", linestyle="--", linewidth=1.5)
+
+        g.set_axis_labels("Number of participants", "Correlation with full signature (r)")
+        for ax in g.axes.flat:
+            ax.xaxis.label.set_size(15)
+            ax.yaxis.label.set_size(15)
+        with warnings.catch_warnings():  # the insets aren't tight_layout-compatible; harmless
+            warnings.simplefilter("ignore", UserWarning)
+            g.tight_layout()
 
     return g
 
@@ -1232,8 +1279,9 @@ def plot_reversal_proportions(props: pd.DataFrame, cmap=plt.cm.tab10):
     colors = dict(zip(combos, cmap(np.linspace(0, 1, len(combos)))))
 
     fig, axes = plt.subplots(1, len(tasks), figsize=(4 * len(tasks), 5), sharey=True)
+    axes = np.atleast_1d(axes)
 
-    for ax, task in zip(np.atleast_1d(axes), tasks):
+    for ax, task in zip(axes, tasks):
         pivot = (
             props[props["task"] == task]
             .pivot(index="contrast", columns="combo", values="proportion")
@@ -1254,8 +1302,135 @@ def plot_reversal_proportions(props: pd.DataFrame, cmap=plt.cm.tab10):
     sns.despine()
 
     fig.subplots_adjust(top=0.85)
-    fig.suptitle("Participants with Neural Siganture Scores < 0")
+    fig.suptitle("Participants with Neural Signature Scores < 0")
     return fig, axes
+
+
+def plot_reversal_group_maps(
+    maps: pd.DataFrame,
+    summary: pd.DataFrame,
+    datapaths: PolydataPaths,
+    aseg_atlas_path: str,
+    title: str | None = None,
+    scale=3,
+    panel_width: float = 4.0,
+):
+    """Brain maps per reversal group: Haufe (top row) and activation (bottom row).
+
+    maps and summary are one (task, timepoint, contrast) slice of
+    reversals.explore_reversals(). Each row shares a symmetric color scale; the Haufe row is
+    shown in a power of ten, named on its color bar. Each panel is one image (cortical views
+    over subcortical), so every panel has the same shape; groups too small to map (all-NaN)
+    get a blank panel of that shape, keeping titles and rows aligned.
+    """
+    groups = list(summary["group"])
+    n_by_group = summary.set_index("group")["n"]
+    rows = [("haufe", "Within-group Haufe"), ("activation", "Avg. Activation (Cohen's d)")]
+
+    # render every panel first: the figure is sized from the images' shape
+    panels, scales = {}, {}
+    for name, label in rows:
+        wide = maps[maps["map"] == name].pivot(index="feature", columns="group", values="value")
+        exp = power_of_ten(wide.to_numpy()) if name == "haufe" and wide.notna().any().any() else 0
+        wide = wide / 10.0**exp
+        absmax = np.nanmax(np.abs(wide.to_numpy())) if wide.notna().any().any() else 1.0
+        vlim = (-absmax, absmax)
+        unit = rf" ($\times 10^{{{exp}}}$)" if exp else ""
+        scales[name] = (vlim, label + unit)
+        for group in groups:
+            features = wide[group].dropna() if group in wide else pd.Series(dtype=float)
+            if features.empty:
+                panels[name, group] = None
+                continue
+            lh, rh, aseg_map, _ = format_yabplot_data(features, datapaths)
+            panels[name, group] = stack_images(
+                render_yabplot_images(
+                    lh,
+                    rh,
+                    aseg_map,
+                    vlim,
+                    scale=scale,
+                    aseg_atlas_path=aseg_atlas_path,
+                    surpress_scalar_bar=True,
+                )
+            )
+
+    drawn = [img for img in panels.values() if img is not None]
+    shape = (
+        (max(i.shape[0] for i in drawn), max(i.shape[1] for i in drawn), drawn[0].shape[2])
+        if drawn
+        else (400, 1000, 3)
+    )
+    panel_height = panel_width * shape[0] / shape[1]
+
+    title_space = 1.3 if title is not None else 0.8  # group titles (+ suptitle), inches
+    fig_height = 2 * panel_height + 0.4 + title_space
+    fig = plt.figure(figsize=(panel_width * len(groups) + 1.2, fig_height))
+    outer = GridSpec(
+        2,
+        len(groups) + 1,
+        figure=fig,
+        hspace=0.4 / panel_height,
+        wspace=0.08,
+        width_ratios=[1] * len(groups) + [0.12],
+        top=1 - title_space / fig_height,
+        bottom=0.02,
+        left=0.04,
+        right=0.98,
+    )
+
+    for r, (name, label) in enumerate(rows):
+        vlim, cbar_label = scales[name]
+        for c, group in enumerate(groups):
+            ax = fig.add_subplot(outer[r, c])
+            img = panels[name, group]
+            if img is None:
+                ax.imshow(np.full(shape, 255, dtype=np.uint8))
+                ax.text(
+                    0.5,
+                    0.5,
+                    "too few participant-visits to map",
+                    ha="center",
+                    va="center",
+                    fontsize=10,
+                    color="grey",
+                    transform=ax.transAxes,
+                )
+            else:
+                # pad to the common panel shape, so every axes gets the same box
+                pad = np.full(shape, 255, dtype=img.dtype)
+                top, left = (shape[0] - img.shape[0]) // 2, (shape[1] - img.shape[1]) // 2
+                pad[top : top + img.shape[0], left : left + img.shape[1]] = img[..., : shape[2]]
+                ax.imshow(pad)
+            ax.set_axis_off()
+            if r == 0:
+                ax.set_title(f"{group}\nn = {n_by_group[group]}", fontsize=11)
+            if c == 0:
+                ax.text(
+                    -0.04,
+                    0.5,
+                    label,
+                    rotation=90,
+                    ha="right",
+                    va="center",
+                    fontsize=12,
+                    fontweight="semibold",
+                    transform=ax.transAxes,
+                )
+
+        add_col_colorbar(
+            fig,
+            fig.add_subplot(outer[r, len(groups)]),
+            vlim,
+            "coolwarm",
+            cbar_label,
+            shrink=0.8,
+            width_scale=0.35,
+        )
+
+    if title is not None:
+        fig.suptitle(title, fontsize=16, y=1 - 0.25 / fig_height, va="top")
+    return fig
 
 
 def plot_structural_correlation(

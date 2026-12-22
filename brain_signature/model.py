@@ -7,6 +7,7 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+import hashlib
 from itertools import product
 from pathlib import Path
 import pickle
@@ -19,12 +20,13 @@ from joblib import Parallel, delayed
 import numpy as np
 import pandas as pd
 from pyrelimri.icc import sumsq_icc
-from scipy.stats import zscore
+from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import OneHotEncoder
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
 from brain_signature.data import strip_names
+from brain_signature.family_lme import fit_family_lme
 
 
 def haufe_transform(X, y_pred, chunk_size=10000):
@@ -47,10 +49,105 @@ def haufe_transform(X, y_pred, chunk_size=10000):
         return result / n
 
 
-def subsample_participants(dataset: bp.Dataset, n: int, random_state) -> bp.Dataset:
-    """Restrict a bp.Dataset to a random subset of n unique src_subject_id values."""
+# Every split (train/test, outer CV, inner param-search CV) keeps whole families
+# together, and so each participant's rows too. BPt treats each index row
+# (src_subject_id, eventname, cond) as its own "subject"; without grouping, a
+# participant's condition rows (and pooled timepoints), or siblings, can land on
+# opposite sides of a split.
+GROUP_COL = "split_group"
+
+
+def group_strategy() -> bp.CVStrategy:
+    """CV strategy that keeps each GROUP_COL value (a family) within one fold."""
+    return bp.CVStrategy(groups=GROUP_COL)
+
+
+def add_split_groups(ds: bp.Dataset, family: pd.Series | None = None) -> bp.Dataset:
+    """Add GROUP_COL as a categorical non-input column: each row's family ID.
+
+    family maps src_subject_id -> family_id. Participants missing from it become
+    their own family. Without family (older pickles), groups are participants.
+    Does nothing if the column already exists.
+    """
+    if GROUP_COL in list(ds):
+        return ds
+
+    subjects = pd.Series(ds.index.get_level_values("src_subject_id"), index=ds.index)
+    if family is None:
+        groups = subjects
+    else:
+        groups = subjects.map(family)
+        missing = groups.isna()
+        if missing.any():
+            logger.info(
+                f"{subjects[missing].nunique()} participants have no family ID; "
+                "each is treated as its own family"
+            )
+        groups = groups.where(~missing, "solo_" + subjects)
+
+    ds[GROUP_COL] = groups.astype(str).to_numpy()
+    ds.set_role(GROUP_COL, "non input", inplace=True)
+    ds.ordinalize(GROUP_COL, inplace=True)
+    return ds
+
+
+def split_group_labels(ds: bp.Dataset) -> pd.Series:
+    """Each row's family ID as a string (GROUP_COL is stored ordinalized)."""
+    codes = ds[GROUP_COL]
+    encoder = ds.encoders.get(GROUP_COL) if ds.encoders else None
+    labels = codes.map(encoder) if encoder else codes
+    return labels.astype(str)
+
+
+def is_test_family(families: pd.Series, test_prop: float = 0.2, seed: int = 42) -> np.ndarray:
+    """Fixed train/test assignment of families, shared by every dataset.
+
+    Each family ID is hashed (with the seed) to a number in [0, 1); families below
+    test_prop are test families. The assignment depends only on the family ID, so a
+    family is on the same side of the split for every task, timepoint, contrast and
+    pooled or complete-case model: there is one held-out set for the whole study.
+    """
+
+    def unit(family: str) -> float:
+        digest = hashlib.sha256(f"{seed}:{family}".encode()).digest()
+        return int.from_bytes(digest[:8], "big") / 2**64
+
+    return np.array([unit(f) < test_prop for f in families.astype(str)])
+
+
+def class_1_index(estimator) -> int:
+    """Column of predict_proba for condition_1 (binarize() maps condition_1 -> 1)."""
+    return list(estimator.classes_).index(1)
+
+
+def train_participants(dataset: bp.Dataset) -> pd.Index:
+    """Unique src_subject_id values in the dataset's training split (all, if no split)."""
+    if dataset._get_test_subjects() is None:
+        return dataset.index.get_level_values("src_subject_id").unique()
+    return pd.Index(sorted({i[0] for i in dataset.train_subjects}), name="src_subject_id")
+
+
+def split_fingerprint(dataset: bp.Dataset) -> str:
+    """Short, stable hash of the training participants; identifies a train/test split."""
+    ids = "\n".join(sorted(map(str, train_participants(dataset))))
+    return hashlib.sha1(ids.encode()).hexdigest()[:12]
+
+
+def subsample_participants(
+    dataset: bp.Dataset, n: int, random_state, pool: str = "all"
+) -> bp.Dataset:
+    """Restrict a bp.Dataset to a random subset of n unique src_subject_id values.
+
+    pool="train" draws only from the training split, matching the refit signature,
+    which is fit on the training split; pool="all" draws from every participant.
+    """
     rng = np.random.default_rng(random_state)
-    subjects = dataset.index.get_level_values("src_subject_id").unique()
+    if pool == "train":
+        subjects = train_participants(dataset)
+    elif pool == "all":
+        subjects = dataset.index.get_level_values("src_subject_id").unique()
+    else:
+        raise ValueError(f"pool must be 'train' or 'all', not {pool!r}")
     chosen = rng.choice(subjects, size=n, replace=False)  # noqa: F841 (used in .query string)
     return dataset.query("src_subject_id in @chosen")
 
@@ -72,6 +169,14 @@ class BaseTask:
         self.model_results = {}  # {timepoint: {contrast: results}}
         self.neural_signature = {}
         self.icc = {}
+        self.refit_models = {}  # {timepoint: {contrast: {"estimator", "scope"}}}
+        # "refit": Haufe map from a model refit on the full training set, out-of-fold
+        # prediction scores. "best_fold": legacy (best CV fold for both). Pickles made
+        # before this attribute existed fall back to "best_fold".
+        self.signature_method = "refit"
+        # which diff scores every downstream analysis uses: "refit" (the training-split
+        # refit; see compute_scoring_checks for why) or "oof" (out-of-fold CV models)
+        self.score_source = "refit"
         self.complete_cases = complete_cases
         self.pool_timepoints = pool_timepoints
 
@@ -125,7 +230,18 @@ class BaseTask:
 
         return scopes
 
-    def _prepare_data(self, df, covars, targets=["condition"]):
+    def _load_family(self, filepaths) -> pd.Series:
+        """src_subject_id -> family_id, written by data.load_family_ids()."""
+        path = filepaths.get("family")
+        if path is None or not Path(path).exists():
+            raise FileNotFoundError(
+                f"Family IDs not found at {path!r}. Run brain_signature/data.py "
+                "(load_family_ids) first: splits are grouped by family so siblings never "
+                "fall on both sides of a split."
+            )
+        return pd.read_parquet(path)["family_id"]
+
+    def _prepare_data(self, df, covars, family=None, targets=["condition"]):
         # need to uniquely index a `bp.Dataset` object
         idx = ["src_subject_id", "eventname", "cond"]
         df = df.reset_index().set_index(idx)
@@ -138,6 +254,7 @@ class BaseTask:
             ds.add_scope(v, k, inplace=True)
 
         ds.ordinalize(["scanner", "site"], inplace=True)
+        add_split_groups(ds, family)
 
         return {"dataset": ds.dropna(), "scopes": scopes}
 
@@ -158,14 +275,19 @@ class BaseTask:
         self.ids = ids
 
     def set_test_split(self, test_prop=0.2, random_state=42):
-
+        """Hold out the same families in every dataset (see is_test_family)."""
         for timepoint in self.timepoints:
             for contrast in self.contrasts.keys():
                 print(f"Splitting {timepoint}/{contrast}")
 
-                self.data[timepoint][contrast]["dataset"].set_test_split(
-                    test_prop, random_state=random_state, inplace=True
-                )
+                ds = add_split_groups(self.data[timepoint][contrast]["dataset"])
+                test = is_test_family(split_group_labels(ds), test_prop, random_state)
+                if not test.any() or test.all():
+                    raise ValueError(
+                        f"{timepoint}/{contrast}: the fixed family split leaves no "
+                        f"{'test' if not test.any() else 'training'} participants"
+                    )
+                ds.set_test_split(subjects=ds.index[test], inplace=True)
 
     def _load(self, condition, filepaths, timepoint=None):
 
@@ -186,6 +308,7 @@ class BaseTask:
 
     def _load_data(self, filepaths, complete_cases=False, pool_timepoints=False):
         covars = self._load_covars(filepaths)
+        family = self._load_family(filepaths)
 
         image = f"imgincl_{self.task_name}_include"  # includes behavior
         # behavior = f'include_{self.task_name}_behavior'
@@ -256,7 +379,7 @@ class BaseTask:
                         .pipe(binarize, cond1, cond0)
                     )
 
-                    self.data[timepoint][key] = self._prepare_data(df, covars)
+                    self.data[timepoint][key] = self._prepare_data(df, covars, family=family)
 
             if complete_cases:
                 self.find_complete_cases()
@@ -275,7 +398,7 @@ class BaseTask:
                     .pipe(ensure_unique, cond1, cond0)
                     .pipe(binarize, cond1, cond0)
                 )
-                self.data["pooled"][key] = self._prepare_data(df, covars)
+                self.data["pooled"][key] = self._prepare_data(df, covars, family=family)
                 self.model_results["pooled"][key] = None
 
         self.set_test_split()
@@ -308,7 +431,7 @@ class BaseTask:
         # param_search = bp.ParamSearch(
         #     "HammersleySearch", n_iter=100, cv=bp.CV(splits=5, n_repeats=5)
         # )
-        param_search = bp.ParamSearch()
+        param_search = bp.ParamSearch(cv=bp.CV(splits=3, cv_strategy=group_strategy()))
         # Then define full pipeline
         pipe = bp.Pipeline([scaler, ohe_tr, resid_tr, enet], param_search=param_search)
         # pipe = bp.Pipeline([scaler, ohe_tr, enet], param_search=param_search)
@@ -330,7 +453,7 @@ class BaseTask:
 
         dataset, scopes = self.data[timepoint][contrast].values()
         pipe = self._define_regression_pipeline(dataset, scopes)
-        cv = bp.CV(splits=5, n_repeats=1)
+        cv = bp.CV(splits=5, n_repeats=1, cv_strategy=group_strategy())
         ps = bp.ProblemSpec(n_jobs=n_jobs, random_state=random_state)
 
         compare_scopes = []
@@ -373,6 +496,54 @@ class BaseTask:
             if save_intermediate:
                 self._save_model(timepoint, contrast, filepaths)
 
+    def fit_refit_models(
+        self,
+        scopes: tuple = ("both", "run1", "run2"),
+        n_jobs: int = 1,
+        random_state: int = 42,
+        overwrite: bool = False,
+    ):
+        """Refit each timepoint x contrast x scope pipeline once on all training participants.
+
+        The cross-validated fits (fit_all_models) estimate out-of-sample performance;
+        this single refit, tuned by the same grouped inner CV, gives the neural signature
+        (Haufe map, "both" scope) and, by default, every participant's diff score. The
+        run1/run2 refits score the runs separately for the run-to-run ICCs. The test split
+        is held out. Existing refits are kept unless overwrite=True.
+        """
+        self.refit_models = getattr(self, "refit_models", {}) or {}
+        for timepoint, contrast in product(self.timepoints, self.contrasts):
+            fits = self._refit_scopes(timepoint, contrast)
+            for scope in scopes:
+                if scope in fits and not overwrite:
+                    continue
+                print(f"Refitting {self.task_name}/{timepoint}/{contrast}/{scope} on training set")
+                fits[scope], _ = self.fit_single_model(
+                    timepoint,
+                    contrast,
+                    scope=scope,
+                    n_jobs=n_jobs,
+                    random_state=random_state,
+                    subjects="train",
+                )
+            self.refit_models.setdefault(timepoint, {})[contrast] = fits
+
+    def _refit_scopes(self, timepoint: str, contrast: str) -> dict:
+        """{scope: estimator} of existing refits; reads the older single-refit layout too."""
+        entry = (getattr(self, "refit_models", {}) or {}).get(timepoint, {}).get(contrast, {})
+        if "estimator" in entry:  # pickles from before per-scope refits
+            return {entry["scope"]: entry["estimator"]}
+        return dict(entry)
+
+    def refit_estimator(self, timepoint: str, contrast: str, scope: str = "both"):
+        """The training-split refit for one timepoint x contrast x scope."""
+        try:
+            return self._refit_scopes(timepoint, contrast)[scope]
+        except KeyError as e:
+            raise RuntimeError(
+                f"No {scope} refit for {timepoint}/{contrast}; run fit_refit_models() first."
+            ) from e
+
     def fit_single_model(
         self,
         timepoint: str,
@@ -381,6 +552,7 @@ class BaseTask:
         scope: str = "both",
         n_jobs: int = 1,
         random_state: int = 42,
+        subjects: str = "all",
     ):
         """Fit a single hyperparameter-tuned model on the whole (sub-sampled) dataset.
 
@@ -399,12 +571,15 @@ class BaseTask:
             scope: Data scope to fit on. Defaults to 'both'.
             n_jobs: Passed to bp.ProblemSpec.
             random_state: Passed to bp.ProblemSpec and used to seed the inner param search.
+            subjects: BPt subjects to fit on: "all" (default, used by the sensitivity
+                analysis) or "train" (the refit signature; excludes the test split).
 
         Returns:
             Tuple of (fitted estimator, X) where X is the feature matrix fit on.
         """
         default_dataset, scopes = self.data[timepoint][contrast].values()
         dataset = default_dataset if dataset is None else dataset
+        add_split_groups(dataset)  # older pickled datasets predate the group column
 
         pipe_spec = self._define_regression_pipeline(dataset, scopes)
         # ps.scope must match the columns we actually extract below (dataset[[scope,
@@ -424,7 +599,7 @@ class BaseTask:
         estimator = get_pipeline(pipe_spec, ps, dataset)
 
         ds = dataset[[scope, "target"]]
-        X, y = ds.get_Xy()
+        X, y = ds.get_Xy(subjects=subjects)
 
         estimator.fit(X, y)
         return estimator, X
@@ -442,8 +617,7 @@ class BaseTask:
         # column for class 1 (condition_1) explicitly rather than assuming
         # column order, keeping this oriented condition_1 - condition_0 like
         # _get_predictions() and get_avg_activation().
-        class_1_idx = list(estimator.classes_).index(1)
-        y_pred = estimator.predict_proba(X)[:, class_1_idx]
+        y_pred = estimator.predict_proba(X)[:, class_1_index(estimator)]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         return pd.Series(haufe_features, index=[x.replace("_all", "") for x in X.columns])
 
@@ -605,8 +779,7 @@ class BaseTask:
         # column for class 1 (condition_1) explicitly rather than assuming
         # column order, keeping this oriented condition_1 - condition_0 like
         # _get_predictions() and get_avg_activation().
-        class_1_idx = list(eval_model.classes_).index(1)
-        y_pred = eval_model.predict_proba(X)[:, class_1_idx]
+        y_pred = eval_model.predict_proba(X)[:, class_1_index(eval_model)]
         haufe_features = haufe_transform(np.asarray(X), y_pred)
         haufe_features = pd.Series(
             haufe_features, index=[x.replace("_all", "") for x in X.columns]
@@ -629,7 +802,183 @@ class BaseTask:
 
         return processed_coefs, haufe_features, predictions
 
-    def compute_neural_signature(self, scope="both"):
+    def get_oof_predictions(
+        self, res, scope: str, condition_1: str, condition_0: str
+    ) -> Tuple[pd.DataFrame, pd.Series]:
+        """Prediction scores where no participant is scored by a model that saw them.
+
+        Training participants are scored by the CV fold model that held them out
+        (averaged over folds if CV is repeated). Participants outside every
+        validation fold (the test split) are scored by the mean of all fold models.
+        Requires participant-grouped CV, so both of a participant's condition rows
+        are held out by the same fold.
+
+        Returns:
+            (predictions, source): predictions has the same shape as
+            _get_predictions() (one column per condition plus "diff");
+            source maps (src_subject_id, eventname) -> "oof" or "test".
+        """
+        X, _ = res._dataset[[scope, "target"]].get_Xy()
+        total = pd.Series(0.0, index=X.index)
+        count = pd.Series(0, index=X.index)
+
+        for estimator, val in zip(res.estimators, res.val_subjects):
+            mask = X.index.isin(list(val))
+            if mask.any():
+                proba = estimator.predict_proba(X[mask])[:, class_1_index(estimator)]
+                total[mask] += proba
+                count[mask] += 1
+
+        unseen = (count == 0).to_numpy()
+        if unseen.any():
+            total[unseen] = np.mean(
+                [est.predict_proba(X[unseen])[:, class_1_index(est)] for est in res.estimators],
+                axis=0,
+            )
+            count[unseen] = 1
+
+        preds = self._pivot_diff(total / count, condition_1, condition_0)
+
+        source = (
+            pd.Series(unseen, index=X.index)
+            .groupby(["src_subject_id", "eventname"])
+            .max()
+            .map({True: "test", False: "oof"})
+            .rename("source")
+        )
+        return preds, source
+
+    @staticmethod
+    def _pivot_diff(proba: pd.Series, condition_1: str, condition_0: str) -> pd.DataFrame:
+        """Row-level P(condition_1) -> one row per participant-visit, plus diff = c1 - c0."""
+        colname = f"pred_{condition_1}"
+        preds = (
+            proba.rename(colname)
+            .reset_index()
+            .pivot(index=["src_subject_id", "eventname"], columns="cond", values=colname)
+        )
+        preds["diff"] = preds[condition_1] - preds[condition_0]
+        return preds
+
+    def get_refit_predictions(
+        self,
+        timepoint: str,
+        contrast: str,
+        condition_1: str,
+        condition_0: str,
+        scope: str = "both",
+    ) -> pd.DataFrame:
+        """Every participant scored by the training-split refit (in-sample for training).
+
+        Same shape as get_oof_predictions(). compute_scoring_checks() shows how closely
+        these agree with out-of-fold scores.
+        """
+        estimator = self.refit_estimator(timepoint, contrast, scope)
+        X, _ = self.data[timepoint][contrast]["dataset"][[scope, "target"]].get_Xy()
+        proba = pd.Series(estimator.predict_proba(X)[:, class_1_index(estimator)], index=X.index)
+        return self._pivot_diff(proba, condition_1, condition_0)
+
+    def get_refit_neural_signature(
+        self, timepoint: str, contrast: str, condition_1: str, condition_0: str
+    ) -> Tuple[pd.Series, float]:
+        """Haufe map from the training-set refit, and the refit's test-set ROC AUC."""
+        scope = "both"
+        estimator = self.refit_estimator(timepoint, contrast, scope)
+        ds = self.data[timepoint][contrast]["dataset"][[scope, "target"]]
+
+        X_train, _ = ds.get_Xy(subjects="train")
+        haufe_features = self.get_haufe_features_single_fit(
+            estimator, X_train, condition_1, condition_0
+        )
+
+        test_auc = np.nan
+        if ds._get_test_subjects() is not None and len(ds.test_subjects) > 0:
+            X_test, y_test = ds.get_Xy(subjects="test")
+            if len(np.unique(y_test)) == 2:
+                proba = estimator.predict_proba(X_test)[:, class_1_index(estimator)]
+                test_auc = roc_auc_score(y_test.astype(float), proba)
+
+        return haufe_features, test_auc
+
+    def compute_scoring_checks(self, scope: str = "both") -> pd.DataFrame:
+        """How much it matters that diff scores are out-of-fold rather than from the refit.
+
+        Per timepoint x contrast:
+          - weight stability: correlations among the CV fold models' Haufe maps (each on its
+            own training rows), and of each fold map with the refit map;
+          - score agreement: correlation of out-of-fold and refit diff scores, and the SD
+            ratio refit/out-of-fold (above 1 = refit's in-sample scores more spread out),
+            on the training split (refit in-sample) and the test split (both held out).
+        Summary statistics only. Needs fitted CV models and fit_refit_models().
+        """
+        rows = []
+        for timepoint, (contrast, tag) in product(self.timepoints, self.contrasts.items()):
+            condition_0 = f"{self.task_name}_{tag[1]}"
+            condition_1 = f"{self.task_name}_{tag[0]}"
+            res = self.model_results[timepoint][contrast][scope]
+            X, _ = res._dataset[[scope, "target"]].get_Xy()
+
+            fold_maps = [
+                self.get_haufe_features_single_fit(
+                    est, X[X.index.isin(list(train))], condition_1, condition_0
+                )
+                for est, train in zip(res.estimators, res.train_subjects)
+            ]
+            refit_map, _ = self.get_refit_neural_signature(
+                timepoint, contrast, condition_1, condition_0
+            )
+            fold_r = [a.corr(b) for i, a in enumerate(fold_maps) for b in fold_maps[i + 1 :]]
+            refit_r = [m.corr(refit_map) for m in fold_maps]
+
+            oof, source = self.get_oof_predictions(res, scope, condition_1, condition_0)
+            refit = self.get_refit_predictions(timepoint, contrast, condition_1, condition_0)
+            both = pd.DataFrame(
+                {"oof": oof["diff"], "refit": refit["diff"], "source": source}
+            ).dropna()
+            train, test = both[both["source"] == "oof"], both[both["source"] == "test"]
+
+            rows.append(
+                {
+                    "task": self.task_name,
+                    "timepoint": timepoint,
+                    "contrast": contrast,
+                    "fold_map_r_min": min(fold_r),
+                    "fold_map_r_mean": float(np.mean(fold_r)),
+                    "fold_refit_map_r_min": min(refit_r),
+                    "fold_refit_map_r_mean": float(np.mean(refit_r)),
+                    "score_r_train": train["oof"].corr(train["refit"]),
+                    "score_sd_ratio_train": train["refit"].std() / train["oof"].std(),
+                    "score_r_test": test["oof"].corr(test["refit"]),
+                    "n_train": len(train),
+                    "n_test": len(test),
+                }
+            )
+        self.scoring_checks = pd.DataFrame(rows)
+        return self.scoring_checks
+
+    def _score_source(self) -> str:
+        source = getattr(self, "score_source", "refit")
+        if source not in ("refit", "oof"):
+            raise ValueError(f"Unknown score source {source!r}")
+        return source
+
+    def _signature_method(self, method: str | None = None) -> str:
+        method = method or getattr(self, "signature_method", "best_fold")
+        if method not in ("refit", "best_fold"):
+            raise ValueError(f"Unknown signature method {method!r}")
+        return method
+
+    def compute_neural_signature(self, scope="both", method: str | None = None):
+        """Neural signature, prediction scores and feature weights per timepoint x contrast.
+
+        method="refit" (default for new models): Haufe map from fit_refit_models(); diff
+        scores in "predictions" come from the refit (score_source="refit", default) or the
+        out-of-fold CV models ("oof"), with the other kept as "{source}_predictions" for
+        sensitivity analyses, and "split" marking train/test participants.
+        method="best_fold": legacy behavior, where the best CV fold supplies both.
+        """
+        method = self._signature_method(method)
+        source = self._score_source()
 
         if not hasattr(self, "neural_signature"):
             setattr(self, "neural_signature", {})
@@ -647,12 +996,27 @@ class BaseTask:
                 features, haufe_features, predictions = self.get_neural_signature(
                     comp_res, scope, condition_1, condition_0
                 )
+                entry = {"method": method, "features": features}
 
-                self.neural_signature[timepoint][contrast] = {
-                    "features": features,
-                    "haufe_features": haufe_features,
-                    "predictions": predictions,
-                }
+                if method == "refit":
+                    haufe_features, entry["refit_test_auc"] = self.get_refit_neural_signature(
+                        timepoint, contrast, condition_1, condition_0
+                    )
+                    oof, split = self.get_oof_predictions(
+                        comp_res, scope, condition_1, condition_0
+                    )
+                    refit = self.get_refit_predictions(
+                        timepoint, contrast, condition_1, condition_0, scope
+                    )
+                    predictions = refit if source == "refit" else oof
+                    other = "oof" if source == "refit" else "refit"
+                    entry[f"{other}_predictions"] = oof if other == "oof" else refit
+                    entry["score_source"] = source
+                    entry["split"] = split.map({"oof": "train", "test": "test"}).rename("split")
+
+                entry["haufe_features"] = haufe_features
+                entry["predictions"] = predictions
+                self.neural_signature[timepoint][contrast] = entry
 
     def get_signature_std(self, timepoint: str, contrast: str, scope: str = "both") -> pd.Series:
         """Per-feature SD of the Haufe signature across CV folds."""
@@ -697,8 +1061,16 @@ class BaseTask:
 
                 res = self.neural_signature[timepoint][contrast]
 
+                # tables (features, haufe_features, predictions, prediction_source) get a
+                # CSV each; scalars (method, refit_test_auc) go together in metadata.csv
+                metadata = {}
                 for key, value in res.items():
-                    value.to_csv(fstem.joinpath(f"{key}.csv"))
+                    if hasattr(value, "to_csv"):
+                        value.to_csv(fstem.joinpath(f"{key}.csv"))
+                    else:
+                        metadata[key] = value
+                if metadata:
+                    pd.Series(metadata, name="value").to_csv(fstem.joinpath("metadata.csv"))
 
     def get_avg_activation(
         self,
@@ -764,13 +1136,22 @@ class BaseTask:
         ns_df, brain_df = pd.DataFrame(), pd.DataFrame()
         idx = ["src_subject_id", "eventname"]
 
+        # score each session the same way as the signature's own diff scores
+        legacy = self._signature_method() != "refit"
+        source = self._score_source()
+
         for sess_id, tp, run in sessions:
-            _, _, predictions = self.get_neural_signature(
-                scope=run,
-                res=self.model_results[tp][contrast][run],
-                condition_1=condition_1,
-                condition_0=condition_0,
-            )
+            res = self.model_results[tp][contrast][run]
+            if not legacy and source == "refit":
+                predictions = self.get_refit_predictions(
+                    tp, contrast, condition_1, condition_0, scope=run
+                )
+            elif not legacy:
+                predictions, _ = self.get_oof_predictions(res, run, condition_1, condition_0)
+            else:
+                _, _, predictions = self.get_neural_signature(
+                    scope=run, res=res, condition_1=condition_1, condition_0=condition_0
+                )
             ns_df = pd.concat(
                 [
                     ns_df,
@@ -886,6 +1267,85 @@ class BaseTask:
         self.icc["brain_iccs"] = brain_iccs
 
 
+BEHAVIOR_NON_PREDICTOR_SCOPES = ("covariates", "dependent_vars", "family")
+
+
+def behavioral_covariates(covariates: pd.DataFrame, names: list, task_name: str) -> pd.DataFrame:
+    """The behavioral models' covariate columns, in the order given by ``names``.
+
+    "motion" means the task's own mean head motion column (``{task_name}_motion``) and
+    is returned under the name "motion". Raises if a named covariate is missing, so a
+    covariate can't drop out of the models unnoticed.
+    """
+    columns = {n: f"{task_name}_motion" if n == "motion" else n for n in names}
+    missing = [c for c in columns.values() if c not in covariates.columns]
+    if missing:
+        raise KeyError(f"behavioral covariates not found: {', '.join(missing)}")
+    return covariates[list(columns.values())].set_axis(list(columns), axis=1)
+
+
+def _standardize(x: pd.Series) -> pd.Series:
+    return (x - x.mean()) / x.std(ddof=0)
+
+
+def fit_association(
+    y: pd.Series,
+    x: pd.Series,
+    covariates: pd.DataFrame,
+    groups: pd.Series,
+    min_n: int = 30,
+    label: str = "",
+) -> dict | None:
+    """Coefficient of one predictor for one outcome, adjusted for covariates and family.
+
+    Uses only rows with the outcome, the predictor and every covariate present. The
+    outcome (if continuous) and the predictor are z-scored on those rows; categorical
+    covariates become indicators (first level dropped), and indicators with no variation
+    in those rows are dropped. Continuous outcome: linear mixed model with a family random
+    intercept. Binary (categorical) outcome: logistic regression with family-clustered
+    standard errors; the coefficient is a log-odds ratio. Returns None (with a warning) if
+    there are too few rows or the fit fails.
+    """
+    keep = y.notna() & x.notna() & covariates.notna().all(axis=1) & groups.notna()
+    if keep.sum() < min_n:
+        print(f"WARNING: skipping fit [{label}]: {keep.sum()} complete rows")
+        return None
+
+    binary = pd.api.types.is_categorical_dtype(y)
+    y_fit = y[keep].cat.codes.astype(float) if binary else _standardize(y[keep])
+    predictor = _standardize(x[keep]).rename("predictor")
+
+    design = pd.get_dummies(covariates[keep], drop_first=True, dtype=float)
+    design = design.loc[:, design.std(ddof=0) > 0]
+    design = sm.add_constant(predictor.to_frame().join(design), has_constant="add")
+
+    try:
+        if binary:
+            mod = sm.Logit(y_fit, design).fit(
+                disp=False,
+                cov_type="cluster",
+                cov_kwds={"groups": pd.factorize(groups[keep])[0]},
+            )
+        else:
+            mod = fit_family_lme(y_fit, design, groups[keep])
+    except Exception as e:  # singular design, separation, ...
+        print(f"WARNING: skipping fit [{label}]: {e}")
+        return None
+
+    ci_low, ci_high = mod.conf_int().loc["predictor"]
+    return {
+        "predictor": x.name,
+        "coef": mod.params["predictor"],
+        "se": mod.bse["predictor"],
+        "pvalue": mod.pvalues["predictor"],
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "aic": mod.aic,
+        "bic": mod.bic,
+        "n": int(keep.sum()),
+    }
+
+
 class BehaviorModel:
     def __init__(self, BaseTask, filepaths: dict = None, parameters: dict = None):
         self.__dict__.update(vars(BaseTask))
@@ -915,6 +1375,9 @@ class BehaviorModel:
             .filter(task_targets)
             .reset_index()
         )
+        absent = [t for t in task_targets if t not in task_specific_behavioral.columns]
+        if absent:
+            print(f"WARNING: task outcomes not in task_specific_behavioral: {', '.join(absent)}")
 
         idx = ["src_subject_id", "eventname"]
         self.model_data["behavioral"] = (
@@ -939,18 +1402,28 @@ class BehaviorModel:
             self.model_data["behavioral"].astype("float").pipe(convert_binary_to_categorical)
         )
 
+        family = BaseTask._load_family(self, filepaths)
+
         self.data = {}
         for timepoint in self.timepoints:
             self.data[timepoint] = {}
 
             for contrast in self.contrasts.items():
                 self.data[timepoint][contrast[0]] = self._prepare_data(
-                    timepoint, contrast, parameters
+                    timepoint, contrast, parameters, family
                 )
 
         self.model_data = {}
 
-    def _prepare_data(self, timepoint, contrast, parameters, na_thresh=0.85):
+    def _prepare_data(self, timepoint, contrast, parameters, family, na_thresh=0.85):
+        """One participant-visit per row; brain, behavior and covariates for one contrast.
+
+        Rows are not dropped here: each association model drops only the rows missing its
+        own outcome, predictor or covariates (see fit_lme). Brain and covariate columns
+        missing in more than 1 - na_thresh of rows are dropped; outcomes are kept however
+        sparse, since each outcome's models use only its own rows. The "family" scope holds
+        each row's family ID (participants without one are their own family).
+        """
 
         def filter_timepoint(df, timepoint):
             return (
@@ -967,25 +1440,22 @@ class BehaviorModel:
 
         # nuisance covariates
         covars_df, _ = self._split_df(model_data["covariates"], contrast)
-        covars_df = covars_df.filter(items=parameters["behavioral_covars"])
+        covars_df = behavioral_covariates(
+            covars_df, parameters["behavioral_covars"], self.task_name
+        )
 
         # neural signature
         nsig = self.neural_signature[timepoint][contrast[0]]
         nsig_diff = nsig["predictions"].filter(items=["diff"])  # "difference" score
-        nsig_haufe_weights = nsig["haufe_features"]
 
         # ROI Beta weights
         contrast_df = self._make_contrast(*self._split_df(model_data[["both"]], contrast))
-
-        # ROI Betas weighted by neural signature
-        weighted_contrast_df = self._weight_rois(contrast_df, nsig_haufe_weights)
 
         # For pooled: filter all brain/neural DataFrames to behavioral_timepoint
         # so each subject contributes exactly one row before joining with behavior.
         if timepoint == "pooled":
             covars_df = filter_timepoint(covars_df, behavioral_timepoint)
             contrast_df = filter_timepoint(contrast_df, behavioral_timepoint)
-            weighted_contrast_df = filter_timepoint(weighted_contrast_df, behavioral_timepoint)
             nsig_diff = filter_timepoint(nsig_diff, behavioral_timepoint)
 
         # behavioral targets (always from behavioral_timepoint)
@@ -993,24 +1463,35 @@ class BehaviorModel:
 
         scopes = {
             "contrast_rois": list(contrast_df),
-            "weighted_contrast_rois": list(weighted_contrast_df),
             "nsig_diff": list(nsig_diff),
             "covariates": list(covars_df),
             "dependent_vars": list(behavioral_df),
         }
 
-        return (
-            contrast_df.join(weighted_contrast_df)
-            .join(behavioral_df)
+        df = (
+            contrast_df.join(behavioral_df)
             .join(covars_df)
             .join(nsig_diff)
             .pipe(pd.DataFrame)  # may still be bp.Dataset object
             .apply(self.clean_categorical)
             .pipe(self._drop_duplicates)
-            .pipe(lambda df: df.loc[:, df.notna().mean() >= na_thresh])
-            .dropna()
-            .pipe(self._assemble_predictors, scopes)
         )
+        sparse = [
+            c
+            for c in df.columns[df.notna().mean() < na_thresh]
+            if c not in scopes["dependent_vars"]
+        ]
+        if sparse:
+            print(
+                f"{timepoint}/{contrast[0]}: dropping {len(sparse)} brain/covariate columns "
+                f"missing in more than {1 - na_thresh:.0%} of rows: {', '.join(sparse)}"
+            )
+        collection = self._assemble_predictors(df.drop(columns=sparse), scopes)
+        subjects = collection["covariates"].index.get_level_values("src_subject_id")
+        families = pd.Series(subjects.map(family), index=collection["covariates"].index)
+        own = pd.Series(subjects, index=families.index)  # no family ID: own family
+        collection["family"] = families.astype(object).fillna(own)
+        return collection
 
     def _assemble_predictors(self, df: pd.DataFrame, scopes: dict):
         collection = {}
@@ -1043,10 +1524,6 @@ class BehaviorModel:
 
         return _strip_names(c1) - _strip_names(c0)
 
-    def _weight_rois(self, rois: pd.DataFrame, nsig_features: pd.Series):
-
-        return (rois * nsig_features).set_axis([c + "_weighted" for c in rois.columns], axis=1)
-
     def clean_categorical(self, x: pd.Series, categories=["555", "888"]):
 
         if pd.api.types.is_categorical_dtype(x):
@@ -1069,89 +1546,49 @@ class BehaviorModel:
         _ = self.get_model_summary()
 
     def fit_lme(self, timepoint: str, contrast: str, n_jobs=-1):
+        """Associations of each predictor with each outcome, one model per pair.
 
+        For every outcome and every predictor column of every predictor scope
+        (``nsig_diff``: the signature score; ``contrast_rois``: one ROI at a time), fit
+
+            z(outcome) ~ z(predictor) + covariates + (1 | family)
+
+        on the rows that have that outcome, that predictor and the covariates. Continuous
+        outcomes use a linear mixed model with a family random intercept (maximum
+        likelihood; brain_signature.family_lme). Binary outcomes use logistic
+        regression with family-clustered standard errors. Only the predictor's coefficient
+        is kept: results[scope] is a list, one {"coefs": DataFrame} per outcome, with one
+        row per predictor.
+        """
         data_scopes = self.data[timepoint][contrast]
+        groups = data_scopes["family"]
+        outcomes = data_scopes["dependent_vars"]
+        predictor_scopes = {
+            k: v for k, v in data_scopes.items() if k not in BEHAVIOR_NON_PREDICTOR_SCOPES
+        }
 
-        def prepare_predictors(data_scopes: dict, scope: str):
+        def fit_outcome(dep_var, scope):
+            label = f"{timepoint} / {contrast} / {scope} / {dep_var}"
+            if outcomes[dep_var].notna().sum() < 30:
+                print(f"WARNING: skipping [{label}]: outcome has fewer than 30 values")
+                return {"coefs": pd.DataFrame()}
+            rows = [
+                fit_association(
+                    outcomes[dep_var],
+                    predictor_scopes[scope][predictor],
+                    data_scopes["covariates"],
+                    groups,
+                    label=f"{label} / {predictor}",
+                )
+                for predictor in predictor_scopes[scope]
+            ]
+            coefs = pd.DataFrame([r for r in rows if r is not None])
+            return {"coefs": coefs.assign(dep_var=dep_var, scope=scope) if len(coefs) else coefs}
 
-            is_num = pd.api.types.is_numeric_dtype
-
-            return (
-                data_scopes["covariates"]
-                .join(data_scopes[scope])
-                .apply(lambda x: zscore(x) if is_num(x) else x)
-                .pipe(pd.get_dummies, drop_first=True)
+        for scope in predictor_scopes:
+            self.model_results[timepoint][contrast][scope] = Parallel(n_jobs=n_jobs)(
+                delayed(fit_outcome)(dep_var, scope) for dep_var in outcomes
             )
-
-        def extract_relevant_coefficients(mod, scope_vars, dep_var, scope):
-            # LME exposes fixed-effect indices via fe_params; GLM/Logit uses params directly
-            idx = mod.fe_params.index if hasattr(mod, "fe_params") else mod.params.index
-            params = mod.params.loc[idx]
-            pvalues = mod.pvalues.loc[idx]
-            ci = mod.conf_int().loc[idx]
-
-            return (
-                pd.DataFrame()
-                .assign(
-                    coef=params,
-                    pvalue=pvalues,
-                    aic=mod.aic,
-                    bic=mod.bic,
-                    dep_var=dep_var,
-                    scope=scope,
-                )
-                .join(ci.set_axis(["ci_low", "ci_high"], axis=1))
-                .reset_index(names="predictor")
-                .query("predictor in @scope_vars")
-            )
-
-        def fit_model(dep_var, X, groups, scope):
-
-            y = data_scopes["dependent_vars"][dep_var]
-
-            scope_vars = list(data_scopes[scope])
-            is_binary = pd.api.types.is_categorical_dtype(y)
-
-            if is_binary:
-                # Binary outcome (e.g. KSADS symptom presence): use logistic regression.
-                # Coefficients are log-odds. Site is already a fixed-effect covariate so
-                # we drop the LME random intercept without losing site control.
-                y = y.cat.codes.astype(float)
-            else:
-                y = zscore(y)
-
-            X_const = sm.add_constant(X, has_constant="add")
-
-            try:
-                if is_binary:
-                    mod = sm.Logit(endog=y, exog=X_const).fit(disp=False)
-                else:
-                    mod = sm.MixedLM(
-                        endog=y,
-                        exog=X_const,
-                        groups=groups,
-                    ).fit(reml=False)
-                coefs = extract_relevant_coefficients(mod, scope_vars, dep_var, scope)
-            except (np.linalg.LinAlgError, Exception) as e:
-                print(
-                    f"WARNING: skipping fit [{timepoint} / {contrast} / {scope} / {dep_var}]: {e}"
-                )
-                coefs = pd.DataFrame()
-
-            return {"coefs": coefs}
-
-        groups = data_scopes["covariates"].reset_index()["src_subject_id"]
-        dep_vars = list(data_scopes["dependent_vars"])
-
-        for scope, data in data_scopes.items():
-            if scope not in ["covariates", "dependent_vars"]:
-                X = prepare_predictors(data_scopes, scope)
-
-                res = Parallel(n_jobs=n_jobs)(
-                    delayed(fit_model)(y, X, groups, scope) for y in dep_vars
-                )
-
-                self.model_results[timepoint][contrast][scope] = res
 
     def get_model_summary(self):
 
@@ -1250,11 +1687,13 @@ class LongModel:
         df = (
             self.data[contrast]["ind"]
             .pipe(_define_baseline_age)
-            .dropna(subset=["diff", motion_var, "sex", "eventname"])
+            .dropna(subset=["diff", motion_var, "sex", "eventname", "baseline_age"])
             .reset_index(drop=True)
         )
+        # Mean-centered, so the intercept is the score at the average baseline age.
+        df["baseline_age"] = df["baseline_age"] - df["baseline_age"].mean()
 
-        fm = f"diff ~ {tpt_var} + {sex_var} + {motion_var}"
+        fm = f"diff ~ {tpt_var} + baseline_age + {sex_var} + {motion_var}"
 
         if re_struct == "subject":
             mod = smf.mixedlm(fm, data=df, groups="src_subject_id", re_formula="1")

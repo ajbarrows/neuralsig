@@ -1,3 +1,4 @@
+import textwrap
 import warnings
 
 import BPt as bp
@@ -1154,48 +1155,60 @@ def plot_sensitivity_correlation(
         parameters: Loaded parameters.yaml (contrast_names[task_name]).
         mappings: Loaded mappings.yaml (task_name_map[task_name]).
     """
-    g = sns.FacetGrid(data=sens_plot, col="contrast", col_wrap=4)
-    g.map_dataframe(sns.lineplot, x="n", y="r")
+    # sized for legibility: larger facets, fonts and lines than seaborn's defaults
+    with sns.plotting_context("notebook", font_scale=1.4):
+        g = sns.FacetGrid(data=sens_plot, col="contrast", col_wrap=4, height=4, aspect=1.15)
+        g.map_dataframe(sns.lineplot, x="n", y="r", linewidth=2.5)
 
-    label_map = parameters["contrast_names"][task_name]
-    for col_val, ax in g.axes_dict.items():
-        ax.set_title(label_map.get(col_val, col_val))
+        label_map = parameters["contrast_names"][task_name]
+        for col_val, ax in g.axes_dict.items():
+            title = label_map.get(col_val, col_val)
+            ax.set_title("\n".join(textwrap.wrap(title, 28)), fontsize=16, fontweight="bold")
+            ax.tick_params(labelsize=13)
+            ax.grid(axis="y", alpha=0.3)
 
-        sub = sens_plot[sens_plot["contrast"] == col_val]
-        zoom = sub[sub["n"].between(0, 1100)]
+            sub = sens_plot[sens_plot["contrast"] == col_val]
+            zoom = sub[sub["n"].between(0, 1100)]
 
-        axins = inset_axes(
-            ax,
-            width="40%",
-            height="40%",
-            bbox_to_anchor=(0, 0.15, 1, 1),
-            bbox_transform=ax.transAxes,
-            loc="lower right",
-        )
-        sns.lineplot(data=zoom, x="n", y="r", ax=axins)
-        axins.set_ylim(0.8, 1.0)
-        axins.set_xlabel("")
-        axins.set_ylabel("")
-        axins.tick_params(labelsize=6)
-
-        sub = sub.sort_values("n")
-        cross = sub[sub["r"] >= 0.9]
-        if not cross.empty:
-            n_cross = cross["n"].iloc[0]
-            ax.axvline(n_cross, color="gray", linestyle="--", linewidth=1)
-            ax.text(
-                n_cross,
-                0.02,
-                f" n={n_cross:.0f}",
-                transform=ax.get_xaxis_transform(),
-                ha="left",
-                va="bottom",
-                fontsize=7,
-                color="gray",
+            axins = inset_axes(
+                ax,
+                width="45%",
+                height="45%",
+                bbox_to_anchor=(0, 0.15, 1, 1),
+                bbox_transform=ax.transAxes,
+                loc="lower right",
             )
-            axins.axvline(n_cross, color="gray", linestyle="--", linewidth=1)
+            sns.lineplot(data=zoom, x="n", y="r", ax=axins, linewidth=2)
+            axins.set_ylim(0.8, 1.0)
+            axins.set_xlabel("")
+            axins.set_ylabel("")
+            axins.tick_params(labelsize=10)
 
-    g.set_axis_labels("Number of Participants", "Correlation with Full Signature (r)")
+            sub = sub.sort_values("n")
+            cross = sub[sub["r"] >= 0.9]
+            if not cross.empty:
+                n_cross = cross["n"].iloc[0]
+                ax.axvline(n_cross, color="dimgray", linestyle="--", linewidth=1.5)
+                ax.text(
+                    n_cross,
+                    0.02,
+                    f" n={n_cross:.0f}",
+                    transform=ax.get_xaxis_transform(),
+                    ha="left",
+                    va="bottom",
+                    fontsize=13,
+                    fontweight="bold",
+                    color="dimgray",
+                )
+                axins.axvline(n_cross, color="dimgray", linestyle="--", linewidth=1.5)
+
+        g.set_axis_labels("Number of participants", "Correlation with full signature (r)")
+        for ax in g.axes.flat:
+            ax.xaxis.label.set_size(15)
+            ax.yaxis.label.set_size(15)
+        with warnings.catch_warnings():  # the insets aren't tight_layout-compatible; harmless
+            warnings.simplefilter("ignore", UserWarning)
+            g.tight_layout()
 
     return g
 

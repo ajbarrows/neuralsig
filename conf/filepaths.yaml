@@ -123,7 +123,9 @@ paper_numbers: ../reports/supplement/numbers.tex
 wb_container: ../containers/workbench.sif
 resources_path: ../resources/
 brain_plot_resources:
-  annot: lh.aparc.a2009s.annot
+  # fsaverage Destrieux labels; each hemisphere has its own (FreeSurfer 7.4.1 fsaverage/label)
+  lh_annot: lh.aparc.a2009s.annot
+  rh_annot: rh.aparc.a2009s.annot
   lh_sphere_fsavg: lh.sphere.reg.surf.gii
   rh_sphere_fsavg: rh.sphere.reg.surf.gii
   lh_sphere_fslr: fs_LR-deformed_to-fsaverage.L.sphere.32k_fs_LR.surf.gii

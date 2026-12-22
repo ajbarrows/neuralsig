@@ -18,6 +18,7 @@ from brain_signature.brain_plots import (  # noqa: E402
     generate_yabplot_collage,
     load_polydata_paths,
     power_of_ten,
+    robust_vlim,
 )
 from brain_signature.model import BaseTask, BehaviorModel  # noqa: E402
 from brain_signature.paper_figures import (  # noqa: E402
@@ -53,6 +54,8 @@ FIG3_LABELS = [
     "SST Correct Stop vs. Correct Go",
     "MID Reward Anticipation vs. Neutral",
 ]
+# color limits at this quantile of |Haufe weight|; regions beyond it saturate
+FIG3_VLIM_QUANTILE = 0.90
 FIG4_COL_LABELS = [
     "EN-Back\n2-back vs. 0-back",
     "SST\nCor. Stop vs. Cor. Go",
@@ -121,10 +124,13 @@ def figure3(pooled, filepaths):
     for i, (label, feats) in enumerate(zip(FIG3_LABELS, features)):
         # weights differ by orders of magnitude between tasks (MID's are smallest), so
         # each map is shown in its own power of ten, named in the title; otherwise the
-        # color bar's two-decimal labels read 0.00
-        exp = power_of_ten(feats)
+        # color bar's two-decimal labels read 0.00. Rescaling alone leaves the colors
+        # unchanged, so the color range is capped at a quantile of |weight|: a single peak
+        # ROI would otherwise push every other region to the white middle of the map
+        exp = power_of_ten(robust_vlim(feats, FIG3_VLIM_QUANTILE))
         scaled = feats / 10.0**exp
-        lh, rh, aseg_map, vlim = format_yabplot_data(scaled, datapaths)
+        lh, rh, aseg_map, _ = format_yabplot_data(scaled, datapaths)
+        vlim = robust_vlim(scaled, FIG3_VLIM_QUANTILE)
         unit = rf"Haufe weight ($\times 10^{{{exp}}}$)" if exp else "Haufe weight"
         axes[0, i].set_title(f"{label}\n{unit}", fontsize=14, fontweight="bold")
         generate_yabplot_collage(

@@ -24,7 +24,8 @@ def test_filepaths_has_key(filepaths, key):
 
 def test_brain_plot_resources_complete(filepaths):
     expected = {
-        "annot",
+        "lh_annot",
+        "rh_annot",
         "lh_sphere_fsavg",
         "rh_sphere_fsavg",
         "lh_sphere_fslr",

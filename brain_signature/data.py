@@ -1,8 +1,18 @@
+import re
+
 from abcd_tools.image.preprocess import compute_average_roi_betas
 from abcd_tools.utils.config_loader import load_yaml
 from abcd_tools.utils.io import apply_nda_names, pd_query_parquet
 import numpy as np
 import pandas as pd
+
+
+def roi_key(label: str) -> str:
+    """Spelling-insensitive ROI name: 'G_and_S_cingul-Ant' -> 'g.and.s.cingul.ant'.
+
+    ABCD column names and FreeSurfer labels differ in case and in '_', '-' and '.'.
+    """
+    return re.sub(r"[^a-z0-9]+", ".", label.lower())
 
 
 def load_dof(df_run1, df_run2):

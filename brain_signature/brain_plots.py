@@ -10,10 +10,13 @@ import pandas as pd
 import pyvista as pv
 import yabplot as yab
 
+from brain_signature.data import roi_key
+
 
 @dataclass
 class PolydataPaths:
-    annot_path: str
+    lh_annot_path: str
+    rh_annot_path: str
     lh_sphere_fsavg: str
     rh_sphere_fsavg: str
     lh_sphere_fslr: str
@@ -36,7 +39,8 @@ def load_polydata_paths(
     res = {k: str(root / v) for k, v in filepaths["brain_plot_resources"].items()}
     lh_surf, rh_surf = yab.data.get_surface_paths(surface, mesh)
     paths = PolydataPaths(
-        annot_path=res["annot"],
+        lh_annot_path=res["lh_annot"],
+        rh_annot_path=res["rh_annot"],
         lh_sphere_fsavg=res["lh_sphere_fsavg"],
         rh_sphere_fsavg=res["rh_sphere_fsavg"],
         lh_sphere_fslr=res["lh_sphere_fslr"],
@@ -114,12 +118,21 @@ def map_abcd_to_freesurfer(s, atlas="destrieux"):
 
 
 def expand_roi_values_to_vertices(roi_values, annot_path):
+    """Paint each ROI's value on its vertices; vertices without a value are NaN.
+
+    Names are matched by roi_key(), because ABCD's lower-cased names don't equal FreeSurfer's
+    labels ('G_and_s_frontomargin' vs 'G_and_S_frontomargin'). An ROI absent from the
+    annotation is an error, so it can't silently go missing from the map.
+    """
     labels, ctab, names = nib.freesurfer.read_annot(annot_path)
-    names = [n.decode() for n in names]
+    label_ids = {roi_key(name.decode()): i for i, name in enumerate(names)}
+    unmatched = [name for name in roi_values.index if roi_key(name) not in label_ids]
+    if unmatched:
+        raise ValueError(f"ROIs not in {annot_path}: {unmatched}")
+
     vertex_values = np.full(len(labels), np.nan)
-    for i, name in enumerate(names):
-        if name in roi_values.index:
-            vertex_values[labels == i] = roi_values[name]
+    for name, value in roi_values.items():
+        vertex_values[labels == label_ids[roi_key(name)]] = value
     return vertex_values
 
 
@@ -160,7 +173,8 @@ def fslr_gifti_to_polydata(surf_gii, metric_gii):
 
 def abcd_to_polydata(
     s,
-    annot_path,
+    lh_annot_path,
+    rh_annot_path,
     lh_sphere_fsavg,
     rh_sphere_fsavg,
     lh_sphere_fslr,
@@ -171,8 +185,9 @@ def abcd_to_polydata(
 ):
     lh_vals, rh_vals = map_abcd_to_freesurfer(s)
     results = []
-    for vals, sphere_fsavg, sphere_fslr, surf in zip(
+    for vals, annot_path, sphere_fsavg, sphere_fslr, surf in zip(
         [lh_vals, rh_vals],
+        [lh_annot_path, rh_annot_path],
         [lh_sphere_fsavg, rh_sphere_fsavg],
         [lh_sphere_fslr, rh_sphere_fslr],
         [lh_surf, rh_surf],
@@ -203,6 +218,15 @@ def format_yabplot_data(features, paths: PolydataPaths):
     aseg_map = map_abcd_to_freesurfer(features, atlas="aseg")
 
     return lh, rh, aseg_map, vlim
+
+
+def robust_vlim(values, quantile: float = 0.95) -> list:
+    """Symmetric color limits at a quantile of |value|, so one peak ROI doesn't wash out the map.
+
+    Values beyond the limit saturate at the colormap's ends.
+    """
+    limit = float(np.nanquantile(np.abs(np.asarray(values, dtype=float)), quantile))
+    return [-limit, limit]
 
 
 def power_of_ten(values) -> int:

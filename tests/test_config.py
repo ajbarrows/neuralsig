@@ -8,7 +8,7 @@ REQUIRED_PATH_KEYS = [
     "nsig_model_path",
     "behavioral_model_path",
     "longitudinal_model_path",
-    "subtype_model_path",
+    "concordance_model_path",
     "figure_path",
     "complete_case_figure_path",
     "wb_container",
@@ -50,6 +50,14 @@ def test_focal_contrasts_are_plotted_contrasts(parameters, task):
     assert FOCAL_CONTRASTS[task] in parameters["contrast_names"][task]
 
 
+@pytest.mark.parametrize("task", TASKS)
+def test_concordance_uses_focal_contrast(parameters, task):
+    """The concordance model reports the same focal contrast as the paper's figures."""
+    from brain_signature.paper_figures import FOCAL_CONTRASTS
+
+    assert parameters["concordance_config"][task]["contrast"] == FOCAL_CONTRASTS[task]
+
+
 def test_resolve_n_jobs(monkeypatch):
     from brain_signature.runtime import resolve_n_jobs
 
@@ -73,11 +81,11 @@ def test_fit_neuralsig_contrast_selection(parameters):
         select_contrasts("sst", ["nope-cg"], parameters)
 
 
-def test_subtype_phenotypes_come_from_loaded_task_variables(parameters, mappings):
-    """Each subtype phenotype is a loaded task variable, or derived from loaded ones."""
+def test_concordance_phenotypes_come_from_loaded_task_variables(parameters, mappings):
+    """Each concordance phenotype is a loaded task variable, or derived from loaded ones."""
     loaded = {v for task in mappings["task_specific_behavioral"].values() for v in task.values()}
     derived = parameters.get("derived_phenotypes", {})
-    for task, cfg in parameters["subtype_config"].items():
+    for task, cfg in parameters["concordance_config"].items():
         pheno = cfg["phenotype"]
         inputs = derived.get(pheno, [pheno])
         assert set(inputs) <= loaded, f"{task}: {pheno} needs {set(inputs) - loaded}"

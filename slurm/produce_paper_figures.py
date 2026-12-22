@@ -1,7 +1,6 @@
 """Produce manuscript figures (Fig 1-5, Fig S) and tables. Run from slurm/."""
 
 from pathlib import Path
-import pickle
 
 import matplotlib
 
@@ -20,6 +19,7 @@ from brain_signature.brain_plots import (  # noqa: E402
     power_of_ten,
     robust_vlim,
 )
+from brain_signature.concordance import load_concordance, plot_concordance  # noqa: E402
 from brain_signature.model import BaseTask, BehaviorModel  # noqa: E402
 from brain_signature.paper_figures import (  # noqa: E402
     FOCAL_CONTRASTS,
@@ -36,7 +36,6 @@ from brain_signature.paper_figures import (  # noqa: E402
     plot_phenotype_associations,
     prepare_performance_summary,
 )
-from brain_signature.subtypes import plot_concordance, plot_subtype_diagnostics  # noqa: E402
 
 pv.OFF_SCREEN = True
 
@@ -166,24 +165,16 @@ def figure4(tasks):
 
 
 def figure5(filepaths, mappings, parameters):
-    """Subtype / neural-signature concordance, from slurm/fit_subtypes.py output.
+    """Performance and signature-score trajectories, with within- and between-person
+    coefficients from fit_concordance.py.
 
-    Column order matches the concordance narrative (MID, SST, EN-Back).
+    Task order matches the concordance narrative (MID, SST, EN-Back).
     """
-    subtype_dir = Path(filepaths["subtype_model_path"])
-    subtype_data = []
-    for task_name in ["mid", "sst", "nback"]:
-        with open(subtype_dir / f"{task_name}.pkl", "rb") as f:
-            subtype_data.append(pickle.load(f))
-
     plot_concordance(
-        subtype_data, mappings, parameters, save_path=str(FIGURES / "fig5_concordance.png")
-    )
-    plt.close("all")
-
-    # Supplement – KMeans cluster-selection diagnostics (elbow / silhouette / ARI)
-    plot_subtype_diagnostics(
-        subtype_data, mappings, save_path=str(FIGURES / "figS_subtype_diagnostics.png")
+        load_concordance(filepaths),
+        mappings,
+        wave_labels=parameters["timepoint_names"],
+        save_path=str(FIGURES / "fig5_concordance.png"),
     )
     plt.close("all")
 

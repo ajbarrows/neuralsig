@@ -23,4 +23,4 @@ Online supplementary material for the paper titled **Multivariate Task fMRI Patt
 
 ### Additional Information
 
-- [Subtype Model Evaluation](./subtypes.qmd)
+- [Task Performance vs. Signature Scores](./concordance.qmd)

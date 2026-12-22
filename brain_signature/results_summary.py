@@ -167,12 +167,11 @@ def behavior_tables(behavioral: dict, mappings: dict) -> pd.DataFrame:
     )
 
 
-def subtype_table(subtype_data: list, mappings: dict) -> pd.DataFrame:
-    """Between- and within-subtype concordance of performance and signature scores."""
-    from brain_signature.subtypes import compute_subtype_correlation_table
+def concordance_table(concordance_data: list, mappings: dict) -> pd.DataFrame:
+    """Within- and between-person performance coefficients for signature scores, per task."""
+    from brain_signature.concordance import concordance_table as table
 
-    table = compute_subtype_correlation_table(subtype_data, mappings)
-    return table.assign(task_key=[d["task_name"] for d in subtype_data])
+    return table(concordance_data, mappings)
 
 
 def complete_case_tables(nsig_cc: dict) -> dict:
@@ -235,7 +234,7 @@ class PaperResults:
     auc: pd.DataFrame
     icc: pd.DataFrame
     behavior: pd.DataFrame
-    subtypes: pd.DataFrame | None
+    concordance: pd.DataFrame | None
     complete_cases: dict | None
     contrast_names: dict = field(default_factory=dict)
     stability: pd.DataFrame | None = None
@@ -250,7 +249,7 @@ def collect_results(
     parameters: dict,
     mappings: dict,
     nsig_cc: dict | None = None,
-    subtype_data: list | None = None,
+    concordance_data: list | None = None,
 ) -> PaperResults:
     """Every number in the summary and numbers.tex, from the fitted models.
 
@@ -269,7 +268,7 @@ def collect_results(
         auc=auc_table(models, contrasts),
         icc=icc_table(models, contrasts),
         behavior=behavior,
-        subtypes=subtype_table(subtype_data, mappings) if subtype_data else None,
+        concordance=(concordance_table(concordance_data, mappings) if concordance_data else None),
         complete_cases=complete_case_tables(nsig_cc) if nsig_cc else None,
         contrast_names={
             k: v for t in TASK_ORDER for k, v in parameters["contrast_names"][t].items()
@@ -471,37 +470,38 @@ def paper_macros(res: PaperResults) -> Macros:
         m.add(["beta", r.task, r.measure], tex_signed(r.beta, 3), f"{where}: standardized beta")
         m.add(["p", r.task, r.measure], tex_p(r.pvalue), f"{where}: p-value")
 
-    # subtypes
-    if res.subtypes is not None:
-        for r in res.subtypes.itertuples():
+    # performance vs. signature scores (within-between model)
+    if res.concordance is not None:
+        effects = {
+            "Within": "within-person",
+            "Between": "between-person",
+            "Contextual": "between- minus within-person",
+        }
+        for r in res.concordance.itertuples():
             t = r.task_key
+            for key, desc in effects.items():
+                e = key.lower()
+                where = f"{name[t]}: {desc} performance coefficient for signature score"
+                m.add(["b", key, t], tex_signed(getattr(r, f"{e}_coef"), 3), f"{where} (SD/SD)")
+                m.add(
+                    ["ci", key, t],
+                    f"[{tex_signed(getattr(r, f'{e}_ci_low'), 2)}, "
+                    f"{tex_signed(getattr(r, f'{e}_ci_high'), 2)}]",
+                    f"{where}: 95% CI",
+                )
+                m.add(["p", key, t], tex_p(getattr(r, f"{e}_pvalue")), f"{where}: p-value")
             m.add(
-                ["nSubtypes", t], int(r.n_subtypes), f"{name[t]}: number of performance subtypes"
+                ["nObsConcordance", t], int(r.n_obs), f"{name[t]}: visits in the concordance model"
             )
             m.add(
-                ["rBetween", t],
-                tex_signed(r.between_subtype_r, 3),
-                f"{name[t]}: between-subtype Spearman r",
+                ["nSubjConcordance", t],
+                int(r.n_subjects),
+                f"{name[t]}: participants in the concordance model",
             )
             m.add(
-                ["pBetween", t],
-                tex_p(r.between_subtype_p),
-                f"{name[t]}: p-value of the between-subtype r",
-            )
-            m.add(
-                ["rWithin", t],
-                tex_signed(r.within_person_r, 3),
-                f"{name[t]}: within-person (participant-centered) r, performance vs. signature",
-            )
-            m.add(
-                ["pWithin", t],
-                tex_p(r.within_person_p),
-                f"{name[t]}: p-value of the within-person r",
-            )
-            m.add(
-                ["dfWithin", t],
-                int(r.within_person_df),
-                f"{name[t]}: degrees of freedom of the within-person r",
+                ["nSubjRepeatedConcordance", t],
+                int(r.n_subjects_repeated),
+                f"{name[t]}: participants with two or more visits in the concordance model",
             )
 
     # complete cases
@@ -679,31 +679,46 @@ def results_markdown(res: PaperResults, code_version: str = "") -> str:
         wide.columns = [name[t] for t in wide.columns]
         out += [f"### {grouping}", "", _md_table(wide.rename_axis("Measure").reset_index()), ""]
 
-    # subtypes
-    if res.subtypes is not None:
-        out += ["## Task-Performance Subtypes vs. Signature Scores", ""]
-        st = res.subtypes
+    # performance vs. signature scores
+    if res.concordance is not None:
+        out += ["## Task Performance vs. Signature Scores", ""]
+        c = res.concordance
+
+        def est(e):
+            return [
+                f"{fmt(b, 3, signed=True)} [{fmt(lo, 2, signed=True)}, {fmt(hi, 2, signed=True)}]"
+                for b, lo, hi in zip(c[f"{e}_coef"], c[f"{e}_ci_low"], c[f"{e}_ci_high"])
+            ]
+
         out += [
             _md_table(
                 pd.DataFrame(
                     {
-                        "Task": st["task"],
-                        "Phenotype": st["phenotype"],
-                        "Subtypes": st["n_subtypes"],
-                        "Between-subtype r": st["between_subtype_r"].map(lambda x: fmt(x, 3)),
-                        "p": st["between_subtype_p"].map(fmt_p),
-                        "Within-person r": st["within_person_r"].map(lambda x: fmt(x, 3)),
-                        "p (within)": st["within_person_p"].map(fmt_p),
+                        "Task": c["task"],
+                        "Performance": c["phenotype"],
+                        "Visits": c["n_obs"],
+                        "Participants": c["n_subjects"],
+                        "Within [95% CI]": est("within"),
+                        "p (within)": c["within_pvalue"].map(fmt_p),
+                        "Between [95% CI]": est("between"),
+                        "p (between)": c["between_pvalue"].map(fmt_p),
+                        "Between - within": est("contextual"),
+                        "p (difference)": c["contextual_pvalue"].map(fmt_p),
                     }
                 )
             ),
             "",
-            "Sign-adjusted so that higher means better performance with a higher signature score. "
-            "Between-subtype r: Spearman correlation of subtype-by-wave means. Within-person r: "
-            "repeated-measures correlation, each participant's scores centered on their own "
-            "mean across waves.",
+            "Within-between mixed model, one per task: signature score on the visit's deviation "
+            "from the participant's mean performance (within) and that mean (between), adjusted "
+            "for visit, age and head motion (each split the same way), sex and site, with random "
+            "intercepts for family and participant. Score and performance are z-scored, and "
+            "performance is signed so higher is better: coefficients are SDs of score per SD of "
+            "performance.",
             "",
         ]
+        if not c["converged"].all():
+            failed = ", ".join(c.loc[~c["converged"], "task"])
+            out += [f"**Warning:** the model did not converge for {failed}.", ""]
 
     # complete cases
     if res.complete_cases is not None:

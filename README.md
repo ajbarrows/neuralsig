@@ -7,7 +7,7 @@
 Neural "signature" classification of ABCD Study task fMRI (MID, SST, emotional N-Back):
 classifiers distinguish task conditions from regional activation, Haufe-transformed weights
 give the signature, and per-participant signature scores are related to behavior,
-development and performance subtypes.
+development and task performance.
 
 ## Modeling design
 
@@ -21,7 +21,7 @@ development and performance subtypes.
   and tuned on the full training split; its test-split AUC is stored as `refit_test_auc`.
 - **One model scores everyone.** Every participant's signature score (`diff`) comes from the
   same refit model, so scores are directly comparable across participants. These scores feed
-  every downstream analysis: behavioral, longitudinal, subtype, joint and run-to-run
+  every downstream analysis: behavioral, longitudinal, concordance, joint and run-to-run
   reliability (which uses run-1 and run-2 refits). Training-split scores are in-sample, but
   supplement Table 7 shows this doesn't matter: fold models' signatures correlate with each
   other and with the refit at r ≥ 0.95, and in-sample scores are not systematically more
@@ -87,7 +87,7 @@ uv run python fit_neuralsig_sensitivity.py {task}           # sample-size sensit
 uv run python fit_behavioral.py {task}
 uv run python fit_behavioral.py --pool_timepoints {task}
 uv run python fit_longitudinal.py {task}
-uv run python fit_subtypes.py {task}
+uv run python fit_concordance.py {task}
 uv run python fit_joint_model.py {task}                     # needs fit_longitudinal
 
 # 4. figures and tables
@@ -119,8 +119,7 @@ Written by `produce_paper_figures.py`.
 | `fig2_phenotype_associations.png` | Signature score associations with behavioral phenotypes (baseline) |
 | `fig3_example_feature_plots.png` | Brain maps of the pooled signatures for the focal contrasts |
 | `fig4_developmental_trajectories.png` | Signature scores across development |
-| `fig5_concordance.png` | Task-performance subtypes vs. signature scores |
-| `figS_subtype_diagnostics.png` | Subtype cluster-selection diagnostics (supplement) |
+| `fig5_concordance.png` | Within- and between-person associations of task performance with signature scores |
 | `table1_sample_sizes.csv` | Sample sizes, age and sex by timepoint |
 | `table2_classifier_performance.csv` | ROC AUC (mean ± SD) by task, contrast and timepoint |
 | `table3_icc.csv` | Run 1 vs. run 2 reliability (ICC, 95% CI) of signature scores |
@@ -171,7 +170,7 @@ caption), ready to `\input` into the hand-written supplement; regenerate rather 
 ### Results summary: `reports/results_summary.md`
 
 Written by `make summary` from the same numbers as `numbers.tex`: sample sizes, the held-out
-set, AUCs, ICCs, behavioral associations, subtype concordance, and the
+set, AUCs, ICCs, behavioral associations, performance vs. signature scores, and the
 complete-case sensitivity analysis (sample sizes, AUC and ICC vs. the full sample).
 Regenerate rather than edit.
 
@@ -209,7 +208,7 @@ participant-level data.
 | `models/behavioral/{task}.pkl`, `{task}_pooled.pkl` | Behavioral association models |
 | `models/longitudinal/{task}.pkl` | Longitudinal models |
 | `models/joint/{task}.pkl` | Joint models |
-| `models/subtypes/{task}.pkl` | Task-performance subtype models |
+| `models/concordance/{task}.pkl` | Performance vs. signature-score (within-between) models |
 
 ### Processed data and logs
 

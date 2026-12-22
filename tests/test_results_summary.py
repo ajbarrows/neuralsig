@@ -65,6 +65,31 @@ TASKS = ["nback", "sst", "mid"]
 FOCAL = {"nback": "2b-0b", "sst": "cs-cg", "mid": "ra-na"}
 
 
+def _concordance() -> pd.DataFrame:
+    """concordance.concordance_table() output, one row per task."""
+    names = {"mid": "MID", "sst": "SST", "nback": "EN-Back"}
+    row = dict(
+        contrast="Contrast",
+        phenotype="Performance",
+        n_obs=4000,
+        n_subjects=1500,
+        n_subjects_repeated=1200,
+        n_families=1300,
+        converged=True,
+    )
+    for e, b in {"within": 0.05, "between": -0.12, "contextual": -0.17}.items():
+        row.update(
+            {
+                f"{e}_coef": b,
+                f"{e}_se": 0.02,
+                f"{e}_pvalue": 0.0004,
+                f"{e}_ci_low": b - 0.04,
+                f"{e}_ci_high": b + 0.04,
+            }
+        )
+    return pd.DataFrame([dict(task_key=t, task=n, **row) for t, n in names.items()])
+
+
 def _results(with_cc=True) -> PaperResults:
     tps = ["baseline_year_1_arm_1", "2_year_follow_up_y_arm_1"]
     sample = pd.DataFrame(
@@ -142,7 +167,7 @@ def _results(with_cc=True) -> PaperResults:
         auc=auc,
         icc=icc,
         behavior=behavior,
-        subtypes=None,
+        concordance=_concordance(),
         complete_cases=cc,
         stability=pd.DataFrame(
             [
@@ -231,3 +256,16 @@ def test_test_auc_range_spans_waves_but_not_pooled():
     assert v["aucTestMinMidRaNa"] == "0.700"
     assert v["aucTestMaxMidRaNa"] == "0.750"
     assert v["aucTestMinMid"] == "0.700" and v["aucTestMaxMid"] == "0.750"
+
+
+def test_concordance_macros_and_section():
+    v = paper_macros(_results()).values
+    assert v["bWithinMid"] == "0.050" and v["bBetweenSst"] == "\\ensuremath{-}0.120"
+    assert v["ciContextualNback"] == "[\\ensuremath{-}0.21, \\ensuremath{-}0.13]"
+    assert v["pWithinMid"] == "\\ensuremath{p < .001}"
+    assert v["nObsConcordanceSst"] == 4000 and v["nSubjRepeatedConcordanceMid"] == 1200
+
+    md = results_markdown(_results())
+    section = md.split("## Task Performance vs. Signature Scores")[1]
+    assert "| MID | Performance | 4000 | 1500 | +0.050 [+0.01, +0.09] | <.001 |" in section
+    assert "did not converge" not in section

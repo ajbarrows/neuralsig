@@ -12,7 +12,7 @@
 #   3a  behavioral    behavioral associations                       ← 1 2a[task]
 #   3b  beh_pooled    pooled behavioral associations                ← 1 2b[task]
 #   4   longitudinal  longitudinal models                           ← 2a[task]
-#   5   subtypes      performance-subtype models                    ← 1 2a[task]
+#   5   concordance   performance vs. signature-score models        ← 1 2a[task]
 #   6   joint         joint model                                   ← 4[task]
 #   7   plots         per-task figures (incl. sensitivity curve)    ← 2a 2b 2d 3a 3b 4 [task]
 #   8   cc_plots      complete-case figures                         ← 2c (all tasks)
@@ -75,7 +75,7 @@ RUN_SENSITIVITY=${RUN_SENSITIVITY:-true}
 RUN_BEHAVIORAL=${RUN_BEHAVIORAL:-true}
 RUN_BEHAVIORAL_POOLED=${RUN_BEHAVIORAL_POOLED:-true}
 RUN_LONGITUDINAL=${RUN_LONGITUDINAL:-true}
-RUN_SUBTYPES=${RUN_SUBTYPES:-true}
+RUN_CONCORDANCE=${RUN_CONCORDANCE:-true}
 RUN_JOINT=${RUN_JOINT:-true}
 RUN_PLOTS=${RUN_PLOTS:-true}
 RUN_CC_PLOTS=${RUN_CC_PLOTS:-true}
@@ -95,7 +95,7 @@ if [[ -n $ONLY ]]; then
         [data]=RUN_DATA [nsig]=RUN_NSIG [nsig_pooled]=RUN_NSIG_POOLED [nsig_cc]=RUN_NSIG_CC
         [sensitivity]=RUN_SENSITIVITY [behavioral]=RUN_BEHAVIORAL
         [beh_pooled]=RUN_BEHAVIORAL_POOLED [longitudinal]=RUN_LONGITUDINAL
-        [subtypes]=RUN_SUBTYPES [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
+        [concordance]=RUN_CONCORDANCE [joint]=RUN_JOINT [plots]=RUN_PLOTS [cc_plots]=RUN_CC_PLOTS
         [paper]=RUN_PAPER [supplement]=RUN_SUPPLEMENT [scoring_checks]=RUN_SCORING_CHECKS
         [summary]=RUN_SUMMARY [reversals]=RUN_REVERSALS
     )
@@ -128,7 +128,7 @@ declare -A R_NSIG_CC=(     [mid]="15:00:00 32G 16" [sst]="3:00:00 32G 16"  [nbac
 declare -A R_SENS=(        [mid]="4:00:00 16G 8"   [sst]="2:00:00 8G 4"    [nback]="2:00:00 8G 4"  )
 declare -A R_BEH=(         [mid]="1:00:00 32G 8"   [sst]="1:00:00 32G 8"   [nback]="1:00:00 32G 8" )
 declare -A R_LONG=(        [mid]="1:00:00 32G 8"   [sst]="1:00:00 32G 8"   [nback]="1:00:00 32G 8" )
-declare -A R_SUBTYPE=(     [mid]="1:00:00 32G 2"   [sst]="1:00:00 32G 2"   [nback]="1:00:00 32G 2" )
+declare -A R_CONCORD=(     [mid]="1:00:00 32G 2"   [sst]="1:00:00 32G 2"   [nback]="1:00:00 32G 2" )
 declare -A R_JOINT=(       [mid]="1:00:00 16G 3"   [sst]="0:30:00 16G 3"   [nback]="0:30:00 16G 3" )
 declare -A R_PLOTS=(       [mid]="2:00:00 64G 4"   [sst]="1:00:00 32G 4"   [nback]="1:00:00 32G 4" )
 
@@ -176,7 +176,7 @@ submit() {
 }
 
 mkdir -p logs
-declare -A NSIG NSIG_POOLED NSIG_CC SENS BEH BEH_POOLED LONG SUBTYPE JOINT PLOTS
+declare -A NSIG NSIG_POOLED NSIG_CC SENS BEH BEH_POOLED LONG CONCORD JOINT PLOTS
 
 # ── 1: data ───────────────────────────────────────────────────────────────────
 DATA=""
@@ -229,9 +229,9 @@ for t in "${TASKS[@]}"; do
         LONG[$t]=$(submit "nsiglong_$t" "${R_LONG[$t]}" "$(deps "${NSIG[$t]}")" \
             "uv run python fit_longitudinal.py $t")
     fi
-    if $RUN_SUBTYPES; then
-        SUBTYPE[$t]=$(submit "subtypes_$t" "${R_SUBTYPE[$t]}" "$(deps "$DATA" "${NSIG[$t]}")" \
-            "uv run python fit_subtypes.py $t")
+    if $RUN_CONCORDANCE; then
+        CONCORD[$t]=$(submit "concordance_$t" "${R_CONCORD[$t]}" "$(deps "$DATA" "${NSIG[$t]}")" \
+            "uv run python fit_concordance.py $t")
     fi
     if $RUN_JOINT; then
         cpus=$(awk '{print $3}' <<< "${R_JOINT[$t]}")
@@ -270,7 +270,7 @@ PAPER=""
 if $RUN_PAPER; then
     log "paper figures"
     PAPER=$(submit paper_figures "1:00:00 128G 4" \
-        "$(deps "${NSIG[@]}" "${NSIG_POOLED[@]}" "${BEH[@]}" "${SUBTYPE[@]}" -- "${PLOTS[@]}")" \
+        "$(deps "${NSIG[@]}" "${NSIG_POOLED[@]}" "${BEH[@]}" "${CONCORD[@]}" -- "${PLOTS[@]}")" \
         "bash -lc '$WB_MODULES && uv run python produce_paper_figures.py'")
 fi
 if $RUN_SUPPLEMENT; then
@@ -290,7 +290,7 @@ fi
 if $RUN_SUMMARY; then
     log "results summary"
     submit results_summary "0:30:00 64G 2" \
-        "$(deps "$PAPER" "${NSIG_CC[@]}" "${BEH[@]}" "${SUBTYPE[@]}")" \
+        "$(deps "$PAPER" "${NSIG_CC[@]}" "${BEH[@]}" "${CONCORD[@]}")" \
         "uv run python produce_results_summary.py" --partition=short > /dev/null
 fi
 

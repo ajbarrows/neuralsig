@@ -1,22 +1,22 @@
 """Write reports/results_summary.md and the manuscript's numbers.tex. Run from slurm/.
 
 Both come from the same numbers (brain_signature.results_summary), read from the fitted
-models: per-timepoint, pooled and complete-case signatures, behavioral and subtype models.
+models: per-timepoint, pooled and complete-case signatures, behavioral and concordance
+(performance vs. signature score) models.
 numbers.tex holds one LaTeX macro per number for the paper (reports/papers/README.md,
 "Numbers in the text"), each with a comment saying what it is.
 """
 
 from pathlib import Path
-import pickle
 import subprocess
 
 from abcd_tools.utils.config_loader import load_yaml
 
+from brain_signature.concordance import load_concordance
 from brain_signature.model import BaseTask, BehaviorModel
 from brain_signature.results_summary import collect_results, paper_macros, results_markdown
 
 TASKS = ["nback", "sst", "mid"]
-SUBTYPE_ORDER = ["mid", "sst", "nback"]  # as in Figure 5
 
 
 def code_version() -> str:
@@ -41,10 +41,6 @@ def main():
     nsig_pooled = {t: BaseTask.load(f"{nsig_path}{t}_pooled.pkl") for t in TASKS}
     nsig_cc = {t: BaseTask.load(f"{nsig_path}{t}_complete_cases.pkl") for t in TASKS}
     behavioral = {t: BehaviorModel.load(f"{behav_path}{t}.pkl") for t in TASKS}
-    subtype_data = []
-    for t in SUBTYPE_ORDER:
-        with open(Path(filepaths["subtype_model_path"]) / f"{t}.pkl", "rb") as f:
-            subtype_data.append(pickle.load(f))
 
     res = collect_results(
         nsig,
@@ -53,7 +49,7 @@ def main():
         parameters,
         mappings,
         nsig_cc=nsig_cc,
-        subtype_data=subtype_data,
+        concordance_data=load_concordance(filepaths),
     )
     version = code_version()
 

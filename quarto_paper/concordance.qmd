@@ -3,7 +3,7 @@ title: "Task Performance vs. Signature Scores: Model Specification"
 ---
 
 For each task, one focal contrast and one task-performance measure were analyzed: EN-Back 2-back
-vs. 0-back with 2-back accuracy, SST incorrect stop vs. correct go with SSRT, and MID reward
+vs. 0-back with 2-back accuracy, SST correct stop vs. correct go with SSRT, and MID reward
 anticipation vs. neutral with mean response time on rewarded hits. Every participant-visit with a
 signature score, the performance measure and all covariates was included. Participants did not
 need data at every wave.

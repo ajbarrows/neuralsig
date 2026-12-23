@@ -16,7 +16,7 @@ Online supplementary material for the paper titled **Multivariate Task fMRI Patt
 
 - [Model Evaluation](./model_eval.qmd)
 
-### Senstivity Analyses
+### Sensitivity Analyses
 
 - [Complete Cases](./complete_cases.qmd)
 - [Sample Size](./sample_size.qmd)
@@ -24,3 +24,4 @@ Online supplementary material for the paper titled **Multivariate Task fMRI Patt
 ### Additional Information
 
 - [Task Performance vs. Signature Scores](./concordance.qmd)
+- [Signature Weights](./signature_weights.qmd)
